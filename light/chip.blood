@@ -65,6 +65,9 @@ struct Flight {
 @derive(Copy)
 struct Replaced { handle: u64, order: u64 }
 
+@derive(Copy, Eq)
+enum Refinement { Together, Contacts, Lighting, Composition }
+
 struct Chip {
     event: u64 = 0
     order: u64 = 0
@@ -83,6 +86,7 @@ struct Chip {
     grids: Vec<u32> = []
     begun: bool = false
     measured: bool = false
+    refinement: Refinement = .Together
     sent: u64 = 0
     next: u64 = 0
     row: u64 = 0
@@ -646,7 +650,8 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     let live = r.quick && r.limits.live > 0.0
     let stale = r.stale()
     let settling = !stale && !r.renewed && !r.live && r.chip.begun && r.pass < r.limits.passes
-    if r.chip.flights.len() >= if settling && r.chip.sent < r.limits.passes { CHIP_QUEUE } else { 1 } { return r.collect(now, deadline) }
+    let ahead = if r.chip.refinement == .Together { r.limits.passes } else { r.chip.next }
+    if r.chip.flights.len() >= if settling && r.chip.sent < ahead { CHIP_QUEUE } else { 1 } { return r.collect(now, deadline) }
     if stale {
         r.changed = now
         r.renewed = false
@@ -722,6 +727,7 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
         r.chip.exchange(.Picture, .OtherPicture)
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past)
+    r.chip.refinement = if !live && r.limits.live > 0.0 && r.chip.store(.NextHistory).size >= r.film.wide * r.film.high * 2 { .Contacts } else { .Together }
     r.chip.begun = true
     r.chip.sent = 0
     r.chip.row = 0
@@ -815,6 +821,18 @@ fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
     if work.commands == 0 { return r.leave_chip() }
     r.open_work(mut work, true)
     if r.chip.sent == r.chip.next {
+        if r.chip.refinement is .Contacts | .Lighting {
+            if r.chip.refinement == .Contacts {
+                r.chip.run(work, .FindContact, Step { count: 6, to: .Some(.NextHistory) }, r.film.wide, r.film.high)
+                r.chip.refinement = .Lighting
+            } else {
+                r.light_on_chip(work, .NextHistory)
+                r.chip.refinement = .Composition
+            }
+            Graphics.submit(work)
+            r.chip.flights.push(Flight { work })
+            return
+        }
         r.develop_on_chip(work, now)
         Graphics.submit(work)
         if r.limits.live == 0.0 && !r.chip.measured {
@@ -843,13 +861,11 @@ fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
     r.chip.sent += count
 }
 
-fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graphics } {
+fn Renderer.light_on_chip(mut r: Renderer, work: Work, contacts: Table) needs { Graphics } {
     let f = r.film
     let live = r.live
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
-    let contacts = Table.NextFilm
-    r.chip.run(work, .FindContact, Step { count: if live { 1 } else { 6 }, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(contacts) }, f.wide, f.high)
     r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { from: .Some(contacts), to: .Some(.Film) }, f.wide, f.high)
     for level in 0..levels {
         r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
@@ -863,6 +879,16 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     r.past.height = f.high / stride
     r.kept = true
     r.kept_edition = r.shown_edition
+}
+
+fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graphics } {
+    let live = r.live
+    if r.chip.refinement == .Together {
+        r.chip.run(work, .FindContact, Step { count: if live { 1 } else { 6 }, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, r.film.wide, r.film.high)
+        r.light_on_chip(work, .NextFilm)
+    } else { r.chip.refinement = .Lighting }
+    let film = Option<Table>.Some(.Film)
+    let f = r.film
     let count = f.width * f.height
     let step = 1 + count / METERED
     let metered = (count + step - 1) / step
