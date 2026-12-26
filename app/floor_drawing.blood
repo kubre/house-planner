@@ -277,13 +277,16 @@ fn Ui.draw_columns(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
 fn Ui.draw_balconies_above(mut ui: Ui, plan: house.Plan, floor: i32, view: View) {
     for deck in plan.spaces {
         if deck.floor != floor + 1 || deck.kind != .Balcony { continue }
-        let caption = house.rect(deck.bounds.x, deck.bounds.bottom(), deck.bounds.w, 22.0 / view.scale)
-        if plan.spaces.any({ s => s.floor == floor && s.is_enclosed() && s.bounds.overlaps(deck.bounds) }) { continue }
         let r = view.rect(deck.bounds)
+        if !view.shows(r) || plan.spaces.any({ s => s.floor == floor && s.is_enclosed() && s.bounds.overlaps(deck.bounds) }) { continue }
         ui.canvas.dash(9.0, 5.0)
         ui.frame(r, same(0x45474b), 1.4)
         ui.canvas.solid()
-        if r.w > 130.0 && !plan.spaces.any({ s => s.floor == floor && s.bounds.overlaps(caption) }) {
+        if r.w <= 130.0 || r.h < 22.0 { continue }
+        let width = 92.0 / view.scale
+        let height = 22.0 / view.scale
+        let caption = house.rect(deck.bounds.right() - width, deck.bounds.bottom() - height, width, height)
+        if !plan.spaces.any({ s => s.floor == floor && s.bounds.overlaps(caption) }) {
             ui.small_label("Balcony above", house.point(r.right() - 92.0, r.bottom() - 11.0))
         }
     }
