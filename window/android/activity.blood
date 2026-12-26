@@ -11,6 +11,7 @@ struct ActivityInbox {
     waker: i32
     frame_due: bool = false
     drawing: bool = false
+    uncovered: bool = false
     alarm: f64 = 0.0
     screen: u64
     restored: bool
@@ -106,13 +107,13 @@ fn clock_turn(inbox: u64, change: (mut ActivityInbox) -> ()) needs { Android, Ke
 }
 @target(os: "linux") @c_fn("window_activity_window") fn activity_window(activity: u64, window: u64) needs { Android, Kernel } {
     Android.set_format(window, 0, 0, 1)
-    activity_turn(activity) { mut state => { state.picture_window = window; state.events.push(.Resized) } }
+    activity_turn(activity) { mut state => { state.picture_window = window; state.uncovered = true; state.events.push(.Resized) } }
 }
 @target(os: "linux") @c_fn("window_activity_window_gone") fn activity_window_gone(activity: u64, _window: u64) needs { Android, Kernel } {
     activity_turn(activity) { mut state => state.picture_window = 0 }
 }
 @target(os: "linux") @c_fn("window_activity_redraw") fn activity_redraw(activity: u64, _window: u64) needs { Android, Kernel } {
-    activity_turn(activity) { mut state => { state.events.push(.Resized); state.drawing = true } }
+    activity_turn(activity) { mut state => { state.events.push(.Resized); state.uncovered = true; state.drawing = true } }
 }
 @target(os: "linux") @c_fn("window_activity_changed") fn activity_changed(activity: u64) needs { Android, Kernel } {
     let settings = Android.create_settings()

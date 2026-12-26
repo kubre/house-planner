@@ -10,6 +10,7 @@ struct AndroidScreen<A> {
     picture: Vec<u32> = []
     sound: u64 = 0
     screen: u64 = 0
+    uncovered: bool = false
     bar: Bar = Bar {}
     wide: bool = false
 }
@@ -82,10 +83,16 @@ fn AndroidScreen.show<A: std.Storable>(mut s: AndroidScreen<A>, draw: (mut A, mu
     }
     s.window.drawing = false
     let area = draw(mut s.app, mut s.picture, Frame { width, height: whole.height.to_u64(), stride: width, scale: s.window.scale, time: s.window.time, stale }, mut s.window)
+    if s.uncovered { area = whole }
     if area.is_empty() { return }
     let buffer: [u64; 6] = [0; 6]
     let sides: [i32; 4] = [area.x, area.y, area.x + area.width, area.y + area.height]
-    if Android.lock(s.screen, mut buffer, mut sides) != 0 { return }
+    if Android.lock(s.screen, mut buffer, mut sides) != 0 {
+        s.uncovered = true
+        s.window.redraw()
+        return
+    }
+    s.uncovered = false
     let shown = Area { width: (buffer[0] & 0xffffffff).to_i32(), height: (buffer[0] >> 32).to_i32() }
     let stride = buffer[1] & 0xffffffff
     let wanted = Area { x: sides[0], y: sides[1], width: sides[2] - sides[0], height: sides[3] - sides[1] }.intersection(shown).intersection(whole)
@@ -131,9 +138,11 @@ pub fn turn_activity<A: std.Storable>(activity: u64, on: (mut A, Event, mut Wind
     let restored = std.mem.replace(mut state.restored, false)
     let choosing = arriving && std.mem.replace(mut state.choosing, false)
     let drawing = std.mem.replace(mut state.drawing, false)
+    let uncovered = std.mem.replace(mut state.uncovered, false)
     let handle = state.screen
     let s = std.hot.box_take<AndroidScreen<A>>(handle)
     s.screen = state.picture_window
+    s.uncovered = s.uncovered || uncovered
     std.hot.box_put(inbox, move state)
     s.window.time = Kernel.now()
     if arriving { a.follow_bars() }
