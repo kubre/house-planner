@@ -102,7 +102,7 @@ pub fn Walk.parts(w: Walk, p: house.Plan, m: Model) -> light.Mesh {
 }
 
 fn Walk.ground_at(w: Walk, p: house.Plan, at: house.Point) -> f64 {
-    if w.level > 0 { walking_height(p, w.level) } else { w.way.ground_height(p.plot, at, room_at(p, 0, at) is .Some(_)) }
+    if w.level > 0 { walking_height(p, w.level) } else { w.way.ground_height(p.plot, at, house.room_at(p, 0, at) is .Some(_)) }
 }
 
 pub fn Walk.look_at(mut w: Walk, place: house.Point, z: f64) {

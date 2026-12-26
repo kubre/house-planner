@@ -94,6 +94,8 @@ pub fn Plan.neighbour_house(p: Plan, side: Side) -> Rect {
 
 const CAR_GATE: f64 = 12.0
 const DOUBLE_CAR_GATE: f64 = 18.0
+const GATE_ALLOWANCE: f64 = mm(140.0)
+const GATE_POST: f64 = 1.0
 
 @derive(Copy)
 pub struct Gate {
@@ -169,13 +171,18 @@ fn Plan.eaves(p: Plan, side: Side, strip: Rect) -> Vec<Rect> {
     shades
 }
 
-fn Plan.gates(p: Plan, side: Side, whole: Span) -> Vec<Gate> {
+fn Plan.gates(p: Plan, side: Side, whole: Span, cars_only: bool = false) -> Vec<Gate> {
     let plot = p.plot
     let edge = plot.site_edge(side)
     let paths: Vec<Gate> = []
-    if p.front_entry() is .Some(e) && e.door.side == side { paths.push(Gate { area: plot.path_to_edge(e.door), for_cars: false }) }
+    let separate = false
+    if !cars_only && p.front_entry() is .Some(e) && e.door.side == side {
+        paths.push(Gate { area: plot.path_to_edge(e.door), for_cars: false })
+        separate = e.door.kind == .OpenPassage && plot.edge(side).fence == .EntryGate
+    }
     for s in p.spaces { if p.driveway(s) is .Some(way) && way.side == side && !way.path.is_empty() { paths.push(Gate { area: way.path, for_cars: true }) } }
     let gates: Vec<Gate> = []
+    let pedestrian: Option<Span> = .None
     for way in paths {
         let path = way.area
         let x = match side { .Right => path.y, .Left => plot.depth() - path.bottom(), .Back => path.x - edge.origin.x, .Front => plot.width - path.right() }
@@ -183,14 +190,19 @@ fn Plan.gates(p: Plan, side: Side, whole: Span) -> Vec<Gate> {
         let length = path.wall_length(side)
         let width = if !way.for_cars { length } else { length.min(if length < DOUBLE_CAR_GATE { CAR_GATE } else { DOUBLE_CAR_GATE }) }
         let spare = (length - width) * 0.5
-        let start = whole.start.max((x + spare) / scale - mm(140.0))
-        let end = whole.end.min((x + spare + width) / scale + mm(140.0))
+        let start = whole.start.max((x + spare) / scale - GATE_ALLOWANCE)
+        let end = whole.end.min((x + spare + width) / scale + GATE_ALLOWANCE)
+        if separate && !way.for_cars { pedestrian = .Some(span(start, end)) }
+        if way.for_cars && pedestrian is .Some(walk) {
+            if walk.middle() < (start + end) * 0.5 { start = start.max(walk.end + GATE_POST) }
+            else { end = end.min(walk.start - GATE_POST) }
+        }
         if end <= start { continue }
         let at = gates.len()
         while at > 0 && gates[at - 1].area.x > start { at -= 1 }
         gates.insert(at, Gate { area: rect(start, 0.0, end - start, PLOT_WALL_THICKNESS), for_cars: way.for_cars }) ?? continue
     }
-    if gates.is_empty() && plot.edge(side).fence == .EntryGate {
+    if !cars_only && gates.is_empty() && plot.edge(side).fence == .EntryGate {
         let w = mm(3200.0).min(whole.length() * 0.7)
         gates.push(Gate { area: rect((whole.start + whole.end - w) * 0.5, 0.0, w, PLOT_WALL_THICKNESS), for_cars: true })
     }

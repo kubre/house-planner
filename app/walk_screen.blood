@@ -16,7 +16,7 @@ pub struct WalkView {
     time: f64 = 0.0
     moving: bool = false
     walked: bool = false
-    way: Option<model.Walkway> = .None
+    way: Option<house.Walkway> = .None
 }
 
 fn WalkView.pressed(v: WalkView, a: window.Key, b: window.Key) -> f64 { if v.keys.contains(a) || v.keys.contains(b) { 1.0 } else { 0.0 } }
@@ -213,7 +213,7 @@ fn App.zoom_walk(mut app: App, up: f64) {
 }
 
 fn App.prepare_walk_hold(mut app: App, hold: WalkHold) {
-    if hold == .Person { app.walk_view.way = .Some(model.walkway_on(app.design.plan, app.design.floor, app.preferences.furniture)) }
+    if hold == .Person { app.walk_view.way = .Some(house.walkway_on(app.design.plan, app.design.floor, app.preferences.furniture)) }
 }
 
 fn App.is_clear_floor(app: App, at: house.Point) -> bool {

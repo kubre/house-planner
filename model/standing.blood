@@ -10,16 +10,13 @@ fn on_plan(s: house.Space, x: f64, y: f64) -> house.Point {
     house.point(r.x, r.y)
 }
 
-fn landing(p: house.Plan, s: house.Space, upper: bool) -> house.Point {
-    let run = p.stair_run(s)
-    let y = if upper && !run.folded { (run.far + run.clear.y) * 0.5 } else { (run.near + run.clear.bottom()) * 0.5 }
-    on_plan(s, run.clear.x + run.flight * (if run.folded && upper != run.right_first { 1.5 } else { 0.5 }), y)
-}
-
-fn stair_stance(p: house.Plan, s: house.Space, descending: bool) -> Stance {
-    let run = p.stair_run(s)
-    let x = run.clear.x + run.flight * (if run.folded && descending != run.right_first { 1.5 } else { 0.5 })
-    Stance { place: landing(p, s, descending), aim: on_plan(s, x, if descending && !run.folded { run.near } else { run.far }) }
+fn stair_stance(p: house.Plan, way: house.Walkway, s: house.Space, descending: bool) -> Option<Stance> {
+    let lower = if descending { p.spaces[p.flight(s, .Below)?] } else { s }
+    let run = p.stair_run(lower)
+    let area = house.landing(lower, run, descending)
+    let place = way.landing_place(p, area)?
+    let x = lower.bounds.local(area.center(), lower.facing()).x
+    .Some(Stance { place, aim: on_plan(lower, x, if descending && !run.folded { run.near } else { run.far }) })
 }
 
 fn preferred_stance(s: house.Space, set: house.Fittings, w: f64, d: f64) -> Stance {
@@ -58,13 +55,13 @@ fn before_screen(set: house.Fittings, usual: Stance) -> Option<house.Point> {
 
 fn is_clear_of(set: house.Fittings, at: house.Point, near_carpets: bool) -> bool {
     !set.pieces.any { item =>
-        item.article.is_solid() && (gap_to(item.article.footprint(item.bounds), at) < house.PERSON_RADIUS || (near_carpets && item.bounds.inset(-house.PERSON_RADIUS).contains(at)))
+        item.article.is_solid() && (house.gap_to(item.article.footprint(item.bounds), at) < house.PERSON_RADIUS || (near_carpets && item.bounds.inset(-house.PERSON_RADIUS).contains(at)))
     }
 }
 
 struct Search { size: house.Size, clear: house.Rect, set: house.Fittings, wanted: Stance, cost: f64 = 1e30, best: Option<house.Point> = .None }
 
-fn Search.consider(mut q: Search, p: house.Plan, w: Walkway, s: house.Space, at: house.Point, wide: bool) {
+fn Search.consider(mut q: Search, p: house.Plan, w: house.Walkway, s: house.Space, at: house.Point, wide: bool) {
     let x = at.x - q.wanted.place.x
     let y = at.y - q.wanted.place.y
     let cost = x * x + y * y + 6.0 * (3.3 - at.distance(q.wanted.aim)).max(0.0)
@@ -76,7 +73,7 @@ fn Search.consider(mut q: Search, p: house.Plan, w: Walkway, s: house.Space, at:
         for turn in [-0.28f64, 0.0, 0.28] {
             let (v, u) = std.f64.sin_cos(ahead + turn)
             if !w.is_clear(p, here, on_plan(s, at.x + 12.0 * u, at.y + 12.0 * v)) { cost += 100.0 }
-            for item in q.set.pieces { if blocks_step(item.bounds, at, house.point(at.x + 6.0 * u, at.y + 6.0 * v)) { cost += 100.0 } }
+            for item in q.set.pieces { if house.blocks_step(item.bounds, at, house.point(at.x + 6.0 * u, at.y + 6.0 * v)) { cost += 100.0 } }
         }
         if cost >= q.cost { return }
     }
@@ -84,7 +81,7 @@ fn Search.consider(mut q: Search, p: house.Plan, w: Walkway, s: house.Space, at:
     q.best = .Some(at)
 }
 
-fn Search.widest_view(q: Search, p: house.Plan, w: Walkway, s: house.Space) -> Option<Stance> {
+fn Search.widest_view(q: Search, p: house.Plan, w: house.Walkway, s: house.Space) -> Option<Stance> {
     let middle = house.point(q.size.width * 0.5, q.size.depth * 0.5)
     let aim = middle
     let total: f64 = 0.0
@@ -109,7 +106,7 @@ fn Search.widest_view(q: Search, p: house.Plan, w: Walkway, s: house.Space) -> O
             let turn = ((c.y - at.y).atan2(c.x - at.x) - ahead).cos()
             if turn < 0.78 { continue }
             let hidden = item.article == .MediaUnit && item.bounds.local(at, item.turn).y < item.size().depth
-            score += if hidden { -30.0 } else if gap_to(item.bounds, at) < 2.4 { -5.0 } else { item.bounds.area().min(LARGE_PIECE).sqrt() * turn }
+            score += if hidden { -30.0 } else if house.gap_to(item.bounds, at) < 2.4 { -5.0 } else { item.bounds.area().min(LARGE_PIECE).sqrt() * turn }
         }
         if score <= most || !is_clear_of(q.set, at, true) { continue }
         let here = on_plan(s, at.x, at.y)
@@ -120,7 +117,7 @@ fn Search.widest_view(q: Search, p: house.Plan, w: Walkway, s: house.Space) -> O
     best
 }
 
-fn room_stance(p: house.Plan, w: Walkway, s: house.Space, furnished: bool) -> Option<Stance> {
+fn room_stance(p: house.Plan, w: house.Walkway, s: house.Space, furnished: bool) -> Option<Stance> {
     let size = s.bounds.size(s.facing())
     let clear = p.interior(s).inset(house.PERSON_RADIUS + 0.035)
     if clear.w < 0.0 || clear.h < 0.0 { return .None }

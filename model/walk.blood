@@ -53,7 +53,7 @@ pub struct Walk {
     pub zoom: f64 = 1.0
     pub lens: f64 = 1.0
     pub drop: f64 = 0.0
-    pub way: Walkway
+    pub way: house.Walkway
     pub route: Vec<house.Point> = []
     furnished: bool
     bearing: f64 = 0.0
@@ -80,7 +80,7 @@ fn turned_towards(angle: f64, target: f64, most: f64) -> f64 {
 
 pub fn walking_height(p: house.Plan, level: i32) -> f64 { p.floor_base(level) + 0.205 }
 
-fn walk_on(p: house.Plan, level: i32, furnished: bool) -> Walk { Walk { level, position: p.plot.land().center(), furnished, way: walkway_on(p, level, furnished) } }
+fn walk_on(p: house.Plan, level: i32, furnished: bool) -> Walk { Walk { level, position: p.plot.land().center(), furnished, way: house.walkway_on(p, level, furnished) } }
 
 fn walk_on_land(p: house.Plan) -> Walk {
     let w = walk_on(p, 0, false)
@@ -103,7 +103,7 @@ pub fn walk_in(p: house.Plan, level: i32, room: Option<i32>, furnished: bool = t
         if p.plot.is_flat() { fail WalkRefusal.NoRooms }
         return walk_on_land(p)
     }
-    let w = Walk { level, position: house.Point {}, furnished, way: Walkway { level } }
+    let w = Walk { level, position: house.Point {}, furnished, way: house.Walkway { level } }
     if room is .Some(id) && p.space(id) is .Some(s) && s.floor == level { w.visit(p, id)? } else { w.visit_floor(p, level)? }
     w
 }
@@ -156,18 +156,16 @@ fn Walk.stand_at_entrance(mut w: Walk, p: house.Plan, entry: house.Entry) -> boo
         if !w.way.is_clear(p, at, at) { return false }
     } else {
         if w.way.passages.is_empty() { return false }
-        let .Some(lane) = w.way.passages[0].lane else { return false }
+        let .Some(center) = w.way.passages[0].crossing() else { return false }
         let distance = p.plot.path_to_edge(door).reach(door.side)
         let offset: f64 = if distance > 1.2 { distance - 0.4 } else { -0.9 }
         if p.plot.on_road(door.side) && offset < 6.0 {
             let available = distance + p.plot.edge(door.side).road_width - house.PERSON_RADIUS - 0.05
             if available > 1.2 { offset = available.min(6.0) }
         }
-        let across = house.limit(0.0, lane.start, lane.end)
-        let center = if door.upright { house.point(door.center.x, door.center.y + across) } else { house.point(door.center.x + across, door.center.y) }
         at = house.point(center.x - step.x * offset, center.y - step.y * offset)
         inside = offset <= 0.0
-        if !is_walkable(p.plot, at, 0) || !w.way.is_clear(p, at, center) { return false }
+        if !house.is_walkable(p.plot, at, 0) || !w.way.is_clear(p, at, center) { return false }
     }
     w.position = at
     w.room = if inside { .Some(entry.room) } else { .None }
@@ -184,9 +182,9 @@ pub fn Walk.visit(mut w: Walk, p: house.Plan, room: i32) fails { WalkRefusal } {
 }
 
 fn Walk.stand_in(mut w: Walk, p: house.Plan, s: house.Space) -> bool {
-    let way = walkway_on(p, s.floor, w.furnished)
+    let way = house.walkway_on(p, s.floor, w.furnished)
     let descending = s.kind == .Stairs && p.flight(s, .Above) is .None && p.flight(s, .Below) is .Some(_)
-    let found: Option<Stance> = if s.kind == .Stairs { .Some(stair_stance(p, s, descending)) } else { room_stance(p, way, s, w.furnished) }
+    let found = if s.kind == .Stairs { stair_stance(p, way, s, descending) } else { room_stance(p, way, s, w.furnished) }
     let .Some(stance) = found else { return false }
     w.way = move way
     w.stop()

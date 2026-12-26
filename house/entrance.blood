@@ -190,6 +190,62 @@ pub fn Plan.automatic_entry(p: Plan) -> Option<Entry> {
         if best is .Some(_) { return best }
         if missed_landing && p.landing_entry(side) is .Some(entry) { return .Some(entry) }
     }
+    if !p.plot.is_flat() { return p.open_stair_entry() }
+    .None
+}
+
+fn Plan.open_approach(p: Plan, stairs: Space) -> Option<i32> {
+    if stairs.wall_free { return .Some(stairs.id) }
+    for link in p.links {
+        if !link.joins(stairs.id) { continue }
+        let .Some(i) = p.position(link.other(stairs.id)) else { continue }
+        let s = p.spaces[i]
+        if s.floor == 0 && !s.is_enclosed() && s.kind != .Cutout && p.door(stairs, s, link.door) is .Some(_) { return .Some(s.id) }
+    }
+    .None
+}
+
+fn Plan.open_stair_entry(p: Plan) -> Option<Entry> {
+    let way = Walkway { level: 0 }
+    for stairs in p.spaces {
+        if stairs.floor != 0 || stairs.kind != .Stairs { continue }
+        let room = p.open_approach(stairs) ?? continue
+        if way.obstacles.is_empty() { way.add_rooms(p, true) }
+        let place = way.landing_place(p, landing(stairs, p.stair_run(stairs), false)) ?? continue
+        for side in p.street_sides() {
+            let edge = p.plot.site_edge(side)
+            let whole = p.plot.yard_span(side, PLOT_WALL_THICKNESS)
+            let gated = p.plot.edge(side).fence == .EntryGate
+            let border = if gated { 0.7 } else { 0.0 }
+            let available: Vec<Span> = [span(whole.start + border, whole.end - border)]
+            if gated {
+                for gate in p.gates(side, whole, true) {
+                    let car = gate.area
+                    let keep = car.w.min(SINGLE_DOOR) + GATE_POST
+                    exclude_span(mut available, span(car.right() - keep, car.x + keep))
+                }
+            }
+            let depth = PLOT_WALL_THICKNESS + PERSON_RADIUS + 0.08
+            for obstacle in way.obstacles {
+                let center = edge.local(obstacle.center())
+                if center.y - obstacle.reach(side) * 0.5 > depth + PERSON_RADIUS { continue }
+                let half = obstacle.wall_length(side) * 0.5
+                exclude_span(mut available, span(center.x - half, center.x + half))
+            }
+            let goal = edge.local(place).x
+            if available.len() > 1 { available.sort_by { a, b => ascending((a.middle() - goal).abs(), (b.middle() - goal).abs()) } }
+            for space in available {
+                let allowance = if gated { GATE_ALLOWANCE } else { 0.06 }
+                let width = (space.length() - 2.0 * allowance).min(3.3)
+                if width < mm(600.0) { continue }
+                let margin = width * 0.5 + allowance
+                let x = limit(goal, space.start + margin, space.end - margin)
+                let center = edge.at(x, depth)
+                if !way.is_free(p, center) || !way.is_clear(p, edge.at(x, 0.0), center) || way.route(p, center, place) is .None { continue }
+                return .Some(Entry { room, door: Door { center, width, upright: side.upright(), side, kind: .OpenPassage } })
+            }
+        }
+    }
     .None
 }
 

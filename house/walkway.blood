@@ -1,27 +1,44 @@
-namespace model
+namespace house
 
 @derive(Copy)
 pub struct Passage {
-    pub door: house.Door
+    pub door: Door
     pub room: i32
     pub other: Option<i32>
-    lane: Option<house.Span> = .None
+    pub lane: Option<Span> = .None
 }
 
-fn Passage.leads_from(w: Passage, room: Option<i32>) -> bool { room == .Some(w.room) || room == w.other }
+pub fn Passage.leads_from(w: Passage, room: Option<i32>) -> bool { room == .Some(w.room) || room == w.other }
 
-fn Passage.far_side(w: Passage, room: Option<i32>) -> Option<i32> { if room == .Some(w.room) { w.other } else { .Some(w.room) } }
+pub fn Passage.far_side(w: Passage, room: Option<i32>) -> Option<i32> { if room == .Some(w.room) { w.other } else { .Some(w.room) } }
+
+pub fn Passage.crossing(passage: Passage) -> Option<Point> {
+    let lane = passage.lane?
+    let offset = limit(0.0, lane.start, lane.end)
+    let c = passage.door.center
+    .Some(if passage.door.upright { point(c.x, c.y + offset) } else { point(c.x + offset, c.y) })
+}
 
 pub struct Walkway {
     pub level: i32
     pub passages: Vec<Passage> = []
-    obstacles: Vec<house.Rect> = []
+    obstacles: Vec<Rect> = []
 }
 
-pub fn walkway_on(p: house.Plan, level: i32, furnished: bool = true) -> Walkway {
+pub fn walkway_on(p: Plan, level: i32, furnished: bool = true) -> Walkway {
     let w = Walkway { level }
     if level == 0 && !p.plot.is_flat() && p.front_entry() is .Some(e) { w.passages.push(Passage { door: e.door, room: e.room, other: .None }) }
     if level == 0 && !p.plot.is_flat() { for s in p.spaces { for door in p.glass_doors(s) { w.passages.push(Passage { door, room: s.id, other: .None }) } } }
+    w.add_rooms(p, furnished)
+    for s in p.door_swings(level) { if p.space(s.room) is .Some(room) { w.obstacles.push(room.bounds.placed(s.open_leaf(INSIDE_WALL), s.side.index())) } }
+    if level == 0 { for side in SIDES { w.block_fence(p, side) } }
+    if level + 1 < p.floors { for c in p.frame().columns { if level < c.storeys { w.obstacles.push(c.bounds) } } }
+    for i in 0..w.passages.len() { w.passages[i].lane = lane_through(w.passages[i].door, w.obstacles) }
+    w
+}
+
+fn Walkway.add_rooms(mut w: Walkway, p: Plan, furnished: bool) {
+    let level = w.level
     for link in p.links {
         let .Some(a) = p.position(link.a) else { continue }
         let .Some(b) = p.position(link.b) else { continue }
@@ -29,30 +46,25 @@ pub fn walkway_on(p: house.Plan, level: i32, furnished: bool = true) -> Walkway 
         if p.door(p.spaces[a], p.spaces[b], link.door) is .Some(door) { w.passages.push(Passage { door, room: link.a, other: .Some(link.b) }) }
     }
     for s in p.spaces { if s.floor == level { w.block_room(p, s, furnished) } }
-    for s in p.door_swings(level) { if p.space(s.room) is .Some(room) { w.obstacles.push(room.bounds.placed(s.open_leaf(house.INSIDE_WALL), s.side.index())) } }
-    if level == 0 { for side in house.SIDES { w.block_fence(p, side) } }
-    if level + 1 < p.floors { for c in p.frame().columns { if level < c.storeys { w.obstacles.push(c.bounds) } } }
-    for i in 0..w.passages.len() { w.passages[i].lane = lane_through(w.passages[i].door, w.obstacles) }
-    w
 }
 
-fn Walkway.block_room(mut w: Walkway, p: house.Plan, s: house.Space, furnished: bool) {
+fn Walkway.block_room(mut w: Walkway, p: Plan, s: Space, furnished: bool) {
     if s.kind == .Cutout { return w.obstacles.push(s.bounds) }
     let is_open = s.wall_free && s.floor > 0
     if is_open || s.is_enclosed() || s.kind.is_deck() {
         let walls = p.wall_spans(s, .None, false)
-        for side in house.SIDES {
+        for side in SIDES {
             let wall = walls[side.index()]
-            let whole = house.span(0.0, s.bounds.wall_length(side))
+            let whole = span(0.0, s.bounds.wall_length(side))
             if is_open {
-                if wall.adjoining { w.block_wall(s, side, whole, house.INSIDE_WALL) }
-                for run in wall.exposed { w.block_wall(s, side, run, house.INSIDE_WALL) }
+                if wall.adjoining { w.block_wall(s, side, whole, INSIDE_WALL) }
+                for run in wall.exposed { w.block_wall(s, side, run, INSIDE_WALL) }
                 continue
             }
-            let clear: Vec<house.Span> = [whole]
-            for passage in w.passages { if passage.leads_from(.Some(s.id)) && door_gap(p, s, side, passage) is .Some(gap) { house.exclude_span(mut clear, gap) } }
+            let clear: Vec<Span> = [whole]
+            for passage in w.passages { if passage.leads_from(.Some(s.id)) && door_gap(p, s, side, passage) is .Some(gap) { exclude_span(mut clear, gap) } }
             for run in clear {
-                if s.kind.is_deck() { w.block_wall(s, side, run, house.INSIDE_WALL) }
+                if s.kind.is_deck() { w.block_wall(s, side, run, INSIDE_WALL) }
                 else { for piece in wall.pieces(run) { w.block_wall(s, side, piece.at, piece.depth) } }
             }
         }
@@ -61,7 +73,7 @@ fn Walkway.block_room(mut w: Walkway, p: house.Plan, s: house.Space, furnished: 
     if s.kind == .Stairs {
         let run = p.stair_run(s)
         let end = if run.folded { 0.0 } else { run.far }
-        return w.obstacles.push(s.bounds.placed(house.rect(0.0, end, run.width, run.near - end), quarters))
+        return w.obstacles.push(s.bounds.placed(rect(0.0, end, run.width, run.near - end), quarters))
     }
     if !furnished { return }
     for item in p.fittings(s).pieces {
@@ -75,18 +87,18 @@ fn Walkway.block_room(mut w: Walkway, p: house.Plan, s: house.Space, furnished: 
     }
 }
 
-fn Walkway.block_wall(mut w: Walkway, s: house.Space, side: house.Side, run: house.Span, depth: f64) {
-    if run.length() > 0.0 { w.obstacles.push(s.bounds.placed(house.rect(run.start, 0.0, run.length(), depth), side.index())) }
+fn Walkway.block_wall(mut w: Walkway, s: Space, side: Side, run: Span, depth: f64) {
+    if run.length() > 0.0 { w.obstacles.push(s.bounds.placed(rect(run.start, 0.0, run.length(), depth), side.index())) }
 }
 
-fn door_gap(p: house.Plan, s: house.Space, side: house.Side, passage: Passage) -> Option<house.Span> {
+fn door_gap(p: Plan, s: Space, side: Side, passage: Passage) -> Option<Span> {
     let door = passage.door
     let c = s.bounds.center()
-    let found: house.Side = if door.upright { if door.center.x < c.x { .Left } else { .Right } } else if door.center.y < c.y { .Back } else { .Front }
+    let found: Side = if door.upright { if door.center.x < c.x { .Left } else { .Right } } else if door.center.y < c.y { .Back } else { .Front }
     if found != side { return .None }
     let x = s.bounds.local(door.center, side.index()).x
     let half = door.clear_width() * 0.5
-    let gap = house.span(x - half, x + half)
+    let gap = span(x - half, x + half)
     if door.kind != .NoPartition { return .Some(gap) }
     let other = if passage.room == s.id { passage.other? } else { passage.room }
     let beside = p.position(other)?
@@ -94,7 +106,7 @@ fn door_gap(p: house.Plan, s: house.Space, side: house.Side, passage: Passage) -
     .Some(p.removed_span(s, p.spaces[beside], wall))
 }
 
-fn Walkway.block_fence(mut w: Walkway, p: house.Plan, side: house.Side) {
+fn Walkway.block_fence(mut w: Walkway, p: Plan, side: Side) {
     let fence = p.plot.edge(side).fence
     if fence == .None { return }
     let edge = p.plot.site_edge(side)
@@ -106,14 +118,14 @@ fn Walkway.block_fence(mut w: Walkway, p: house.Plan, side: house.Side) {
     for wall in barriers {
         let count = if u > 0.0 && v > 0.0 { (wall.w / 0.32).ceil() } else { 1.0 }
         let step = wall.w / count
-        for i in 0..count.to_u64() { w.obstacles.push(house.Rect.around(edge.at(wall.x + (i.to_f64() + 0.5) * step, wall.mid_y()), u * step + v * wall.h, v * step + u * wall.h)) }
+        for i in 0..count.to_u64() { w.obstacles.push(Rect.around(edge.at(wall.x + (i.to_f64() + 0.5) * step, wall.mid_y()), u * step + v * wall.h, v * step + u * wall.h)) }
     }
 }
 
-fn lane_through(door: house.Door, obstacles: [house.Rect]) -> Option<house.Span> {
-    let half = door.clear_width() * 0.5 - house.PERSON_RADIUS
+fn lane_through(door: Door, obstacles: [Rect]) -> Option<Span> {
+    let half = door.clear_width() * 0.5 - PERSON_RADIUS
     if half < 0.0 { return .None }
-    let lane = house.span(-half, half)
+    let lane = span(-half, half)
     let across = if door.upright { door.center.y } else { door.center.x }
     let along = if door.upright { door.center.x } else { door.center.y }
     for r in obstacles {
@@ -121,18 +133,18 @@ fn lane_through(door: house.Door, obstacles: [house.Rect]) -> Option<house.Span>
         let deep = if door.upright { r.across() } else { r.along() }
         let start = wide.start - across
         let end = wide.end - across
-        if start >= lane.end + house.PERSON_RADIUS || end <= lane.start - house.PERSON_RADIUS { continue }
-        let gap = ((deep.start - along).max(along - deep.end) - house.INSIDE_WALL - house.PERSON_RADIUS).max(0.0)
-        if gap >= house.PERSON_RADIUS { continue }
-        let margin = (house.PERSON_RADIUS * house.PERSON_RADIUS - gap * gap).sqrt()
+        if start >= lane.end + PERSON_RADIUS || end <= lane.start - PERSON_RADIUS { continue }
+        let gap = ((deep.start - along).max(along - deep.end) - INSIDE_WALL - PERSON_RADIUS).max(0.0)
+        if gap >= PERSON_RADIUS { continue }
+        let margin = (PERSON_RADIUS * PERSON_RADIUS - gap * gap).sqrt()
         if start >= 0.0 { lane.end = lane.end.min(start - margin) } else { lane.start = lane.start.max(end + margin) }
     }
     let buffer = (lane.length().max(0.0) * 0.25).min(0.065)
-    if lane.start + buffer > lane.end - buffer { .None } else { .Some(house.span(lane.start + buffer, lane.end - buffer)) }
+    if lane.start + buffer > lane.end - buffer { .None } else { .Some(span(lane.start + buffer, lane.end - buffer)) }
 }
 
-fn blocks_step(r: house.Rect, a: house.Point, b: house.Point) -> bool {
-    let radius = house.PERSON_RADIUS - house.EPSILON
+pub fn blocks_step(r: Rect, a: Point, b: Point) -> bool {
+    let radius = PERSON_RADIUS - EPSILON
     let left = r.x - radius
     let top = r.y - radius
     let right = r.right() + radius
@@ -147,7 +159,7 @@ fn blocks_step(r: house.Rect, a: house.Point, b: house.Point) -> bool {
     let extent = (x.abs() * r.h + y.abs() * r.w) * 0.5
     if offset.abs() <= extent && a.x.max(b.x) >= r.x && a.x.min(b.x) <= r.right() && a.y.max(b.y) >= r.y && a.y.min(b.y) <= r.bottom() { return true }
     if offset.abs() > extent + radius * square.sqrt() { return false }
-    for corner in [house.point(r.x, r.y), house.point(r.right(), r.y), house.point(r.x, r.bottom()), house.point(r.right(), r.bottom())] {
+    for corner in [point(r.x, r.y), point(r.right(), r.y), point(r.x, r.bottom()), point(r.right(), r.bottom())] {
         let u = corner.x - a.x
         let v = corner.y - a.y
         let along = u * x + v * y
@@ -158,44 +170,59 @@ fn blocks_step(r: house.Rect, a: house.Point, b: house.Point) -> bool {
     false
 }
 
-fn gap_to(r: house.Rect, p: house.Point) -> f64 { (p.x - house.limit(p.x, r.x, r.right())).hypot(p.y - house.limit(p.y, r.y, r.bottom())) }
+pub fn gap_to(r: Rect, p: Point) -> f64 { (p.x - limit(p.x, r.x, r.right())).hypot(p.y - limit(p.y, r.y, r.bottom())) }
 
-fn crosses_cut(plot: house.Plot, from: house.Point, to: house.Point) -> bool {
+fn crosses_cut(plot: Plot, from: Point, to: Point) -> bool {
     if plot.shape != .Corner { return false }
     let x = to.x - from.x
     let y = to.y - from.y
     if x == 0.0 || y == 0.0 { return false }
     let c = plot.cut_point(.Land)
     let t = (c.x - from.x) / x
-    if t <= house.EPSILON || t >= 1.0 - house.EPSILON { return false }
+    if t <= EPSILON || t >= 1.0 - EPSILON { return false }
     let at = from.y + t * y
-    if plot.cut.front { at > c.y + house.EPSILON } else { at < c.y - house.EPSILON }
+    if plot.cut.front { at > c.y + EPSILON } else { at < c.y - EPSILON }
 }
 
-fn Walkway.is_clear(w: Walkway, p: house.Plan, from: house.Point, to: house.Point) -> bool {
-    let left = from.x.min(to.x) - house.PERSON_RADIUS
-    let right = from.x.max(to.x) + house.PERSON_RADIUS
-    let top = from.y.min(to.y) - house.PERSON_RADIUS
-    let base = from.y.max(to.y) + house.PERSON_RADIUS
+pub fn Walkway.is_clear(w: Walkway, p: Plan, from: Point, to: Point) -> bool {
+    let left = from.x.min(to.x) - PERSON_RADIUS
+    let right = from.x.max(to.x) + PERSON_RADIUS
+    let top = from.y.min(to.y) - PERSON_RADIUS
+    let base = from.y.max(to.y) + PERSON_RADIUS
     for r in w.obstacles { if r.x < right && r.y < base && r.x + r.w > left && r.y + r.h > top && blocks_step(r, from, to) { return false } }
     !crosses_cut(p.plot, from, to)
 }
 
-pub fn Walkway.is_free(w: Walkway, p: house.Plan, at: house.Point) -> bool {
+pub fn Walkway.is_free(w: Walkway, p: Plan, at: Point) -> bool {
     if !is_walkable(p.plot, at, w.level) || (w.level > 0 && room_at(p, w.level, at) is .None) { return false }
     w.is_clear(p, at, at)
 }
 
-fn Walkway.nearest_free(w: Walkway, p: house.Plan, at: house.Point) -> Option<house.Point> {
+pub fn landing(s: Space, run: StairRun, upper: bool) -> Rect {
+    let x = if run.folded && upper != run.right_first { run.clear.mid_x() } else { run.clear.x }
+    let far = upper && !run.folded
+    let y = if far { run.clear.y } else { run.near }
+    let depth = if far { run.far - y } else { run.clear.bottom() - y }
+    s.bounds.placed(rect(x, y, run.flight, depth), s.facing())
+}
+
+pub fn Walkway.landing_place(w: Walkway, p: Plan, area: Rect) -> Option<Point> {
+    let inside = area.inset(PERSON_RADIUS)
+    if inside.w < 0.0 || inside.h < 0.0 { return .None }
+    w.nearest_free(p, area.center(), .Some(inside))
+}
+
+pub fn Walkway.nearest_free(w: Walkway, p: Plan, at: Point, within: Option<Rect> = .None) -> Option<Point> {
     if w.is_free(p, at) { return .Some(at) }
     let best: f64 = 3.6
-    let found: Option<house.Point> = .None
+    let found: Option<Point> = .None
     for o in w.obstacles {
-        let r = o.inset(-house.PERSON_RADIUS - 0.035)
+        let r = o.inset(-PERSON_RADIUS - 0.035)
         if !r.inset(-best).contains(at) { continue }
-        let x = house.limit(at.x, r.x, r.right())
-        let y = house.limit(at.y, r.y, r.bottom())
-        for spot in [house.point(x, r.y), house.point(x, r.bottom()), house.point(r.x, y), house.point(r.right(), y)] {
+        let x = limit(at.x, r.x, r.right())
+        let y = limit(at.y, r.y, r.bottom())
+        for spot in [point(x, r.y), point(x, r.bottom()), point(r.x, y), point(r.right(), y)] {
+            if within is .Some(area) && !area.contains(spot) { continue }
             let distance = at.distance(spot)
             if distance >= best || !w.is_free(p, spot) { continue }
             best = distance
@@ -205,29 +232,29 @@ fn Walkway.nearest_free(w: Walkway, p: house.Plan, at: house.Point) -> Option<ho
     found
 }
 
-fn room_at(p: house.Plan, level: i32, at: house.Point) -> Option<i32> {
+pub fn room_at(p: Plan, level: i32, at: Point) -> Option<i32> {
     for s in p.spaces { if s.floor == level && s.bounds.contains(at) { return .Some(s.id) } }
     .None
 }
 
-fn road_depth(plot: house.Plot, at: house.Point) -> Option<f64> {
-    for side in house.SIDES {
+fn road_depth(plot: Plot, at: Point) -> Option<f64> {
+    for side in SIDES {
         if !plot.on_road(side) { continue }
         let edge = plot.site_edge(side)
         let local = edge.local(at)
         let depth = -local.y
-        let width = plot.edge(side).road_width - house.PERSON_RADIUS
-        if depth < -house.EPSILON || depth > width { continue }
+        let width = plot.edge(side).road_width - PERSON_RADIUS
+        if depth < -EPSILON || depth > width { continue }
         if local.x < 0.0 || local.x > edge.length {
             let across = if local.x < 0.0 { side.previous() } else { side.next() }
             let distance = (-local.x).max(local.x - edge.length)
             if plot.on_road(across) {
-                if plot.shape == .Taper || distance > plot.edge(across).road_width - house.PERSON_RADIUS { continue }
+                if plot.shape == .Taper || distance > plot.edge(across).road_width - PERSON_RADIUS { continue }
                 return .Some(depth)
             }
             let .Some(approach) = plot.road_approach(side) else { continue }
             let inset = approach.inset(distance)
-            if approach.side != across || distance > approach.length - house.PERSON_RADIUS || depth < inset + house.PERSON_RADIUS || depth > width - inset { continue }
+            if approach.side != across || distance > approach.length - PERSON_RADIUS || depth < inset + PERSON_RADIUS || depth > width - inset { continue }
             return .Some(depth - inset)
         }
         if plot.edge(side).bend_offset > 0.0 && plot.road_approach(side) is .Some(approach) {
@@ -243,9 +270,9 @@ fn road_depth(plot: house.Plot, at: house.Point) -> Option<f64> {
     .None
 }
 
-fn is_walkable(plot: house.Plot, at: house.Point, level: i32) -> bool { plot.contains(at, .Land) || (level == 0 && !plot.is_flat() && road_depth(plot, at) is .Some(_)) }
+pub fn is_walkable(plot: Plot, at: Point, level: i32) -> bool { plot.contains(at, .Land) || (level == 0 && !plot.is_flat() && road_depth(plot, at) is .Some(_)) }
 
-fn Walkway.ground_height(w: Walkway, plot: house.Plot, at: house.Point, inside: bool) -> f64 {
+pub fn Walkway.ground_height(w: Walkway, plot: Plot, at: Point, inside: bool) -> f64 {
     if inside { return 0.205 }
     if !w.passages.is_empty() && w.passages[0].other is .None {
         let door = w.passages[0].door
@@ -256,5 +283,5 @@ fn Walkway.ground_height(w: Walkway, plot: house.Plot, at: house.Point, inside: 
         if distance < 0.65 && across < door.width * 0.5 { return 0.205 - 0.145 * distance / 0.65 }
     }
     if plot.contains(at, .Land) { return 0.06 }
-    0.06 - 0.15 * house.limit(((road_depth(plot, at) ?? 0.0) - 0.65) / 0.7, 0.0, 1.0)
+    0.06 - 0.15 * limit(((road_depth(plot, at) ?? 0.0) - 0.65) / 0.7, 0.0, 1.0)
 }

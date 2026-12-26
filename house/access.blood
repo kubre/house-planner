@@ -81,6 +81,32 @@ fn group_of(groups: [u64], i: u64) -> u64 {
     at
 }
 
+fn Plan.reach_open_stairs(p: Plan, entry: Entry, mut groups: Vec<u64>) -> bool {
+    let reached = entry.door.kind != .OpenPassage
+    let .Some(start) = p.position(entry.room) else { return false }
+    let group = group_of(groups, start)
+    let way = Walkway { level: 0 }
+    let street = Point {}
+    for i in 0..p.spaces.len() {
+        let stairs = p.spaces[i]
+        if stairs.floor != 0 || stairs.kind != .Stairs { continue }
+        let other = group_of(groups, i)
+        if (other == group && reached) || p.open_approach(stairs) is .None { continue }
+        if way.obstacles.is_empty() {
+            way = walkway_on(p, 0)
+            let edge = p.plot.site_edge(entry.door.side)
+            let crossing = way.passages[0].crossing() ?? entry.door.center
+            street = edge.at(edge.local(crossing).x, 0.0)
+            if !way.is_free(p, street) { return reached }
+        }
+        let place = way.landing_place(p, landing(stairs, p.stair_run(stairs), false)) ?? continue
+        if way.route(p, street, place) is .None { continue }
+        if other == group { reached = true }
+        else { groups[other] = group }
+    }
+    reached
+}
+
 pub fn Plan.review(p: Plan, open_ground: bool = false) -> Review {
     let count = p.spaces.len()
     let r = Review { entry: p.front_entry() }
@@ -109,7 +135,8 @@ pub fn Plan.review(p: Plan, open_ground: bool = false) -> Review {
     }
     for i in 0..climbed.len() { if !climbed[i] { r.concerns.push(.NoStairs(i.to_i32() + 1)) } }
     let start: Option<i32> = match r.entry { .Some(e) => .Some(e.room), .None => .None }
-    if open_ground && start is .None && p.open_ground_route() is .Some(open) && p.position(open) is .Some(at) {
+    if r.entry is .Some(e) && !p.plot.is_flat() && !p.reach_open_stairs(e, mut groups) { start = .None }
+    if open_ground && r.entry is .None && p.open_ground_route() is .Some(open) && p.position(open) is .Some(at) {
         let group = group_of(groups, at)
         for i in 0..count {
             if p.spaces[i].floor == 0 && !p.is_outdoor(p.spaces[i]) && group_of(groups, i) == group { start = .Some(open) }
@@ -212,6 +239,7 @@ fn Plan.has_misplaced_landing(p: Plan, stairs: Space) -> bool {
     for link in p.links {
         if !link.joins(stairs.id) { continue }
         let .Some(i) = p.position(link.other(stairs.id)) else { continue }
+        if stairs.floor == 0 && stairs.wall_free && !p.spaces[i].is_enclosed() && !p.plot.is_flat() { continue }
         if stairs.floor == p.spaces[i].floor && p.door(stairs, p.spaces[i], link.door) is .None { return true }
     }
     false

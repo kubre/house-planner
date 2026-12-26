@@ -64,11 +64,11 @@ pub fn App.draw_site_panel(app: App, mut ui: Ui, r: house.Rect) {
 
 struct RoadAccess { text: str, refits: bool, blocked: bool }
 
-fn road_access(plan: house.Plan) -> RoadAccess {
+fn road_access(plan: house.Plan, review: house.Review) -> RoadAccess {
     let plot = plan.plot
     let main = plot.main_road
     let blocked = !plot.on_road(main)
-    let entry: Option<house.Side> = if plan.front_entry() is .Some(found) && plot.on_road(found.door.side) { .Some(found.door.side) } else { .None }
+    let entry: Option<house.Side> = if review.entry is .Some(found) && plot.on_road(found.door.side) && !review.concerns.any({ c => c is .NoEntrance(_) }) { .Some(found.door.side) } else { .None }
     let parks = plan.has_driveways()
     let text = if blocked { "Add a road for access." }
         else if plan.spaces.is_empty() { "Main road at ${main.title()}" }
@@ -96,7 +96,7 @@ fn App.sides_tab(app: App, mut ui: Ui, mut c: Column, height: f64, last: f64, co
     let kind = plan.plot.edge(app.site_view.side).surrounding
     app.side_buttons(mut ui, if compact { c.take(44.0, 8.0) } else { c.take(50.0, 10.0) }, true)
     ui.choices(c.take(height, 5.0), [Choice { title: surrounding_name(what), action: .Site(.Surround(what)), active: what == kind, solid: what == kind } for what in house.Surrounding.values()])
-    let access = road_access(plan)
+    let access = road_access(plan, app.derived.review)
     app.main_road_row(mut ui, c.take(height, 5.0), access)
     ui.words(access.text, c.x, c.y + 10.0, Words { size: 12.3, color: if access.refits || access.blocked { WARNING } else { MUTED }, fit: c.w })
     c.skip(if compact { 28.0 } else { 39.0 })

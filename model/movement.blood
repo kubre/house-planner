@@ -37,8 +37,8 @@ fn Walk.doorway_step(w: Walk, step: house.Point) -> house.Point {
 }
 
 fn Walk.step_to(mut w: Walk, p: house.Plan, to: house.Point) -> bool {
-    if !is_walkable(p.plot, to, w.level) || !w.way.is_clear(p, w.position, to) { return false }
-    let room = room_at(p, w.level, to)
+    if !house.is_walkable(p.plot, to, w.level) || !w.way.is_clear(p, w.position, to) { return false }
+    let room = house.room_at(p, w.level, to)
     if room is .None && w.level > 0 { return false }
     w.position = to
     w.room = room
@@ -186,13 +186,14 @@ pub fn Walk.halt(mut w: Walk) {
     w.route.clear()
 }
 
-pub fn Walk.go_to(mut w: Walk, p: house.Plan, place: house.Point) fails { WalkRefusal } { w.approach(p, place, .None)? }
-
-fn Walk.approach(mut w: Walk, p: house.Plan, place: house.Point, climb: Option<Climb>) fails { WalkRefusal } {
+pub fn Walk.go_to(mut w: Walk, p: house.Plan, place: house.Point) fails { WalkRefusal } {
     if w.is_climbing() { return }
     w.halt()
     let .Some(goal) = w.way.nearest_free(p, place) else { fail WalkRefusal.NoClearSpot }
-    if climb is .Some(_) && goal.distance(place) > 0.1 { fail WalkRefusal.NoWayToStairs }
+    w.approach(p, goal, .None)?
+}
+
+fn Walk.approach(mut w: Walk, p: house.Plan, goal: house.Point, climb: Option<Climb>) fails { WalkRefusal } {
     let .Some(route) = w.way.route(p, w.position, goal) else { fail if climb is .Some(_) { WalkRefusal.NoWayToStairs } else { WalkRefusal.NoRoute } }
     w.route = move route
     w.drive = Steer {}
@@ -274,7 +275,7 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
     if if up { t < whole } else { t > 0.0 } { return true }
     let yaw = w.yaw
     let drive = w.drive
-    w.arrive(p, if up { next.upper } else { next.lower })
+    w.arrive(p, next)
     w.yaw = yaw
     w.bearing = yaw
     if !up { w.facing = .None }
@@ -283,12 +284,16 @@ fn Walk.climb_by_steps(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, b
 }
 
 pub fn Walk.take_stairs(mut w: Walk, p: house.Plan, stairs: i32, going: house.Storey) fails { WalkRefusal } {
+    if w.is_climbing() { return }
     let .Some(s) = p.space(stairs) else { fail WalkRefusal.NoWayToStairs }
+    if s.floor != w.level { fail WalkRefusal.NoWayToStairs }
     let .Some(i) = p.flight(s, going) else { fail WalkRefusal.NoWayToStairs }
     let up = going == .Above
     let lower = if up { s } else { p.spaces[i] }
     let climb = Climb { lower: lower.id, upper: if up { p.spaces[i].id } else { s.id }, going }
-    w.approach(p, landing(p, lower, !up), .Some(climb))?
+    w.halt()
+    let .Some(goal) = w.way.landing_place(p, house.landing(lower, p.stair_run(lower), !up)) else { fail WalkRefusal.NoWayToStairs }
+    w.approach(p, goal, .Some(climb))?
 }
 
 fn Walk.climb(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, seconds: f64, looking: bool) {
@@ -302,7 +307,7 @@ fn Walk.climb(mut w: Walk, p: house.Plan, climb: Climb, elapsed: f64, seconds: f
     w.stride = house.remainder(w.stride + seconds * std.f64.PI / STEP_TIME, 2.0 * std.f64.PI)
     w.errand = .Climbing { climb, elapsed: t }
     if if up { t < whole } else { t > 0.0 } { return }
-    w.arrive(p, if up { climb.upper } else { climb.lower })
+    w.arrive(p, climb)
 }
 
 fn Walk.place_on_stairs(mut w: Walk, p: house.Plan, climb: Climb, wanted: f64) -> (f64, f64) {
@@ -354,12 +359,17 @@ fn Walk.place_on_stairs(mut w: Walk, p: house.Plan, climb: Climb, wanted: f64) -
     (t, whole)
 }
 
-fn Walk.arrive(mut w: Walk, p: house.Plan, room: i32) {
+fn Walk.arrive(mut w: Walk, p: house.Plan, climb: Climb) {
     w.stop()
+    let up = climb.going == .Above
+    let room = if up { climb.upper } else { climb.lower }
     let .Some(s) = p.space(room) else { return }
     w.level = s.floor
     w.room = .Some(room)
-    w.way = walkway_on(p, s.floor, w.furnished)
+    w.way = house.walkway_on(p, s.floor, w.furnished)
+    if !w.way.is_free(p, w.position) && p.space(climb.lower) is .Some(lower) {
+        w.position = w.way.landing_place(p, house.landing(lower, p.stair_run(lower), up)) ?? w.position
+    }
     let best: i32 = 0
     let aim: Option<house.Point> = .None
     for passage in w.way.passages {
@@ -379,9 +389,9 @@ fn Walk.arrive(mut w: Walk, p: house.Plan, room: i32) {
 pub fn Walk.refresh(mut w: Walk, p: house.Plan, furnished: bool) fails { WalkRefusal } {
     w.furnished = furnished
     let is_climbing = w.is_climbing()
-    w.way = walkway_on(p, w.level, furnished)
+    w.way = house.walkway_on(p, w.level, furnished)
     w.halt()
-    if is_climbing || (w.room == room_at(p, w.level, w.position) && w.way.is_free(p, w.position)) { return }
+    if is_climbing || (w.room == house.room_at(p, w.level, w.position) && w.way.is_free(p, w.position)) { return }
     let id = w.room
     if id is .Some(room) && p.space(room) is .Some(_) { w.visit(p, room)? } else { w.visit_floor(p, if w.level < p.floors { w.level } else { p.floors - 1 })? }
 }
@@ -390,7 +400,7 @@ pub fn Walk.stand_at(mut w: Walk, p: house.Plan, place: house.Point) -> bool {
     if !w.way.is_free(p, place) { return false }
     w.stop()
     w.position = place
-    w.room = room_at(p, w.level, place)
+    w.room = house.room_at(p, w.level, place)
     if w.level == 0 { w.height = w.way.ground_height(p.plot, place, w.room is .Some(_)) }
     if w.room is .Some(id) && p.space(id) is .Some(s) { w.yaw = heading(place, s.bounds.center()) }
     w.bearing = w.yaw
