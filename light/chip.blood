@@ -270,52 +270,101 @@ fn Skin.plane(s: Skin) -> simd<f32, 4> {
     if leading < 0.0 { n.scaled(-1.0) } else { n }
 }
 
-fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays {
-    let o = Overlays { latest: Vec.filled(faces.len(), NOTHING), all: [] }
-    let shows: Vec<bool> = Vec.filled(faces.len(), false)
-    let levels: Vec<f32> = Vec.with_capacity(faces.len())
-    let earlier: Vec<u32> = Vec.with_capacity(faces.len())
+const PLANES_PER_BATCH: u64 = 512
+
+struct SurfacePlane {
+    bounds: Box
+    level: f32
+    previous: u32
+    adjacent: u32
+}
+
+struct FacePair { lower: u32, upper: u32, different: bool }
+
+fn group_planes(mut planes: [SurfacePlane]) -> Vec<PlaneGroup> {
     let lists: Vec<u32> = Vec.filled(PLANE_LISTS, NOTHING)
     let counts: Vec<u8> = Vec.filled(PLANE_LISTS, 0)
-    let groups: Vec<PlaneGroup> = []
-    for i in 0..faces.len() {
-        let skin = s.skins[base + i]
-        let n = skin.plane()
-        let level = faces[i].corner.dot(n)
-        let bounds = faces[i].bounds()
-        let own = plane_list(n, level)
-        let below = plane_list(n, level - SHARED_PLANE)
-        let near = [own, if below != own { below } else { plane_list(n, level + SHARED_PLANE) }]
-        for side in 0..(if near[1] == own { 1u64 } else { 2 }) {
-            let next = lists[near[side]]
-            while next != NOTHING {
-                let j = next.to_u64()
-                if j >= faces.len() {
-                    let group = groups[j - faces.len()]
-                    next = if bounds.shares_area(group.bounds) { group.first } else { group.previous }
-                    continue
-                }
-                next = earlier[j]
-                if (levels[j] - level).abs() >= SHARED_PLANE || s.skins[base + j].normal.dot(n).abs() < 0.9999 || !bounds.shares_area(faces[j].bounds()) { continue }
-                o.all.push(Overlay { face: i.to_u32(), next: o.latest[j] })
-                o.latest[j] = (o.all.len() - 1).to_u32()
-                if !s.skins[base + j].matches(skin) { shows[j] = true }
-            }
-        }
-        levels.push(level)
-        earlier.push(lists[own])
+    let groups: Vec<PlaneGroup> = Vec.with_capacity(planes.len() / FACES_PER_GROUP)
+    for i in 0..planes.len() {
+        let own = planes[i].previous.to_u64()
+        let near = planes[i].adjacent.to_u64()
+        planes[i].previous = lists[own]
+        planes[i].adjacent = if near == own { NOTHING } else { lists[near] }
         lists[own] = i.to_u32()
         counts[own] += 1
         if counts[own].to_u64() == FACES_PER_GROUP {
-            let whole = bounds
-            let previous = earlier[i]
+            let whole = planes[i].bounds
+            let previous = planes[i].previous
             for _ in 1..FACES_PER_GROUP {
-                whole = whole.join(faces[previous.to_u64()].bounds())
-                previous = earlier[previous.to_u64()]
+                let p = planes[previous.to_u64()]
+                whole = whole.join(p.bounds)
+                previous = p.previous
             }
             counts[own] = 0
-            lists[own] = (faces.len() + groups.len()).to_u32()
+            lists[own] = (planes.len() + groups.len()).to_u32()
             groups.push(PlaneGroup { bounds: whole, first: i.to_u32(), previous })
+        }
+    }
+    groups
+}
+
+fn Shapes.overlapping_faces(s: Shapes, faces: [Face], base: u64) -> Vec<Vec<FacePair>> needs { std.tasks.Tasks } {
+    let planes = Vec.filled(faces.len(), SurfacePlane { bounds: Box.empty(), level: 0.0, previous: NOTHING, adjacent: NOTHING })
+    share(mut planes, PLANES_PER_BATCH) { part, mut items =>
+        for k in 0..items.len() {
+            let i = part * PLANES_PER_BATCH + k
+            let n = s.skins[base + i].plane()
+            let level = faces[i].corner.dot(n)
+            let own = plane_list(n, level)
+            let below = plane_list(n, level - SHARED_PLANE)
+            let near = if below != own { below } else { plane_list(n, level + SHARED_PLANE) }
+            items[k] = SurfacePlane { bounds: faces[i].bounds(), level, previous: own.to_u32(), adjacent: near.to_u32() }
+        }
+    }
+    let groups = group_planes(mut planes)
+    let parts = (faces.len() + PLANES_PER_BATCH - 1) / PLANES_PER_BATCH
+    let chunks: Vec<Vec<FacePair>> = [Vec.with_capacity(PLANES_PER_BATCH * 2) for _ in 0..parts]
+    share(mut chunks, 1) { part, mut batch =>
+        let start = part * PLANES_PER_BATCH
+        let end = std.num.min(start + PLANES_PER_BATCH, planes.len())
+        let hits = std.mem.take(mut batch[0])
+        for i in start..end {
+            let p = planes[i]
+            if p.previous == NOTHING && p.adjacent == NOTHING { continue }
+            let skin = s.skins[base + i]
+            for head in [p.previous, p.adjacent] {
+                let next = head
+                while next != NOTHING {
+                    let j = next.to_u64()
+                    if j >= planes.len() {
+                        let group = groups[j - planes.len()]
+                        next = if p.bounds.shares_area(group.bounds) { group.first } else { group.previous }
+                        continue
+                    }
+                    let q = planes[j]
+                    next = q.previous
+                    if (q.level - p.level).abs() >= SHARED_PLANE || !p.bounds.shares_area(q.bounds) || s.skins[base + j].normal.dot(skin.normal).abs() < 0.9999 { continue }
+                    hits.push(FacePair { lower: j.to_u32(), upper: i.to_u32(), different: !s.skins[base + j].matches(skin) })
+                }
+            }
+        }
+        batch[0] = move hits
+    }
+    chunks
+}
+
+fn Shapes.overlays(s: Shapes, faces: [Face], base: u64) -> Overlays needs { std.tasks.Tasks } {
+    let chunks = s.overlapping_faces(faces, base)
+    let count = 0u64
+    for hits in chunks { count += hits.len() }
+    let o = Overlays { latest: Vec.filled(faces.len(), NOTHING), all: Vec.with_capacity(count) }
+    let shows: Vec<bool> = Vec.filled(faces.len(), false)
+    for hits in chunks {
+        for pair in hits {
+            let j = pair.lower.to_u64()
+            o.all.push(Overlay { face: pair.upper, next: o.latest[j] })
+            o.latest[j] = (o.all.len() - 1).to_u32()
+            if pair.different { shows[j] = true }
         }
     }
     for i in 0..faces.len() { if !shows[i] { o.latest[i] = NOTHING } }
@@ -343,7 +392,7 @@ fn Face.closing_seams(f: Face) -> Face {
     Face { corner: f.corner - (f.across + f.up).scaled(SEAM), across: f.across.scaled(part), up: f.up.scaled(part), ..f }
 }
 
-fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles {
+fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles needs { std.tasks.Tasks } {
     let overlays = s.overlays(faces, base)
     let t = Triangles { corners: Vec.with_capacity(faces.len() * 6 + 6), overlays: [], tags: Vec.with_capacity(faces.len() * 4 + 4), opaque: 0 }
     for part in 0..2u64 {
@@ -376,7 +425,7 @@ fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles {
     t
 }
 
-fn Chip.place(mut c: Chip, w: World, work: Work, faces: [Face], moving: bool) needs { Graphics } {
+fn Chip.place(mut c: Chip, w: World, work: Work, faces: [Face], moving: bool) needs { Graphics, std.tasks.Tasks } {
     let t = w.shapes.triangles(faces, if moving { w.still.faces } else { 0 })
     let table: Table = if moving { .MovingCorners } else { .Corners }
     c.write_table(table, 0, t.corners)
