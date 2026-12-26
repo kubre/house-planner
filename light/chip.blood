@@ -40,7 +40,7 @@ pub const KERNEL_NAMES: [str; 22] = [
 @derive(Copy, Eq, std.Enum)
 enum Table {
     Tags, MovingTags, Overlays, MovingOverlays, Skins, Curves, Leaves, Rooms, Sources, Shafts, Grids, Patterns, Slots, Planes, Places, Normals, Leans, Guides, Trails
-    Desk, Readings, Lines, Veils, EdgePixels, Probes, Contacts, History, NextHistory, NextContacts, NextProbes, Film, NextFilm, Glow, NextGlow, Image, Picture, Corners, MovingCorners
+    Desk, Readings, Lines, Veils, Edges, Probes, Contacts, History, NextHistory, NextProbes, Film, NextFilm, Image, Picture, Corners, MovingCorners
     OtherTags, OtherOverlays, OtherCorners, OtherSkins, OtherCurves, OtherLeaves, OtherPicture
 }
 
@@ -71,7 +71,7 @@ struct Chip {
     metered: u64 = 0
     lost: bool = false
     flights: Vec<Flight> = []
-    stores: [Store; 45] = [Store {}; 45]
+    stores: [Store; 42] = [Store {}; 42]
     resolved: Option<View> = .None
     retired: Vec<u64> = []
     replaced: Vec<Replaced> = []
@@ -561,15 +561,14 @@ fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
 fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
-    let quarter = ((f.width + 3) / 4) * ((f.height + 3) / 4)
     if f.coarse > 1 {
         c.fit(.Planes, count * 32 + spread * 16)
         c.fit(.Places, count * 12)
-        c.stores[Table.EdgePixels.index()] = Store { address: c.store(.Planes).address + count * 20 }
+        c.stores[Table.Edges.index()] = Store { address: c.store(.Planes).address + count * 20 }
         c.fit(.Picture, shown.width * shown.height * 4)
         for t in [Table.History, Table.NextHistory] { c.fit(t, shown.width * shown.height * 8) }
     } else {
-        c.stores[Table.EdgePixels.index()] = Store {}
+        c.stores[Table.Edges.index()] = Store {}
         c.fit(.Planes, count * 96)
         c.fit(.Places, count * 16)
         c.fit(.Image, count * 4)
@@ -582,14 +581,12 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs
     if c.store(.Trails).size < trails { past.most = 0.0 }
     c.fit(.Trails, trails)
     c.fit(.Readings, METERED * 16)
-    c.fit(.Lines, count * 8)
-    c.fit(.Veils, count * 2)
+    let lines = if f.coarse > 1 { c.store(.Edges).address } else { c.store(.Guides).address }
+    c.stores[Table.Lines.index()] = Store { address: lines }
+    c.stores[Table.Veils.index()] = Store { address: lines + count * 8 }
     c.fit(.Contacts, spread * 2)
-    c.fit(.NextContacts, spread * 2)
     c.fit(.Film, spread * 16)
     c.fit(.NextFilm, spread * 16)
-    c.fit(.Glow, quarter * 8)
-    c.fit(.NextGlow, quarter * 8)
 }
 
 pub fn Renderer.retire(r: Renderer, mut to: Renderer) { if !(std.os.target() is .Wasm) && r.chip.event != 0 && r.limits.live == 0.0 { to.chip.retired.append_copy(r.chip.handles()) } }
@@ -851,8 +848,9 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     let live = r.live
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
-    r.chip.run(work, .FindContact, Step { count: if live { 1 } else { 6 }, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextContacts) }, f.wide, f.high)
-    r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { from: .Some(.NextContacts), to: .Some(.Film) }, f.wide, f.high)
+    let contacts = Table.NextFilm
+    r.chip.run(work, .FindContact, Step { count: if live { 1 } else { 6 }, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(contacts) }, f.wide, f.high)
+    r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { from: .Some(contacts), to: .Some(.Film) }, f.wide, f.high)
     for level in 0..levels {
         r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
         r.chip.exchange(.Film, .NextFilm)
@@ -881,14 +879,17 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     r.chip.run(work, if live { .ComposeLive } else { .Compose }, Step { from: film }, f.width, f.height)
     let across = (f.width + 3) / 4
     let high = (f.height + 3) / 4
-    r.chip.run(work, .FindGlow, Step { to: .Some(.Glow) }, across, high)
+    let glow = Table.Film
+    let blurred = Table.NextFilm
+    r.chip.run(work, .FindGlow, Step { to: .Some(glow) }, across, high)
     for turn in 0..4u64 {
-        r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(.Glow), to: .Some(.NextGlow) }, across, high)
-        r.chip.exchange(.Glow, .NextGlow)
+        r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(glow), to: .Some(blurred) }, across, high)
+        r.chip.exchange(glow, blurred)
     }
-    r.chip.run(work, .Develop, Step { from: .Some(.Glow), to: .Some(if live { .EdgePixels } else { .Image }) }, f.width, f.height)
+    let developed: Table = if live { .Leans } else { .Image }
+    r.chip.run(work, .Develop, Step { from: .Some(glow), to: .Some(developed) }, f.width, f.height)
     if !live { return }
-    r.chip.run(work, .Resolve, Step { from: .Some(.EdgePixels), to: .Some(.Picture) }, r.shown.width, r.shown.height)
+    r.chip.run(work, .Resolve, Step { from: .Some(developed), to: .Some(.Picture) }, r.shown.width, r.shown.height)
     r.chip.exchange(.History, .NextHistory)
     r.chip.resolved = .Some(r.shown)
 }
