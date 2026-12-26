@@ -38,10 +38,29 @@ fn Probe.settle_lean(mut p: Probe) {
     p.lean = (high - low).scaled(0.5) + vec4_one().scaled((high + low).reduce_add() / 6.0)
 }
 
+@derive(Copy)
+struct ProbeSample {
+    direction: simd<f32, 4>
+    weights: simd<f32, 4>
+}
+
+@inline fn ProbeSample.new(direction: simd<f32, 4>, scale: f32, count: f32) -> ProbeSample {
+    ProbeSample { direction, weights: direction.abs().scaled(scale) / all(count) }
+}
+
+@inline fn Probe.accumulate(mut probe: Probe, sample: ProbeSample, light: simd<f32, 4>) {
+    for axis in 0..3u64 {
+        let k = 2 * axis + if sample.direction.lane(axis) < 0.0 { 1 } else { 0 }
+        probe.light[k] += light.scaled(sample.weights.lane(axis))
+    }
+}
+
 struct Field {
     key: u64
     sky: Sky
     grids: Vec<Grid> = []
+    points: u64 = 0
+    samples: Vec<ProbeSample> = []
     probes: Vec<Probe> = []
     next: Vec<Probe> = []
     level: u64 = 0
@@ -58,9 +77,9 @@ fn Field.add_grid(mut f: Field, low: simd<f32, 4>, high: simd<f32, 4>, spacing: 
     let deep = points_along(size.y(), spacing.y())
     let tall = points_along(size.z(), spacing.z())
     let step = vec3(size.x() / (wide - 1).to_f32(), size.y() / (deep - 1).to_f32(), size.z() / (tall - 1).to_f32())
-    let g = Grid { start: low, step, wide, deep, high: tall, first: f.next.len() }
+    let g = Grid { start: low, step, wide, deep, high: tall, first: f.points }
     f.grids.push(g)
-    for _ in 0..g.count() { f.next.push(Probe.dark()) }
+    f.points += g.count()
 }
 
 fn Field.over(w: World, sky: Sky) -> Field {
@@ -120,7 +139,7 @@ fn Field.nearest_open(f: Field, g: Grid, p: simd<f32, 4>) -> u64 {
 }
 
 fn Field.follow(mut f: Field, w: World, old: Field) needs { std.tasks.Tasks } {
-    let next = std.mem.take(mut f.next)
+    let next = Vec.filled(f.points, Probe.dark())
     for i in 0..f.grids.len() {
         let g = f.grids[i]
         share(mut next[g.first..g.first + g.count()], 16) { part, mut probes =>
@@ -133,8 +152,7 @@ fn Field.follow(mut f: Field, w: World, old: Field) needs { std.tasks.Tasks } {
             }
         }
     }
-    f.probes = next.clone()
-    f.next = next
+    f.probes = move next
     f.level = FIRST_LEVELS
 }
 
@@ -303,26 +321,23 @@ fn World.unlit_probe(w: World, p: simd<f32, 4>, outside: bool) -> Probe {
     probe
 }
 
-fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
+fn World.probe(w: World, f: Field, index: u64) -> Probe {
     let grid: u64 = 0
     while index >= f.grids[grid].first + f.grids[grid].count() { grid += 1 }
     let p = f.grids[grid].place(index - f.grids[grid].first)
     let room = if grid == 0 { NOWHERE } else { (grid - 1).to_u16() }
-    let axes = along_axes()
     let probe = w.unlit_probe(p, grid == 0)
     let skip = PASSED_FACES
     let distances: f32 = 0.0
     let sky: f32 = 0.0
-    let count = samples.to_f32()
-    for j in 0..samples {
-        let rise = 1.0 - (2.0 * j.to_f32() + 1.0) / count
-        let flat = (1.0 - rise * rise).sqrt()
-        let (sine, cosine) = std.f32.sin_cos(j.to_f32() * 2.3999632 + f.level.to_f32())
-        let d = vec3(flat * cosine, flat * sine, rise)
+    let count = f.samples.len().to_f32()
+    for j in 0..f.samples.len() {
+        let sample = f.samples[j]
+        let d = sample.direction
         let hit = w.nearest(Ray { origin: p, direction: d, limit: 2000.0, skip })
         let light = if hit.face == NOTHING { w.open_sky(f.sky, d, room) } else { w.bounced(f, p, d, hit, skip) }
         if hit.face == NOTHING {
-            if rise > 0.0 { sky += 4.0 * rise * if w.rooms.len() > 0 { f.sky.studio_share(d) } else { 1.0 } }
+            if d.z() > 0.0 { sky += 4.0 * d.z() * if w.rooms.len() > 0 { f.sky.studio_share(d) } else { 1.0 } }
         } else if !f.lit() {
             let skin = w.shapes.skins[hit.face.to_u64()]
             let q = p + d.scaled(hit.distance)
@@ -331,23 +346,17 @@ fn World.probe(w: World, f: Field, index: u64, samples: u64) -> Probe {
             light += skin.flat * w.direct(f.sky, q, n, skin.room, s.a, s.b, chance(j, 6).a)
         }
         distances += hit.distance.at_most(4.0)
-        for k in 0..6u64 {
-            let slope = d.dot(axes[k])
-            if slope > 0.0 { probe.light[k] = probe.light[k] + light.scaled(slope * 4.0 / count) }
-        }
+        probe.accumulate(sample, light)
     }
     let s = w.sources(room)
-    let tries = samples / 12
+    let tries = f.samples.len() / 12
     for i in 0..std.num.min(s.count(), MOST_SOURCES) {
         for j in 0..tries {
             let c = chance(j, 7 + i)
             let b = w.beacon(f.sky, s, i, p, c.a, c.b, (j.to_f32() + 0.5) / tries.to_f32())
             if b.power.luminance() <= 0.0 { continue }
             if !b.reaches(w, p, b.direction, SHAFT_FACE) { continue }
-            for k in 0..6u64 {
-                let slope = b.direction.dot(axes[k])
-                if slope > 0.0 { probe.light[k] = probe.light[k] + b.power.scaled(slope * INVERSE_PI / tries.to_f32()) }
-            }
+            probe.accumulate(ProbeSample.new(b.direction, INVERSE_PI, tries.to_f32()), b.power)
         }
     }
     probe.settle_lean()
@@ -423,25 +432,39 @@ fn steady_chance(pass: u64, slot: u64, dimension: u64) -> Pair {
 
 fn Field.tag(f: Field) -> u64 { std.hash.mix64(f.key ^ (f.sky.key.x().to_bits().to_u64() << 32 | f.sky.key.y().to_bits().to_u64()) ^ if f.sky.studio { 1 } else { 0 }) }
 
-fn Field.bounds(f: Field, part: u64) -> (u64, u64) { (f.next.len() * part / f.filled.len(), f.next.len() * (part + 1) / f.filled.len()) }
+fn Field.bounds(f: Field, part: u64) -> (u64, u64) { (f.points * part / f.filled.len(), f.points * (part + 1) / f.filled.len()) }
+
+fn Field.begin_level(mut f: Field, part: u64, parts: u64) {
+    if !f.filled.is_empty() { return }
+    if f.next.is_empty() { f.next = Vec.filled(f.points, Probe.dark()) }
+    f.filled = Vec.filled(parts, false)
+    f.part = part
+    f.baked = 0
+}
+
+fn Field.sample_directions(mut f: Field, samples: u64) {
+    for j in 0..samples {
+        let rise = 1.0 - (2.0 * j.to_f32() + 1.0) / samples.to_f32()
+        let flat = (1.0 - rise * rise).sqrt()
+        let (sine, cosine) = std.f32.sin_cos(j.to_f32() * 2.3999632 + f.level.to_f32())
+        f.samples.push(ProbeSample.new(vec3(flat * cosine, flat * sine, rise), 4.0, samples.to_f32()))
+    }
+}
 
 fn Field.bake(mut f: Field, w: World, part: u64, parts: u64) -> Option<u64> needs { std.tasks.Tasks } {
-    if f.filled.is_empty() {
-        f.filled = Vec.filled(parts, false)
-        f.part = part
-        f.baked = 0
-    }
+    f.begin_level(part, parts)
     while f.filled[f.part] {
         f.part = (f.part + 1) % parts
         f.baked = 0
     }
     let samples = LEVELS[f.level]
+    if f.samples.is_empty() { f.sample_directions(samples) }
     let (start, end) = f.bounds(f.part)
     let from = start + f.baked
     let to = std.num.min(from + BAKED_RAYS * workers() / samples, end)
     let next = std.mem.take(mut f.next)
     share(mut next[from..to], 4) { part, mut probes =>
-        for k in 0..probes.len() { probes[k] = w.probe(f, from + part * 4 + k, samples) }
+        for k in 0..probes.len() { probes[k] = w.probe(f, from + part * 4 + k) }
     }
     f.next = next
     f.baked = to - start
@@ -453,8 +476,10 @@ fn Field.bake(mut f: Field, w: World, part: u64, parts: u64) -> Option<u64> need
 
 fn Field.rise(mut f: Field) {
     for filled in f.filled { if !filled { return } }
-    f.probes = f.next.clone()
+    std.mem.swap(mut f.probes, mut f.next)
     f.level += 1
+    f.samples.clear()
+    if f.finished() { f.next = [] }
     f.filled = []
 }
 
@@ -467,11 +492,7 @@ fn Field.packed(f: Field, part: u64) -> Vec<u32> {
 
 fn Field.take(mut f: Field, share: Share, data: [u32], parts: u64) {
     if f.finished() || f.level != share.level { return }
-    if f.filled.is_empty() {
-        f.filled = Vec.filled(parts, false)
-        f.part = 0
-        f.baked = 0
-    }
+    f.begin_level(0, parts)
     if f.filled[share.part] { return }
     let (start, end) = f.bounds(share.part)
     let p = Unpacker { data: data.to_vec() }

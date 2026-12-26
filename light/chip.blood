@@ -759,8 +759,7 @@ fn Field.layout(f: Field) -> Vec<u32> {
 fn Renderer.needs_bake(r: Renderer, live: bool) -> bool { r.chip.lit != r.field.tag() && !(live && r.chip.lit != 0 && r.chip.grids == r.field.layout()) }
 
 fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
-    let count: u64 = 0
-    for g in r.field.grids { count += g.count() }
+    let count = r.field.points
     r.chip.grids = r.field.layout()
     r.chip.write_words(.Grids, r.chip.grids.clone())
     r.chip.fit(.Probes, count * 60)
