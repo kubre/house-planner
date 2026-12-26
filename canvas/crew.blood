@@ -12,7 +12,7 @@ fn return_brush(brushes: std.sync.Mutex<Vec<Brush>>, move brush: Brush) {
     brushes.with({ mut idle => if std.mem.take(mut kept) is .Some(b) { idle.push(b) } })
 }
 
-fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [Bitmap], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
     let width = s.width
     let column = s.column
     let lettering = s.lettering

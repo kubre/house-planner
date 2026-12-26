@@ -1,5 +1,19 @@
 namespace light
 
+pub shareable extern service PixelAccess {
+    @c_symbol("light_read_pixels") fn reader() -> std.ffi.CFn<fn([u32], std.ffi.CFn<fn([u32]) -> ()>) -> ()>
+    @indirect fn open(function: u64, address: std.ffi.Ptr<u32>, count: std.ffi.CSize, read: ([u32]) -> ())
+    @indirect fn deliver(function: u64, words: [u32])
+}
+
+@c_fn("light_read_pixels") fn pixels(words: [u32], function: std.ffi.CFn<fn([u32]) -> ()>) {
+    provide { std.Unsafe } { provide { PixelAccess } { PixelAccess.deliver(function.raw(), words) } }
+}
+
+pub fn read_pixels(address: u64, count: u64, read: ([u32]) -> ()) needs { PixelAccess, std.Unsafe } {
+    PixelAccess.open(PixelAccess.reader().raw(), std.ffi.Ptr.from_raw<u32>(address), std.ffi.CSize.from_u64(count), { words => read(words) })
+}
+
 @derive(Copy)
 pub struct Store {
     pub handle: u64 = 0
@@ -42,6 +56,7 @@ pub service Graphics {
     fn write_rows(contents: u64, rows: [simd<f32, 4>])
     fn write_words(contents: u64, words: [u32])
     fn write_bytes(contents: u64, bytes: [u8])
+    fn use_pixels(contents: u64, count: u64, read: ([u32]) -> ())
     fn read_words(contents: u64, mut words: [u32])
     fn begin(event: u64, order: u64) -> Work
     fn build(work: Work, shape: Shape) -> u64
@@ -65,6 +80,7 @@ pub layer Graphics.Absent: Graphics {
     fn write_rows(_contents: u64, _rows: [simd<f32, 4>]) {}
     fn write_words(_contents: u64, _words: [u32]) {}
     fn write_bytes(_contents: u64, _bytes: [u8]) {}
+    fn use_pixels(_contents: u64, _count: u64, _read: ([u32]) -> ()) {}
     fn read_words(_contents: u64, mut _words: [u32]) {}
     fn begin(_event: u64, _order: u64) -> Work { Work {} }
     fn build(_work: Work, _shape: Shape) -> u64 { 0 }

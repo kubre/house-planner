@@ -22,6 +22,7 @@ pub fn PictureView.wall_corners(v: PictureView, side: house.Side, line: f64, wal
 struct Modelled { plan: house.Plan, model: model.Model }
 
 struct ShownPicture {
+    display: light.Display = light.Display {}
     image: canvas.Image = canvas.Image {}
     view: light.View
     scope: model.Scope = .House
@@ -169,7 +170,7 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         }
         p.drawn = p.drawn || renewed
         let held = light.Picture { width: p.shown.image.width, height: p.shown.image.height, pixels: std.mem.take(mut p.shown.image.pixels) }
-        p.renderer.exchange_picture(mut held)
+        p.renderer.exchange_picture(mut held, mut p.shown.display)
         p.shown.view = p.renderer.picture_view()
         p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, p.shown.view.camera.perspective)
         p.shown.scope = view.picture.scope
@@ -207,7 +208,13 @@ fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
 
 pub fn LightPicture.is_placed(p: LightPicture) -> bool { p.renderer.is_placed() }
 
-pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image { std.mem.replace(mut p.shown.image, canvas.Image {}).sealed() }
+pub fn LightPicture.take_image(mut p: LightPicture) -> canvas.Image needs { light.Graphics } {
+    let image = std.mem.replace(mut p.shown.image, canvas.Image {})
+    if image.pixels.is_empty() && image.width != 0 {
+        p.shown.display.read([]) { pixels => image.pixels = pixels.to_vec() }
+    }
+    image.sealed()
+}
 
 fn ShownPicture.is_ready(p: ShownPicture, view: PictureView) -> bool { p.image.width > 0 && is_same_kind(p.scope, view.picture.scope) }
 

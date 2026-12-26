@@ -50,9 +50,9 @@ pub struct Page {
     cutouts: Vec<Cutout> = []
 }
 
-fn Page.image(page: Page, source: Source, lent: [view Image]) -> Option<view Image> from { page, lent } {
+fn Page.image(page: Page, source: Source, lent: [Bitmap]) -> Option<Bitmap> from { page, lent } {
     match source {
-        .Kept(i) => .Some(page.images[i])
+        .Kept(i) => .Some(page.images[i].bitmap(page.images[i].pixels))
         .Lent(key) => {
             for image in lent { if image.key == key { return .Some(image) } }
             .None

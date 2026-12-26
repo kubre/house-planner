@@ -182,7 +182,26 @@ pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
 
 pub fn Renderer.picture_view(r: Renderer) -> View { r.front_view }
 
-pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture) { std.mem.swap(mut r.front, mut held) }
+pub struct Display {
+    store: Store = Store {}
+    count: u64 = 0
+}
+
+pub fn Display.read(d: Display, fallback: [u32], read: ([u32]) -> ()) needs { Graphics } {
+    if d.count > 0 { Graphics.use_pixels(d.store.contents, d.count, read) } else { read(fallback) }
+}
+
+pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture, mut display: Display) {
+    if std.mem.take(mut r.chip.finished) is .Some(t) {
+        std.mem.swap(mut display.store, mut r.chip.stores[t.index()])
+        let previous = std.mem.replace(mut held, Picture { width: r.front_view.width, height: r.front_view.height })
+        if r.front.pixels.is_empty() { r.front = move previous }
+        display.count = held.width * held.height
+    } else {
+        display.count = 0
+        std.mem.swap(mut r.front, mut held)
+    }
+}
 
 pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is .None && r.world.fixed.nodes.len() > 0 }
 

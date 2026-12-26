@@ -8,6 +8,6 @@ fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| ->
     }
 }
 
-fn Surface.paint_strips(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
+fn Surface.paint_strips(mut s: Surface, page: Page, lent: [Bitmap], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
     s.paint_in_order(page, lent, mut pixels, stride)
 }

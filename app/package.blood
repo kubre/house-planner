@@ -7,7 +7,7 @@ Package {
         Dep { name: "canvas", source: .Path { path: "../canvas" } }
         Dep { name: "window", source: .Path { path: "../window" }, allow_ffi: true }
         Dep { name: "drawings", source: .Path { path: "../drawings" } }
-        Dep { name: "light", source: .Path { path: "../light" } }
+        Dep { name: "light", source: .Path { path: "../light" }, allow_ffi: true }
         Dep { name: "metal", source: .Path { path: "../metal" }, allow_ffi: true }
         Dep { name: "vulkan", source: .Path { path: "../vulkan" }, allow_ffi: true }
         Dep { name: "model", source: .Path { path: "../model" } }

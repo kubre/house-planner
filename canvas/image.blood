@@ -1,5 +1,18 @@
 namespace canvas
 
+@derive(Copy)
+pub struct Bitmap {
+    width: u64
+    height: u64
+    key: u64
+    solid: bool
+    pixels: [u32]
+}
+
+pub fn Image.bitmap(i: Image, pixels: [u32]) -> Bitmap from { pixels } {
+    Bitmap { width: i.width, height: i.height, key: i.key, solid: i.solid, pixels }
+}
+
 pub struct Image {
     pub width: u64 = 0
     pub height: u64 = 0
@@ -37,7 +50,7 @@ pub fn Image.sealed(move image: Image) -> Image {
 
 pub fn Image.numbered(move image: Image, key: u64, solid: bool) -> Image {
     image.key = key
-    image.solid = solid || image.opaque()
+    image.solid = solid || (!image.pixels.is_empty() && image.opaque())
     image
 }
 

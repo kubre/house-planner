@@ -17,7 +17,7 @@ struct Phone { planner: app.Planner, chip: vulkan.Device }
 
 @c_fn("planner_turn") fn turn(activity: u64, _same: u64) -> i32 {
     provide { std.Unsafe } {
-        provide { window.AndroidHost, window.JavaCall, vulkan.Host, std.sys.SystemFs, std.sys.Clock.Live } {
+        provide { window.AndroidHost, window.JavaCall, vulkan.Host, light.PixelAccess, std.sys.SystemFs, std.sys.Clock.Live } {
             let chip = window.read_activity<Phone, vulkan.Device>(activity, { p => p.chip })
             provide { window.Storage.Folder(window.activity_folder(activity)), std.tasks.PoolTasks, light.Graphics.Vulkan(chip) } {
                 let closed = window.turn_activity<Phone>(activity, { mut p, event, mut w =>

@@ -110,7 +110,7 @@ fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
     whole
 }
 
-pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects } {
+pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, light.PixelAccess, std.Unsafe } {
     fn is_possible() -> bool { d.compiled != 0 }
 
     fn is_begun() -> bool { d.compiled != 0 }
@@ -134,6 +134,10 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects }
     fn write_words(contents: u64, words: [u32]) { let _ = Objects.copy_words(contents, words, 4 * words.len()) }
 
     fn write_bytes(contents: u64, bytes: [u8]) { let _ = Objects.copy_bytes(contents, bytes, bytes.len()) }
+
+    fn use_pixels(contents: u64, count: u64, read: ([u32]) -> ()) {
+        light.read_pixels(contents, count, read)
+    }
 
     fn read_words(contents: u64, mut words: [u32]) { let _ = Objects.copy_out(mut words, contents, 4 * words.len()) }
 

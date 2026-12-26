@@ -1,3 +1,4 @@
 Package {
     name: "light"
+    ffi: Ffi { symbols: ["@indirect", "light_read_pixels"] }
 }

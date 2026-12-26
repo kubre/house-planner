@@ -1,6 +1,6 @@
 namespace vulkan
 
-pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, std.Unsafe } {
+pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, std.Unsafe, light.PixelAccess } {
     fn is_possible() -> bool { d.block != 0 && !(d.is_opened() && d.word(MACHINE) == 0) }
 
     fn is_begun() -> bool { d.word(BEGUN) != 0 }
@@ -23,6 +23,10 @@ pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, st
     fn write_words(contents: u64, words: [u32]) { let _ = System.copy_words(contents, words, 4 * words.len()) }
 
     fn write_bytes(contents: u64, bytes: [u8]) { let _ = System.copy_bytes(contents, bytes, bytes.len()) }
+
+    fn use_pixels(contents: u64, count: u64, read: ([u32]) -> ()) {
+        light.read_pixels(contents, count, read)
+    }
 
     fn read_words(contents: u64, mut words: [u32]) { let _ = System.copy_out(mut words, contents, 4 * words.len()) }
 

@@ -321,11 +321,31 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64) {
     p.pointed = p.app.pointed()
 }
 
-pub fn Planner.paint(mut p: Planner, mut pixels: [u32], stride: u64, stale: canvas.Box, slot: u64 = 0) -> canvas.Box needs { std.tasks.Tasks } {
-    p.surface.paint(p.ui.canvas.shown(), [p.app.light_picture.shown.image, p.app.light_picture.before.image, p.app.trace.prepared], mut pixels, stride, stale, slot)
+fn LightPicture.read(p: LightPicture, trace: canvas.Image, draw: ([canvas.Bitmap]) -> ()) needs { light.Graphics } {
+    p.shown.display.read(p.shown.image.pixels) { pixels =>
+        p.before.display.read(p.before.image.pixels) { previous =>
+            draw([p.shown.image.bitmap(pixels), p.before.image.bitmap(previous), trace.bitmap(trace.pixels)])
+        }
+    }
 }
 
-pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_with([p.app.light_picture.shown.image, p.app.light_picture.before.image, p.app.trace.prepared]) }
+pub fn Planner.paint(mut p: Planner, mut pixels: [u32], stride: u64, stale: canvas.Box, slot: u64 = 0) -> canvas.Box needs { std.tasks.Tasks, light.Graphics } {
+    p.app.paint(mut p.surface, p.ui.canvas.shown(), mut pixels, stride, stale, slot)
+}
+
+fn App.paint(a: App, mut surface: canvas.Surface, page: canvas.Page, mut pixels: [u32], stride: u64, stale: canvas.Box, slot: u64) -> canvas.Box needs { std.tasks.Tasks, light.Graphics } {
+    let changed = canvas.Box {}
+    a.light_picture.read(a.trace.prepared) { images =>
+        changed = surface.paint(page, images, mut pixels, stride, stale, slot)
+    }
+    changed
+}
+
+pub fn Planner.picture(p: Planner) -> canvas.Image needs { light.Graphics } {
+    let image = canvas.Image {}
+    p.app.light_picture.read(p.app.trace.prepared) { images => image = p.ui.canvas.painted_with(images) }
+    image
+}
 
 pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) -> window.Area needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time

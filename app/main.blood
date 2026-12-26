@@ -16,11 +16,11 @@ pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std
     }
     let folder = window.application_folder("House Planner")
     let pipelines = "$folder/pipelines.cache"
-    provide { window.Host, window.Storage.Folder(folder), std.tasks.PoolTasks } {
-        match std.os.target() {
-            .MacOs => provide { metal.Host } { provide { light.Graphics.Metal(metal.Device.open(light.KERNELS, light.KERNEL_NAMES, light.RAY_FILTER)) } { run() } }
-            _ => provide { std.Unsafe } {
-                provide { vulkan.Host } {
+    provide { std.Unsafe } {
+        provide { window.Host, window.Storage.Folder(folder), std.tasks.PoolTasks, light.PixelAccess } {
+            match std.os.target() {
+                .MacOs => provide { metal.Host } { provide { light.Graphics.Metal(metal.Device.open(light.KERNELS, light.KERNEL_NAMES, light.RAY_FILTER)) } { run() } }
+                _ => provide { vulkan.Host } {
                     let chip = vulkan.Device.open(pipelines)
                     provide { light.Graphics.Vulkan(chip) } { run() }
                     chip.close()

@@ -15,7 +15,7 @@ struct Brush {
     limited: Vec<u8> = []
 }
 
-fn Brush.paint_strip(mut b: Brush, mut destination: [u32], strip: Strip, stride: u64, page: Page, lent: [view Image], lettering: Lettering, width: u64, column: u64) {
+fn Brush.paint_strip(mut b: Brush, mut destination: [u32], strip: Strip, stride: u64, page: Page, lent: [Bitmap], lettering: Lettering, width: u64, column: u64) {
     b.stride = stride
     b.width = width
     b.top = strip.top
@@ -32,7 +32,7 @@ fn Brush.paint_strip(mut b: Brush, mut destination: [u32], strip: Strip, stride:
     }
 }
 
-fn Brush.paint_area(mut b: Brush, mut destination: [u32], page: Page, lent: [view Image], lettering: Lettering, area: Box) {
+fn Brush.paint_area(mut b: Brush, mut destination: [u32], page: Page, lent: [Bitmap], lettering: Lettering, area: Box) {
     let covered = page.covered_part(lent, area)
     if covered != area && !covered.empty() {
         for (left, right) in [(area.left, covered.left), (covered.left, covered.right), (covered.right, area.right)] {
@@ -50,7 +50,7 @@ fn Brush.paint_area(mut b: Brush, mut destination: [u32], page: Page, lent: [vie
     }
 }
 
-fn Page.covered_part(page: Page, lent: [view Image], area: Box) -> Box {
+fn Page.covered_part(page: Page, lent: [Bitmap], area: Box) -> Box {
     let i = page.commands.len()
     while i > 0 {
         i -= 1
@@ -60,7 +60,7 @@ fn Page.covered_part(page: Page, lent: [view Image], area: Box) -> Box {
     Box {}
 }
 
-fn Command.fills(command: Command, page: Page, lent: [view Image], area: Box) -> bool {
+fn Command.fills(command: Command, page: Page, lent: [Bitmap], area: Box) -> bool {
     if command.bounds.meet(area) != area { return false }
     match command.shape {
         .Paint(color) => color.alpha() == 255
@@ -102,7 +102,7 @@ fn Brush.mask_of(mut b: Brush, page: Page, cutout: u64) -> u64 {
     b.masks.len() - 1
 }
 
-fn Brush.paint(mut b: Brush, mut destination: [u32], page: Page, lent: [view Image], command: Command, lettering: Lettering, index: u64) {
+fn Brush.paint(mut b: Brush, mut destination: [u32], page: Page, lent: [Bitmap], command: Command, lettering: Lettering, index: u64) {
     match command.shape {
         .Fill { steps, color } => b.fill(mut destination, page.steps[steps.from..steps.to], color)
         .Circle { center, radius, color } => b.fill(mut destination, circle_steps(center.x, center.y, radius), color)
@@ -355,7 +355,7 @@ fn Brush.paint_radial(mut b: Brush, mut destination: [u32], center: Point, radiu
     b.line = line
 }
 
-fn Brush.draw_image(mut b: Brush, mut destination: [u32], image: Image, from: Point, to: Point, opacity: f64) {
+fn Brush.draw_image(mut b: Brush, mut destination: [u32], image: Bitmap, from: Point, to: Point, opacity: f64) {
     let whole = rounded(from, to)
     let area = whole.meet(b.area)
     let alpha = part_of_255(opacity)

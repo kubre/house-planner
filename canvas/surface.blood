@@ -157,7 +157,7 @@ fn Surface.place_letters(mut s: Surface, page: Page) {
     }
 }
 
-pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64, stale: Box, slot: u64 = 0) -> Box needs { std.tasks.Tasks } {
+pub fn Surface.paint(mut s: Surface, page: Page, lent: [Bitmap], mut pixels: [u32], stride: u64, stale: Box, slot: u64 = 0) -> Box needs { std.tasks.Tasks } {
     s.resize(page.width.ceil().to_u64(), page.height.ceil().to_u64())
     let before = std.mem.take(mut s.seen[s.front])
     s.compare(page, before)
@@ -179,7 +179,7 @@ pub fn Surface.paint(mut s: Surface, page: Page, lent: [view Image], mut pixels:
     changed
 }
 
-fn Surface.paint_alone(mut s: Surface, page: Page, lent: [view Image]) -> Image {
+fn Surface.paint_alone(mut s: Surface, page: Page, lent: [Bitmap]) -> Image {
     s.resize(page.width.ceil().to_u64(), page.height.ceil().to_u64())
     s.touch(s.whole())
     s.place_letters(page)
@@ -188,7 +188,7 @@ fn Surface.paint_alone(mut s: Surface, page: Page, lent: [view Image]) -> Image 
     image
 }
 
-fn Surface.paint_in_order(mut s: Surface, page: Page, lent: [view Image], mut pixels: [u32], stride: u64) {
+fn Surface.paint_in_order(mut s: Surface, page: Page, lent: [Bitmap], mut pixels: [u32], stride: u64) {
     let brush = (try s.brushes.pop()).ok() ?? Brush {}
     for strip in s.strips {
         if strip.dirty == 0 { continue }

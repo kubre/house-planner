@@ -73,6 +73,7 @@ struct Chip {
     lost: bool = false
     flights: Vec<Flight> = []
     stores: [Store; 42] = [Store {}; 42]
+    finished: Option<Table> = .None
     resolved: Option<View> = .None
     retired: Vec<u64> = []
     replaced: Vec<Replaced> = []
@@ -722,7 +723,7 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     if live {
         r.chip.jitter = Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) }
         if !r.kept || !r.resolved().matches(r.shown) { r.chip.resolved = .None }
-        r.chip.exchange(.Picture, .OtherPicture)
+        if !r.chip.flights.is_empty() || r.chip.store(.Picture).handle == 0 { r.chip.exchange(.Picture, .OtherPicture) }
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past)
     r.chip.refinement = if !live && r.limits.live > 0.0 && r.chip.store(.NextHistory).size >= r.film.wide * r.film.high * 2 { .Contacts } else { .Together }
@@ -956,8 +957,16 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
-    r.front.fit(flight.width, flight.height)
-    Graphics.read_words(flight.pixels, mut r.front.pixels)
+    r.chip.finished = .None
+    if r.live && r.limits.live > 0.0 && r.quick && flight.pixels != 0 {
+        let table = if r.chip.flights.is_empty() { Table.Picture } else { Table.OtherPicture }
+        let store = r.chip.store(table)
+        if store.contents == flight.pixels && store.size / 4 >= flight.width * flight.height { r.chip.finished = .Some(table) }
+    }
+    if r.chip.finished is .None {
+        r.front.fit(flight.width, flight.height)
+        Graphics.read_words(flight.pixels, mut r.front.pixels)
+    }
     let shown: [u32; 4] = [0; 4]
     Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)
     r.film.balance = vec3(std.f32.from_bits(shown[0]), std.f32.from_bits(shown[1]), std.f32.from_bits(shown[2]))

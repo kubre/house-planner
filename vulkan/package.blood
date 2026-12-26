@@ -1,6 +1,6 @@
 Package {
     name: "vulkan"
-    deps: [Dep { name: "light", source: .Path { path: "../light" } }]
+    deps: [Dep { name: "light", source: .Path { path: "../light" }, allow_ffi: true }]
     ffi: Ffi {
         symbols: ["LoadLibraryExA", "GetProcAddress", "CreateThread", "CreateSemaphoreW", "ReleaseSemaphore", "WaitForSingleObject", "CloseHandle", "DeleteFileW", "MoveFileExW", "@indirect", "dlopen", "dlsym", "calloc", "free", "memcpy", "memset", "strcmp", "unlink", "rename", "pthread_attr_init", "pthread_attr_setstacksize", "pthread_create", "pthread_join", "pthread_detach", "sem_init", "sem_post", "sem_trywait", "sem_wait", "vulkan_open", "vulkan_compile"]
     }
