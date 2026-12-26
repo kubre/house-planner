@@ -1855,7 +1855,7 @@ inline float dither(uint2 at) {
     return (float(grain & 1023) - 511.5) / 1023;
 }
 
-constant float localContrast = 0.16, brightest = 0.6, shoulder = 0.35, sharpening = 0.4;
+constant float localContrast = 0.16, brightest = 0.6, shoulder = 0.35, sharpening = 0.72;
 
 inline float rolledOff(float value) { return value < brightest ? 1 : (brightest + shoulder * log(1 + (value - brightest) / shoulder)) / value; }
 
@@ -1941,7 +1941,7 @@ inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
                 leading = u;
             }
             float2 away = float2(middle + int2(x, y)) + ((state & 3) > 1 ? float2(0.5) : v.jitter) - center;
-            float weight = exp(-2.3 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
+            float weight = exp(-3.5 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
             around += c * broad;
             wide += broad;
             low = min(low, c);

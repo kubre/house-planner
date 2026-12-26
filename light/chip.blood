@@ -789,6 +789,7 @@ fn Renderer.expose_live(r: Renderer, work: Work) needs { Graphics } {
 
 fn Renderer.next_picture(r: Renderer, sent: u64) -> u64 {
     if r.limits.live == 0.0 { return if r.chip.measured { r.limits.passes } else { 1 } }
+    if sent == 0 && r.held == 0 && r.quick { return std.num.min(FIRST_PASSES, r.limits.passes) }
     let quickest = std.num.clamp((FIRST_STILL / (r.chip.cost * (r.film.width * r.film.height).to_f32())).to_u64(), 4, 16)
     std.num.min(std.num.max(std.num.max(sent * 4, quickest), r.held), r.limits.passes)
 }

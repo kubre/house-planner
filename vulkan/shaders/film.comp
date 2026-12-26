@@ -368,7 +368,7 @@ vec2 movedFrom(uvec2 u, uint i, float far) {
     return vec2(q.x * cosine + q.y * side, along * rise - q.z * run) * (wide ? v.before.scale / deep : v.before.scale) + v.before.offset - at / v.by;
 }
 
-const float sharpening = 0.4;
+const float sharpening = 0.72;
 
 float recall(vec2 from, vec4 mean, vec4 spread, inout vec4 held, inout float weight) {
     if (any(lessThan(from, vec2(0))) || any(greaterThanEqual(from, vec2(threads)))) return 0;
@@ -397,7 +397,7 @@ void resolvePixel(uvec2 at) {
                 leading = u;
             }
             vec2 away = vec2(middle + ivec2(x, y)) + ((state & 3) > 1 ? vec2(0.5) : v.jitter) - center;
-            float weight = exp(-2.3 * dot(away, away));
+            float weight = exp(-3.5 * dot(away, away));
             float broad = exp(-0.7 * dot(away, away));
             around += c * broad;
             wide += broad;
