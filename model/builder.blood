@@ -74,6 +74,7 @@ struct Builder {
     squeeze: f64 = 1.0
     screens: Vec<Screen> = []
     joinery: Joinery = Joinery {}
+    lights_on: bool = true
 }
 
 fn Builder.mark(mut b: Builder, subject: Subject) {
@@ -89,8 +90,10 @@ fn Builder.lamp(mut b: Builder, x: f64, y: f64, z: f64, power: f64) {
     b.rooms[room.to_u64()].lamps.push(light.Lamp { place: b.at.put(x, y, z), power: (power * level).to_f32() })
 }
 
+fn Builder.is_unlit(b: Builder) -> bool { if b.room is .Some(room) { b.rooms[room.to_u64()].dimmer == .Off } else { !b.lights_on } }
+
 @inline fn Builder.paint(b: Builder, s: Skin, shape: Option<u32> = .None) -> light.Paint {
-    light.Paint { colour: s.colour, finish: s.finish, layer: b.layer, room: b.room, shape }
+    light.Paint { colour: s.colour, finish: if s.finish == .Lamp && b.is_unlit() { .Plastic } else { s.finish }, layer: b.layer, room: b.room, shape }
 }
 
 fn Builder.curve(mut b: Builder, center: Spot, half: Spot, radius: Spot, lean: f64 = 0.0) -> Option<u32> {

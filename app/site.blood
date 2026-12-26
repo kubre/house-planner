@@ -44,7 +44,7 @@ pub struct SiteView {
 }
 
 pub fn Action.keeps_site(action: Action) -> bool {
-    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .Model(.Show(_)) | .Model(.Turn { .. }) | .Model(.NextHour) | .SaveVersion | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
+    match action { .Site(_) | .Type(.Site(_)) | .Open(.Site) | .Open(.Plan) | .Open(.Model) | .Open(.Walk) | .Model(.Show(_)) | .Model(.Turn { .. }) | .Model(.NextHour) | .Model(.SwitchLights) | .SaveVersion | .Undo | .Redo | .ZoomIn | .ZoomOut | .Fit | .Floor(.Show(_)) => true, _ => false }
 }
 
 pub fn App.back_to_plan(mut app: App) { app.screen = .Plan }

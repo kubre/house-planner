@@ -40,6 +40,7 @@ fn App.target_cursor(app: App, action: Action, at: house.Point) -> window.Cursor
 pub fn App.cursor(app: App) -> window.Cursor {
     if app.drag is .Some(drag) { return app.held_cursor(drag.hold) }
     let at = app.pointer ?? return .Arrow
+    if app.pans_plan(at) { return .Move }
     if app.target_at(at) is .Some(target) { return app.target_cursor(target.action, at) }
     if app.question is .Some(_) { return .Arrow }
     if app.screen_cursor(at) is .Some(cursor) { return cursor }

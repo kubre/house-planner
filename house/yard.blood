@@ -65,8 +65,31 @@ pub fn Plot.road_approach(p: Plot, road: Side) -> Option<RoadApproach> {
 pub fn Plot.neighbour_house(p: Plot, side: Side, length: f64) -> Rect {
     let gap = p.neighbour_distance(side)
     let end = (length * 0.1).min(3.0)
-    let (from, to) = if gap > EPSILON { (end, length - end) } else { (p.setback(side.previous()), length - p.setback(side.next())) }
+    let from = p.setback(side.previous())
+    let to = length - p.setback(side.next())
+    if to - from < 2.0 * end { from = end; to = length - end }
     rect(from, -gap - 18.0, to - from, 18.0)
+}
+
+const NEIGHBOUR_BALCONY: f64 = 6.0
+
+pub fn Plan.neighbour_house(p: Plan, side: Side) -> Rect {
+    let edge = p.plot.site_edge(side)
+    let house = p.plot.neighbour_house(side, edge.length)
+    if !p.plot.has_attached_house(side) { return house }
+    let own: Option<Span> = .None
+    for room in p.spaces {
+        if !room.is_enclosed() { continue }
+        let r = room.bounds
+        for corner in [point(r.x, r.y), point(r.right(), r.y), point(r.right(), r.bottom()), point(r.x, r.bottom())] {
+            let along = edge.local(corner).x
+            own = .Some(if own is .Some(s) { span(s.start.min(along), s.end.max(along)) } else { span(along, along) })
+        }
+    }
+    let .Some(walls) = own else { return house }
+    let before = limit(walls.start - house.x, 0.0, NEIGHBOUR_BALCONY)
+    let after = limit(house.right() - walls.end, 0.0, NEIGHBOUR_BALCONY)
+    rect(house.x + before, house.y, house.w - before - after, house.h)
 }
 
 const CAR_GATE: f64 = 12.0

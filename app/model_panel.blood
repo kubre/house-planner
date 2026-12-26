@@ -32,6 +32,10 @@ fn Ui.hour_button(mut ui: Ui, r: house.Rect, hour: light.Hour) {
     ui.button(r, .Model(.NextHour), Button { title: match hour { .Day => "Day", .Sunset => "Sunset", .Night => "Night" }, icon: .Some(match hour { .Day => .Sun, .Sunset => .Dusk, .Night => .Moon }), look: .Floating, active: hour != .Day, tip: "Change the light" })
 }
 
+fn Ui.lights_button(mut ui: Ui, r: house.Rect, on: bool) {
+    ui.button(r, .Model(.SwitchLights), Button { title: if on { "Lights on" } else { "Lights off" }, icon: .Some(.Bulb), look: .Floating, active: on, tip: "Turn the lights in all rooms on or off" })
+}
+
 fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
     let scope = app.model_view.scope
     let empty = app.design.plan.spaces.is_empty()
@@ -39,7 +43,8 @@ fn App.draw_model_controls(app: App, mut ui: Ui, area: house.Rect) {
         let street = scope == .Street
         ui.button(house.rect(area.x + 12.0, 58.0, 129.0, 34.0), .Model(.Show(if street { .House } else { .Street })), Button { title: if street { "Orbit view" } else { "Street view" }, icon: .Some(if street { .Cube } else { .Road }), look: .Floating })
     }
-    if !empty { ui.button(house.rect(area.right() - 226.0, 58.0, 109.0, 34.0), .Open(.Interiors), Button { title: "Interiors", icon: .Some(.Grid), look: .Floating, tip: "Choose a room to furnish in 3D" }) }
+    if !empty { ui.button(house.rect(area.right() - 343.0, 58.0, 109.0, 34.0), .Open(.Interiors), Button { title: "Interiors", icon: .Some(.Grid), look: .Floating, tip: "Choose a room to furnish in 3D" }) }
+    ui.lights_button(house.rect(area.right() - 226.0, 58.0, 108.0, 34.0), app.model_view.lights_on)
     ui.hour_button(house.rect(area.right() - 110.0, 58.0, 98.0, 34.0), app.model_view.hour)
     let y = area.bottom() - 58.0
     let turn = house.rect(area.x + 12.0, y, 142.0, 46.0)

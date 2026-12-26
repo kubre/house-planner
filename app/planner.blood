@@ -109,6 +109,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .KeyReleased { position } => app.hold_key(position, false)
         .FocusChanged(_) => {
             app.walk_view.keys.clear()
+            app.space_held = false
             if app.touch { app.cancel_touch() }
         }
         .DarkChanged(dark) => app.night = dark

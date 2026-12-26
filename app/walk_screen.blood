@@ -142,6 +142,7 @@ fn App.walk_key(mut app: App, key: window.Key) needs { window.Storage, std.sys.C
 }
 
 fn App.hold_key(mut app: App, position: window.Key, down: bool) {
+    if position == .Character(' ') { app.space_held = down && app.entry is .None }
     if !down { return app.walk_view.keys.retain { key => key != position } }
     if app.screen is .Walk && !app.walk_view.keys.contains(position) { app.walk_view.keys.push(position) }
 }
@@ -152,7 +153,7 @@ fn App.walk_picture_view(app: App) -> Option<PictureView> {
     let walk = app.walk_view.walk?
     let area = if app.touch { house.rect(0.0, 0.0, app.width, app.height) } else { app.walk_area() }
     let frame = model.Frame { width: area.w, height: area.h, clear: house.rect(0.0, 0.0, area.w, area.h) }
-    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
+    .Some(PictureView { picture: walk.picture(app.design.plan, app.model_view.hour, app.model_view.lights_on), camera: walk.camera(app.design.plan, frame, match app.preferences.view { .Low => 1.25, .Medium => 1.0, .High => 0.8 }), area })
 }
 
 fn App.walk_to(mut app: App, at: house.Point) {
@@ -285,7 +286,8 @@ fn App.draw_walk(mut app: App, mut ui: Ui) {
     ui.command_bar { mut bar => app.draw_walk_header(mut bar, walk) }
     app.draw_walked_place(mut ui, r, walk)
     ui.hour_button(house.rect(r.x + 12.0, r.y + 12.0, 92.0, 34.0), app.model_view.hour)
-    if !house.DEMO { ui.button(house.rect(r.x + 112.0, r.y + 12.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), look: .Floating, tip: "Save this view without the buttons (P)" }) }
+    ui.lights_button(house.rect(r.x + 112.0, r.y + 12.0, 98.0, 34.0), app.model_view.lights_on)
+    if !house.DEMO { ui.button(house.rect(r.x + 218.0, r.y + 12.0, 89.0, 34.0), .Export(.Save(.Photo)), Button { title: "Photo", icon: .Some(.Camera), look: .Floating, tip: "Save this view without the buttons (P)" }) }
     if walk.room is .Some(_) && !walk.is_climbing() { ui.button(house.rect(r.x + 12.0, r.y + 54.0, 111.0, 34.0), .Walk(.EditRoom), Button { title: "Edit room", icon: .Some(.Pencil), look: .Floating }) }
     if app.design.plan.spaces.is_empty() && app.walk_picture_view() is .Some(view) && app.light_picture.is_ready(view) { app.draw_edge_labels(mut ui, view, walk) }
     if app.map_view() is .Some(map) { app.draw_walk_map(mut ui, map, walk) }

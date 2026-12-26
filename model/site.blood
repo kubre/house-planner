@@ -60,7 +60,7 @@ fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
     }
     if plant && !routes.is_empty() { b.front_garden(p, routes) }
     b.yard_trees(p)
-    if g.surroundings { for side in house.SIDES { b.surrounding(plot, side, g) } }
+    if g.surroundings { for side in house.SIDES { b.surrounding(p, side, g) } }
     b.at = Placement {}
 }
 

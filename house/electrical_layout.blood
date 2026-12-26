@@ -50,9 +50,9 @@ fn ElectricalLayout.accept(mut layout: ElectricalLayout, e: ElectricalPoint) {
     if !e.kind.ceiling() { exclude_span(mut layout.clear[e.side.index()], span(e.x - 1.42, e.x + 1.42)) }
 }
 
-fn ElectricalLayout.wall(mut layout: ElectricalLayout, id: i32, kind: Device, side: Side, x: f64, reach: f64 = 2.5) {
+fn ElectricalLayout.wall(mut layout: ElectricalLayout, id: i32, kind: Device, side: Side, x: f64, reach: f64 = 2.5, raised: f64 = 0.0) {
     let along = layout.nearest(side, x, reach) ?? return
-    layout.accept(ElectricalPoint { id, kind, side, x: along, height: kind.height(layout.locale, layout.room) })
+    layout.accept(ElectricalPoint { id, kind, side, x: along, height: kind.height(layout.locale, layout.room) + raised })
 }
 
 fn ElectricalLayout.ceiling(mut layout: ElectricalLayout, room: Space) {
@@ -95,8 +95,9 @@ fn ElectricalLayout.furniture(mut layout: ElectricalLayout, room: Space, set: Fi
         let id = 10000 + i.to_i32() * 100
         match item.article {
             .SingleFrame | .DoubleFrame | .KingFrame | .QueenFrame | .BunkBed | .ChildBed => {
-                layout.wall(id, .Double, side, x - half - 0.75, 1.5)
-                layout.wall(id + 1, .Double, side, x + half + 0.75, 1.5)
+                let raised = if layout.locale == .India { mm(450.0) } else { 0.0 }
+                layout.wall(id, .Double, side, x - half - 0.75, 1.5, raised)
+                layout.wall(id + 1, .Double, side, x + half + 0.75, 1.5, raised)
             }
             .Desk | .WritingTable | .Workbench | .MediaUnit | .WideMediaUnit => {
                 layout.wall(id, .Double, side, x - 0.6)
@@ -130,12 +131,14 @@ fn ElectricalLayout.furniture(mut layout: ElectricalLayout, room: Space, set: Fi
     }
 }
 
+fn ElectricalLayout.powers(layout: ElectricalLayout, e: ElectricalPoint) -> bool { e.kind.outlet() || (layout.locale == .India && e.kind == .Switch) }
+
 fn ElectricalLayout.reach_around(layout: ElectricalLayout, room: Space, side: Side, walls: [Wall; 4], ahead: bool, reach: f64) -> f64 {
     let other = if ahead { side.next() } else { side.previous() }
     let corner = if ahead { walls[side.index()].depth } else { room.bounds.wall_length(other) - walls[side.index()].depth }
     let left: f64 = 0.0
     for e in layout.points {
-        if e.side != other || !e.kind.outlet() { continue }
+        if e.side != other || !layout.powers(e) { continue }
         let blocked = walls[other.index()].doors.any({ door => if ahead { door.at.start < e.x } else { door.at.end > e.x } })
         if !blocked { left = left.max(reach - (e.x - corner).abs()) }
     }
@@ -168,7 +171,7 @@ fn ElectricalLayout.suggest(mut layout: ElectricalLayout, room: Space, walls: [W
     if room.kind is .Bath | .Stairs | .Kitchen { return }
     for side in SIDES {
         let i = side.index()
-        let spacing = if layout.locale == .NorthAmerica { 12.0 } else { 14.0 }
+        let spacing = match layout.locale { .NorthAmerica => 12.0, .India => 24.0, _ => 14.0 }
         let start = walls[side.previous().index()].depth
         let id = 1000000 + i.to_i32() * 10000
         for segment in 0..walls[i].doors.len() + 1 {
@@ -185,12 +188,12 @@ fn ElectricalLayout.suggest(mut layout: ElectricalLayout, room: Space, walls: [W
                     let left = start + span * j.to_f64()
                     let right = left + span
                     let reach = spacing * 0.5
-                    if !layout.points.any({ e => e.side == side && e.kind.outlet() && e.x >= right - reach && e.x <= left + reach }) {
+                    if !layout.points.any({ e => e.side == side && layout.powers(e) && e.x >= right - reach && e.x <= left + reach }) {
                         layout.wall(id, .Double, side, (left + right) * 0.5, span * 0.5)
                     }
                     id += 1
                     for edge in [left, right] {
-                        if !layout.points.any({ e => e.side == side && e.kind.outlet() && (e.x - edge).abs() <= reach }) {
+                        if !layout.points.any({ e => e.side == side && layout.powers(e) && (e.x - edge).abs() <= reach }) {
                             layout.wall(id, .Double, side, edge, reach)
                         }
                         id += 1

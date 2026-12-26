@@ -1,6 +1,6 @@
 namespace model
 
-fn Builder.wall_devices(mut b: Builder, room: house.Space, points: [house.ElectricalPoint], walls: [house.Wall; 4], mounts: Mounts, floor: f64) {
+fn Builder.wall_devices(mut b: Builder, room: house.Space, points: [house.ElectricalPoint], walls: [house.Wall; 4], mounts: Mounts, floor: f64, locale: house.Locale) {
     for e in points {
         if e.kind.ceiling() { continue }
         let i = e.side.index()
@@ -16,7 +16,7 @@ fn Builder.wall_devices(mut b: Builder, room: house.Space, points: [house.Electr
         } else if e.kind == .Board {
             b.block(-0.44, 0.0, -0.62, 0.88, 0.12, 1.24, WHITE)
             b.block(-0.39, 0.12, -0.55, 0.78, 0.02, 1.1, WINDOW_FRAME)
-        } else { b.wall_plate(e.kind) }
+        } else if locale == .India { b.switchboard(e.kind) } else { b.wall_plate(e.kind) }
     }
 }
 
@@ -35,6 +35,57 @@ fn Builder.wall_plate(mut b: Builder, kind: house.Device) {
             let z = if kind == .Double { i.to_f64() * 0.164 - 0.082 } else { 0.0 }
             for u in [-0.046f64, 0.032] { b.face(b.at.put(u, 0.041, z - 0.033), b.at.along(0.014, 0.0), light.vec3(0.0, 0.0, 0.066), b.paint(RUBBER)) }
         }
+    }
+}
+
+const MODULE: f64 = 0.0738
+const MODULE_HEIGHT: f64 = 0.151
+
+@derive(Copy)
+struct BoardModules { switches: u64, regulator: bool, sockets: u64 }
+
+fn board_modules(kind: house.Device) -> BoardModules {
+    match kind {
+        .Switch => BoardModules { switches: 4, regulator: true, sockets: 1 }
+        .Pair => BoardModules { switches: 2, regulator: false, sockets: 0 }
+        .Triple => BoardModules { switches: 3, regulator: false, sockets: 0 }
+        .Double => BoardModules { switches: 2, regulator: false, sockets: 2 }
+        .Bell => BoardModules { switches: 1, regulator: false, sockets: 0 }
+        .Data => BoardModules { switches: 0, regulator: false, sockets: 0 }
+        _ => BoardModules { switches: 1, regulator: false, sockets: 1 }
+    }
+}
+
+fn Builder.switchboard(mut b: Builder, kind: house.Device) {
+    let m = board_modules(kind)
+    let modules = if kind == .Data { 2 } else { m.switches + m.sockets * 2 + (if m.regulator { 2 } else { 0 }) }
+    let width = modules.to_f64() * MODULE
+    let half = MODULE_HEIGHT * 0.5
+    b.block(-width * 0.5 - 0.055, 0.0, -half - 0.065, width + 0.11, 0.032, MODULE_HEIGHT + 0.13, skin(0xf4f2ec, .Plastic))
+    b.block(-width * 0.5 - 0.008, 0.032, -half - 0.008, width + 0.016, 0.004, MODULE_HEIGHT + 0.016, skin(0xb9b7b0, .Plastic))
+    let x = -width * 0.5
+    let white = skin(0xfbfaf6, .Plastic)
+    if kind == .Data {
+        b.block(x + 0.004, 0.036, -half, width - 0.008, 0.006, MODULE_HEIGHT, white)
+        b.block(-0.026, 0.042, -0.024, 0.052, 0.002, 0.044, RUBBER)
+        return
+    }
+    for _i in 0..m.switches {
+        b.block(x + 0.004, 0.036, -half, MODULE - 0.008, 0.014, half, white)
+        b.block(x + 0.004, 0.036, 0.0, MODULE - 0.008, 0.007, half, white)
+        x += MODULE
+    }
+    if m.regulator {
+        b.block(x + 0.004, 0.036, -half, MODULE * 2.0 - 0.008, 0.006, MODULE_HEIGHT, white)
+        b.tube(at(x + MODULE, 0.042, 0.0), at(x + MODULE, 0.088, 0.0), 0.047, white)
+        b.block(x + MODULE - 0.004, 0.088, 0.012, 0.008, 0.003, 0.03, RUBBER)
+        x += MODULE * 2.0
+    }
+    for _i in 0..m.sockets {
+        b.block(x + 0.004, 0.036, -half, MODULE * 2.0 - 0.008, 0.006, MODULE_HEIGHT, white)
+        b.block(x + MODULE - 0.013, 0.042, 0.022, 0.026, 0.002, 0.026, RUBBER)
+        for side in [-0.032f64, 0.032] { b.block(x + MODULE + side - 0.009, 0.042, -0.036, 0.018, 0.002, 0.018, RUBBER) }
+        x += MODULE * 2.0
     }
 }
 

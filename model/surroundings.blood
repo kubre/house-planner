@@ -4,13 +4,14 @@ const STREET_REACH: f64 = 420.0
 const DETAIL_REACH: f64 = 120.0
 const NEIGHBOUR_LEVELS: f64 = 24.0
 
-fn Builder.surrounding(mut b: Builder, plot: house.Plot, side: house.Side, g: Ground) {
+fn Builder.surrounding(mut b: Builder, p: house.Plan, side: house.Side, g: Ground) {
+    let plot = p.plot
     let e = plot.edge(side)
     let edge = plot.site_edge(side)
     let length = edge.length
     b.at = Placement.on(edge)
     let near = g.neighbours[side.index()]
-    if near != .Hidden && plot.has_house_near(side) { b.neighbour(plot, edge, side, near, g.level) }
+    if near != .Hidden && plot.has_house_near(side) { b.neighbour(p, edge, side, near, g.level) }
     match e.surrounding {
         .Trees => b.boundary_trees(length)
         .Road => b.road(plot, side, length, g)
@@ -30,10 +31,11 @@ fn Builder.boundary_trees(mut b: Builder, length: f64) {
     for i in 0..count.to_u64() { b.tree(length * (i.to_f64() + 0.5) / count, -radius - 1.0, radius, i % 3) }
 }
 
-fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, side: house.Side, presence: Presence, level: i32) {
+fn Builder.neighbour(mut b: Builder, p: house.Plan, edge: house.SiteEdge, side: house.Side, presence: Presence, level: i32) {
+    let plot = p.plot
     let e = plot.edge(side)
     let height = e.house_height
-    let r = plot.neighbour_house(side, edge.length)
+    let r = p.neighbour_house(side)
     let road = if plot.on_road(side) { e.road_width } else { 0.0 }
     let lawn = r.h + e.house_gap + 1.0
     b.block(0.0, -road - lawn, -0.93, edge.length, lawn, 0.875, ADJACENT_LAND)
@@ -43,6 +45,9 @@ fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, sid
     b.box(r, -0.53, height + 0.33, skin(tones[side.index()], .Plaster))
     b.box(r, height - 0.2, 0.2, skin(0xb7b8aa))
     b.box(r.inset(0.32), height, 0.015, skin(0x949e9d, .Stone))
+    let limits = plot.neighbour_house(side, edge.length)
+    b.neighbour_balconies(house.rect(limits.x, r.y, r.x - limits.x, r.h), limits.x, height)
+    b.neighbour_balconies(house.rect(r.right(), r.y, limits.right() - r.right(), r.h), limits.right() - 0.3, height)
     let corners = [edge.at(r.x, r.bottom()), edge.at(r.right(), r.bottom()), edge.at(r.right(), r.y), edge.at(r.x, r.y)]
     for i in 0..4u64 {
         b.at = Placement.between(corners[i], corners[(i + 1) % 4])
@@ -51,15 +56,28 @@ fn Builder.neighbour(mut b: Builder, plot: house.Plot, edge: house.SiteEdge, sid
     b.at = Placement.on(edge)
 }
 
-fn Builder.neighbour_shade(mut b: Builder, plot: house.Plot, side: house.Side) {
-    let edge = plot.site_edge(side)
-    b.at = Placement.on(edge)
-    b.box(plot.neighbour_house(side, edge.length), -0.5, plot.edge(side).house_height + 0.5, skin(0))
+fn Builder.neighbour_balconies(mut b: Builder, r: house.Rect, outer: f64, height: f64) {
+    if r.w < 2.0 { return }
+    let levels = (height / house.STOREY_HEIGHT).round().max(1.0).min(NEIGHBOUR_LEVELS)
+    let rise = height / levels
+    for level in 1..levels.to_u64() {
+        let z = rise * level.to_f64()
+        b.box(r, z - 0.45, 0.45, skin(0xb7b8aa))
+        b.box(house.rect(r.x, r.y, r.w, 0.3), z, 3.0, skin(0xddd5c6, .Plaster))
+        b.box(house.rect(r.x, r.bottom() - 0.3, r.w, 0.3), z, 3.0, skin(0xddd5c6, .Plaster))
+        b.box(house.rect(outer, r.y, 0.3, r.h), z, 3.0, skin(0xddd5c6, .Plaster))
+    }
 }
 
-fn Builder.neighbour_shades(mut b: Builder, plot: house.Plot, neighbours: [Presence; 4]) {
+fn Builder.neighbour_shade(mut b: Builder, p: house.Plan, side: house.Side) {
+    let edge = p.plot.site_edge(side)
+    b.at = Placement.on(edge)
+    b.box(p.neighbour_house(side), -0.5, p.plot.edge(side).house_height + 0.5, skin(0))
+}
+
+fn Builder.neighbour_shades(mut b: Builder, p: house.Plan, neighbours: [Presence; 4]) {
     b.layer = .Canopy
-    for side in house.SIDES { if plot.has_house_near(side) && neighbours[side.index()] != .Shown { b.neighbour_shade(plot, side) } }
+    for side in house.SIDES { if p.plot.has_house_near(side) && neighbours[side.index()] != .Shown { b.neighbour_shade(p, side) } }
     b.layer = .Visible
     b.at = Placement {}
 }

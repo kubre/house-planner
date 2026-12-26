@@ -25,7 +25,7 @@ pub enum Device {
 
 pub fn Device.label(k: Device, words: Wording) -> str {
     if words == .American { return k.name() }
-    match k { .Cooker => "Cooker", .Single => "Single socket", .Double => "Double socket", .Board => "Fuse board", _ => k.name() }
+    match k { .Switch if words == .Indian => "Switchboard", .Cooker => "Cooker", .Single => "Single socket", .Double => "Double socket", .Board => "Fuse board", _ => k.name() }
 }
 
 pub fn Device.code(k: Device) -> str {

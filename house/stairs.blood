@@ -16,6 +16,7 @@ pub struct StairRun {
     pub rise: f64
     pub right_first: bool
     pub clear: Rect
+    pub walls: Rect
 }
 
 const MOST_RISE: f64 = 0.589
@@ -48,6 +49,7 @@ pub fn StairForm.run(form: StairForm, width: f64, depth: f64, clear: Rect, tread
         rise: height / (if folded { risers * 2 } else { risers }).to_f64()
         right_first: form == .RightFlight
         clear
+        walls: clear
     }
 }
 
@@ -73,7 +75,8 @@ fn Plan.stair_interior(p: Plan, stairs: Space) -> Rect {
 
 pub fn Plan.stair_run(p: Plan, stairs: Space) -> StairRun {
     let quarters = stairs.facing()
-    let clear = p.stair_interior(stairs)
+    let walls = p.stair_interior(stairs)
+    let clear = walls
     for storey in [Storey.Below, Storey.Above] {
         let .Some(i) = p.flight(stairs, storey) else { continue }
         if p.spaces[i].facing() != quarters { continue }
@@ -83,7 +86,7 @@ pub fn Plan.stair_run(p: Plan, stairs: Space) -> StairRun {
         clear = rect(across.start, along.start, across.length().max(0.01), along.length().max(0.01))
     }
     let size = stairs.bounds.size(quarters)
-    stairs.stair.run(size.width, size.depth, clear, p.plot.least_tread(), p.storey_height(stairs.floor), p.tallest_storey())
+    StairRun { walls, ..stairs.stair.run(size.width, size.depth, clear, p.plot.least_tread(), p.storey_height(stairs.floor), p.tallest_storey()) }
 }
 
 pub fn Plan.window_heights(p: Plan, room: Space) -> [Span; 4] {

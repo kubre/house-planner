@@ -16,6 +16,7 @@ pub enum Scope {
 pub struct Picture {
     pub scope: Scope
     pub hour: light.Hour = .Day
+    pub lights: bool = true
     pub furniture: bool = true
     pub adjacent_plots: bool = false
     pub open_entrance: bool = false

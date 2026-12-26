@@ -150,11 +150,12 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
     let rails = flight_rails(p, s, run)
     let skins = stair_skins(p.floor_of(s))
     let clear = run.clear
+    let walls = run.walls
     let half = run.risers.to_f64() * run.rise
     if run.folded && z + half <= limit {
-        b.block(clear.x, clear.y, z + half - 0.38, clear.w, run.far - clear.y, 0.36, SOFFIT)
-        b.block(clear.x, clear.y, z + half - 0.048, clear.w, run.far - clear.y + 0.055, 0.07, skins.tread)
-        b.block(clear.x, run.far - 0.085, z + half + 0.022, clear.w, 0.042, 0.008, skins.edge)
+        b.block(walls.x, walls.y, z + half - 0.38, walls.w, run.far - walls.y, 0.36, SOFFIT)
+        b.block(walls.x, walls.y, z + half - 0.048, walls.w, run.far - walls.y + 0.055, 0.07, skins.tread)
+        b.block(walls.x, run.far - 0.085, z + half + 0.022, walls.w, 0.042, 0.008, skins.edge)
         if s.wall_free && s.railing != .Omitted {
             let back = clear.y + 0.09
             let front = run.far - 0.14
@@ -167,8 +168,8 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
     for k in 0..flights {
         let back = k == 1
         let right = run.folded && back != run.right_first
-        let x = clear.x + (if right { run.flight + FLIGHT_GAP } else { 0.0 })
-        let width = run.flight - (if run.folded { FLIGHT_GAP } else { 0.0 })
+        let x = if right { clear.x + run.flight + FLIGHT_GAP } else { walls.x }
+        let width = (if right || !run.folded { walls.right() } else { clear.x + run.flight - FLIGHT_GAP }) - x
         let base = z + (if back { half } else { 0.0 })
         let steps = std.num.min(((limit - base) / run.rise + house.EPSILON).floor().max(0.0).to_i32(), run.risers)
         for i in 0..steps {
@@ -189,9 +190,10 @@ fn Builder.stair_flight(mut b: Builder, p: house.Plan, s: house.Space, run: hous
         for k in 0..2u64 {
             let inner = run.folded && (k == 1) != right
             let wall = if k == 0 { x } else { x + width }
+            let line = if k == 0 { x.max(clear.x) } else { (x + width).min(clear.right()) }
             let railing = if inner { rails.inner } else { rails.outer[k] || (open_top && rails.on_walls && (back || !run.folded)) }
             let inset = if railing { POST_INSET } else { 0.2 }
-            let f = Flight { x: if k == 0 { wall + inset } else { wall - inset }, from: if back { run.far } else { run.near }, to: if back { run.near } else { run.far }, z: base + run.rise, steps }
+            let f = Flight { x: if k == 0 { line + inset } else { line - inset }, from: if back { run.far } else { run.near }, to: if back { run.near } else { run.far }, z: base + run.rise, steps }
             if railing { b.balustrade(f, run) } else if rails.on_walls && b.cut.is_whole() { b.wall_handrail(f, run, wall) }
         }
     }

@@ -7,6 +7,7 @@ fn App.begin(mut app: App, hold: Hold, at: house.Point) {
 pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bool) needs { window.Storage, std.sys.Clock } {
     app.pointer = .Some(at)
     if app.drag is .Some(_) { return }
+    if app.pans_plan(at) { return app.begin(.Pan(app.design.camera.offset), at) }
     let target = app.target_at(at)
     if target is .Some(t) && t.action is .Window(action) { return app.window_request = .Some(action) }
     if app.entry is .Some(entry) && target is .Some(t) && t.action == .Type(entry.field) { return }
@@ -19,8 +20,10 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
     if app.title_bar is .Some(_) && at.y < HEADER_HEIGHT && button == .Left && !app.export_view.open { return app.window_request = .Some(if twice { .Maximize } else { .Move }) }
     if app.question is .Some(_) { return app.cancel() }
     if app.export_view.open { return app.export_view.open = false }
-    app.press_screen(at, button, twice)
+    app.press_screen(at, if app.space_held { .Middle } else { button }, twice)
 }
+
+fn App.pans_plan(app: App, at: house.Point) -> bool { app.space_held && app.is_idle() && app.shows_plan() && app.plan_area().contains(at) }
 
 fn App.press_target(mut app: App, target: Target, at: house.Point) needs { window.Storage, std.sys.Clock } {
     let hold = app.hold_for(target, at) ?? return app.act(target.action)

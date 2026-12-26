@@ -13,6 +13,7 @@ fn App.draw_phone_model(app: App, mut ui: Ui, layout: PhoneLayout) {
     ui.round_button(house.point(area.right() - 30.0, area.y + 30.0), hour_icon(app.model_view.hour), .Model(.NextHour))
     if !house.DEMO { ui.round_button(house.point(area.right() - 30.0, area.y + 82.0), .Camera, .Export(.Save(.HousePicture))) }
     ui.round_button(house.point(area.right() - 30.0, area.y + (if house.DEMO { 82.0 } else { 134.0 })), .Fit, .Fit)
+    ui.round_button(house.point(area.right() - 30.0, area.y + (if house.DEMO { 134.0 } else { 186.0 })), .Bulb, .Model(.SwitchLights), app.model_view.lights_on)
     let help = if app.design.plan.spaces.is_empty() { "Drag to turn" } else { "Drag to turn. Hold a wall to pull it." }
     if app.message is .Some(_) || app.phone.sheet != .Closed { return }
     let width = (canvas.text_width(help, 13.0, true) + 24.0).min(area.w - 20.0)
@@ -226,6 +227,7 @@ fn App.draw_phone_walk(app: App, mut ui: Ui, layout: PhoneLayout) {
     let sideways = r.h < 420.0
     let tools: Vec<(Icon, Action, bool)> = [
         (hour_icon(app.model_view.hour), Action.Model(.NextHour), app.model_view.hour != .Day)
+        (.Bulb, .Model(.SwitchLights), app.model_view.lights_on)
         (if person { Icon.Eye } else { .Cube }, .Walk(.Viewpoint), person)
         (.Plot, .Walk(.Map), !app.walk_view.hides_map)
     ]

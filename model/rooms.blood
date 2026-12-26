@@ -25,7 +25,7 @@ fn Builder.enter(mut b: Builder, p: house.Plan, s: house.Space, base: f64) {
         light_x: s.bounds.mid_x().to_f32()
         light_y: s.bounds.mid_y().to_f32()
         enclosed: s.is_enclosed()
-        dimmer: match s.decor.lighting { .Normal => .Normal, .Dimmed => .Dim, .Bright => .Bright, .Off => .Off }
+        dimmer: if !b.lights_on { .Off } else { match s.decor.lighting { .Normal => .Normal, .Dimmed => .Dim, .Bright => .Bright, .Off => .Off } }
     })
     b.room_ids.push(s.id)
     b.room = .Some((b.rooms.len() - 1).to_u16())

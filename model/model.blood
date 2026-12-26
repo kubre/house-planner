@@ -24,7 +24,7 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
                 let edge = p.plot.site_edge(side)
                 found.beyond[i] = land.local(eye, i).y < 0.0
                 if !p.plot.has_house_near(side) { continue }
-                let near = p.plot.neighbour_house(side, edge.length)
+                let near = p.neighbour_house(side)
                 let from = edge.local(eye)
                 let passes = p.plot.has_attached_house(side) && (from.x < near.x || from.x > near.right())
                 if from.y < near.bottom() && !passes { found.neighbours[i] = .Hidden }
@@ -100,7 +100,7 @@ fn Scope.shows_frame(scope: Scope, p: house.Plan) -> bool {
 
 pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> Built {
     let situation = picture.situation(p, camera)
-    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()) }
+    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights }
     if picture.scope is .House | .Street | .Inside { .. } {
         let count = p.spaces.len()
         b.mesh.faces.reserve(if count == 0 { 512 } else if count > 16 { 32768 } else { count * 2048 })
@@ -116,12 +116,12 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
     match picture.scope {
         .House => {
             b.plot(p, ground)
-            b.neighbour_shades(p.plot, situation.neighbours)
+            b.neighbour_shades(p, situation.neighbours)
             b.exterior(p, frame, roof, NO_LEVELS)
         }
         .Street => {
             b.plot(p, Ground { street: true, markers: true, ..ground })
-            b.neighbour_shades(p.plot, situation.neighbours)
+            b.neighbour_shades(p, situation.neighbours)
             b.exterior(p, frame, roof, NO_LEVELS)
             b.landscape(p.plot, situation.beyond)
         }
@@ -184,7 +184,7 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera) -> B
     let sunny = hour != .Night && !is_above && picture.scope != .Floors
     let (rise, run) = std.f64.sin_cos(sun.elevation)
     let height = if situation.spacing > 0.0 { p.floors.to_f64() * situation.spacing } else { p.floor_base(p.floors) }
-    let lamp: Option<light.Lamp> = if b.porch is .Some(l) && hour != .Day { .Some(light.Lamp { place: l.place, power: if hour == .Sunset { 0.56 } else { 1.0 } }) } else { .None }
+    let lamp: Option<light.Lamp> = if b.porch is .Some(l) && hour != .Day && picture.lights { .Some(light.Lamp { place: l.place, power: if hour == .Sunset { 0.56 } else { 1.0 } }) } else { .None }
     Built {
         scene: light.Scene {
             mesh: move b.mesh
