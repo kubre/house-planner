@@ -61,6 +61,7 @@ pub fn clock_text(minutes: i32) -> str {
 }
 
 fn clock_minutes(text: str) -> Option<i32> {
+    if std.bytes.of_str(text).any({ b => !std.text.is_ascii_digit(b) && b != ':' }) { return .None }
     let parts = text.split(":")
     let count = text.len()
     let hours = if parts.len() > 1 { parts[0].clone() } else if count <= 2 { text.clone() } else { text[..count - 2].clone() }

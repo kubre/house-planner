@@ -118,7 +118,8 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
             if app.touch { app.cancel_touch() }
         }
         .DarkChanged(dark) => app.night = dark
-        .TextEntered(text) | .Pasted(text) => app.type_text(text)
+        .TextEntered(text) => app.type_text(text)
+        .Pasted(text) => app.type_text(if text.ends_with("\n") || text.ends_with("\r") { text.trim_end() } else { text })
         .Resized => {
             app.touch = w.compact
             app.fit_window(mut w)

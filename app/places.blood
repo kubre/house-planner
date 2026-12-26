@@ -66,6 +66,7 @@ pub fn App.places_key(mut app: App, key: window.Key) -> bool {
         app.entry = .None
         app.back_to_plan()
     }
+    if key == .Enter && app.entry is .Some(entry) && entry.problem is .Some(_) { return true }
     if key == .Enter && !app.places_view.query.is_empty() && !app.places_view.found.is_empty() {
         match app.places_view.found[0] {
             .Rules(i) => app.use_template(i)

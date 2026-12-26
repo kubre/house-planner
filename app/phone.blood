@@ -173,7 +173,7 @@ fn App.phone_action(mut app: App, action: PhoneAction) needs { window.Storage, s
         .Millimetres => app.type_text("mm")
         .Erase => app.erase()
         .Shift => { app.phone.capitals = !app.phone.capitals }
-        .Enter => if app.screen is .Places { app.entry = .None } else { let _ = app.finish_entry() }
+        .Enter => { let _ = app.finish_entry() }
         .Cancel => { app.entry = .None }
         .Nothing => {}
     }

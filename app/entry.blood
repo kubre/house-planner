@@ -111,17 +111,21 @@ pub fn App.type_into(mut app: App, field: Field) {
     app.entry = .Some(entry)
 }
 
-fn Field.accepts(field: Field, text: str) -> bool {
-    if text.is_empty() || text.contains("\n") || text.contains("\r") || text.contains("\t") { return false }
-    field != .Site(.Time) || std.bytes.of_str(text).all({ b => std.text.is_ascii_digit(b) || b == ':' })
+fn Entry.fits(e: Entry, text: str, limit: u64) -> bool {
+    let bytes = e.text.len() - (e.end() - e.start()) + text.len()
+    if bytes <= limit { return true }
+    bytes <= limit * 4 && text.char_count() + e.text[..e.start()].char_count() + e.text[e.end()..].char_count() <= limit
 }
 
 pub fn App.type_text(mut app: App, text: str) {
+    if text.is_empty() { return }
     let .Some(entry) = std.mem.take(mut app.entry) else { return }
-    if entry.field.accepts(text) {
-        let most = if entry.field.takes_words() { NAME_LIMIT } else if entry.field.takes_length() || entry.field.is_area() { LENGTH_LIMIT } else { NUMBER_LIMIT }
-        if entry.text.len() - (entry.end() - entry.start()) + text.len() < most { app.replace_selection(mut entry, text) }
-    }
+    let limit = if entry.field.takes_words() { NAME_LIMIT } else if entry.field.takes_length() || entry.field.is_area() { LENGTH_LIMIT } else { NUMBER_LIMIT }
+    let fits = entry.fits(text, limit)
+    if !fits || std.bytes.of_str(text).any({ b => b < 32 }) {
+        entry.problem = .Some(if fits { "Enter one line without tabs." } else { "Use at most $limit characters." })
+        entry.since = app.time - PROBLEM_DELAY
+    } else { app.replace_selection(mut entry, text) }
     app.entry = .Some(entry)
 }
 
