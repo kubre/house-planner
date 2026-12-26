@@ -250,7 +250,7 @@ fn Tree.follow(tree: Tree, shapes: Shapes, mut b: Beam) {
     if tree.nodes.len() == 0 { return }
     let gates = b.gates()
     let reach = b.furthest()
-    let stack: [u64; 72] = [0; 72]
+    let stack: [u64; 92] = [0; 92]
     let top: u64 = 1
     while top > 0 {
         top -= 1

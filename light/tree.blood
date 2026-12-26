@@ -2,6 +2,7 @@ namespace light
 
 const SLOT: u64 = 8
 const LEAF_SIZE: u64 = 4
+const TRAVERSAL_SLOTS: u64 = 92
 const BINS: u64 = 16
 const LEAF_BIT: u32 = 0x8000_0000
 const NOTHING: u32 = 0xffff_ffff
@@ -162,8 +163,20 @@ struct Family {
     count: u64
 }
 
-fn widen(mut boxes: [Box], root: Part) -> Family {
+fn widen(mut boxes: [Box], root: Part, level: u64) -> Family {
     let family = Family { parts: [root; 8], count: 1 }
+    let levels = (TRAVERSAL_SLOTS - 1) / (SLOT - 1)
+    let child_limit = LEAF_SIZE << ((levels - level) * 3)
+    if root.count() > child_limit {
+        family.count = std.num.min(root.count(), SLOT)
+        let start = root.start
+        for i in 0..family.count {
+            let end = root.start + (i + 1) * root.count() / family.count
+            family.parts[i] = Part { box: bounds_of(boxes[start..end]), start, end }
+            start = end
+        }
+        return family
+    }
     while family.count < SLOT {
         let largest = SLOT
         let size: f32 = -1.0
@@ -232,12 +245,13 @@ struct Pending {
     part: Part
     node: u64
     slot: u64
+    level: u64 = 1
 }
 
 fn grow(mut tree: Tree, faces: [Face], base: u64, mut boxes: [Box], mut pending: Vec<Pending>, crop: u64, mut later: Vec<Pending>) {
     let at = pending[pending.len() - 1]
     pending.truncate(pending.len() - 1)
-    let family = widen(mut boxes, at.part)
+    let family = widen(mut boxes, at.part, at.level)
     let index = tree.nodes.len()
     tree.nodes.push(family.node())
     if at.node < index { tree.nodes[at.node].child[at.slot] = index.to_u32() }
@@ -246,10 +260,9 @@ fn grow(mut tree: Tree, faces: [Face], base: u64, mut boxes: [Box], mut pending:
         if p.count() <= LEAF_SIZE {
             tree.nodes[index].child[i] = tree.packs.len().to_u32() | LEAF_BIT
             tree.packs.push(pack(faces, base, boxes, p))
-        } else if p.count() <= crop {
-            later.push(Pending { part: p, node: index, slot: i })
         } else {
-            pending.push(Pending { part: p, node: index, slot: i })
+            let child = Pending { part: p, node: index, slot: i, level: at.level + 1 }
+            if p.count() <= crop { later.push(child) } else { pending.push(child) }
         }
     }
 }
@@ -307,7 +320,7 @@ fn Growth.advance(mut g: Growth, deadline: u64) -> bool needs { std.tasks.Tasks,
         share(mut branches[..], 1) { _, mut own =>
             let part = own[0].from.part
             let boxes = g.boxes[part.start..part.end].to_vec()
-            let pending: Vec<Pending> = [Pending { part: Part { box: part.box, start: 0, end: part.count() }, node: 0, slot: 0 }]
+            let pending: Vec<Pending> = [Pending { part: Part { box: part.box, start: 0, end: part.count() }, node: 0, slot: 0, level: own[0].from.level }]
             let none: Vec<Pending> = []
             while pending.len() > 0 { grow(mut own[0].tree, g.faces, g.base, mut boxes, mut pending, 0, mut none) }
         }

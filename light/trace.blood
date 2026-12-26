@@ -95,7 +95,7 @@ fn Tree.nearest(tree: Tree, shapes: Shapes, r: Ray, before: Hit) -> Hit {
     let best = before
     let reach = before.distance
     if best.face != NOTHING { reach = (reach + SHARED_PLANE).min(r.limit) }
-    let stack: [u64; 72] = [0; 72]
+    let stack: [u64; 92] = [0; 92]
     let top: u64 = 0
     let at: u32 = 0
     loop {
@@ -162,7 +162,7 @@ fn Tree.nearest(tree: Tree, shapes: Shapes, r: Ray, before: Hit) -> Hit {
 fn Tree.blocks(tree: Tree, shapes: Shapes, r: Ray) -> bool {
     if tree.nodes.len() == 0 { return false }
     let slabs = r.slabs()
-    let stack: [u32; 72] = [0; 72]
+    let stack: [u32; 92] = [0; 92]
     let top: u64 = 1
     while top > 0 {
         top -= 1
