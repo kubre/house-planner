@@ -27,9 +27,10 @@ pub struct Picture {
 @derive(Copy, Eq, Hash)
 enum Facing { Near, Side, Far }
 
-fn facing_of(direction: f64) -> Facing { if direction > 0.6 { .Far } else if direction > 0.03 { .Side } else { .Near } }
-
-fn facings(sine: f64, cosine: f64) -> [Facing; 4] { [facing_of(cosine), facing_of(-sine), facing_of(-cosine), facing_of(sine)] }
+fn Scope.facing(scope: Scope, direction: f64) -> Facing {
+    if direction <= 0.03 { return .Near }
+    if scope is .Room { .. } && direction <= 0.6 { .Side } else { .Far }
+}
 
 @derive(Copy, Eq, Hash)
 enum Presence { Shown, Footprint, Hidden }

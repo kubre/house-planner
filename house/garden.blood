@@ -165,7 +165,7 @@ fn Plan.backdrop_reach(p: Plan, side: Side, gap: f64) -> Span {
     span(start, start + p.appearance.backdrop.thickness().min(((gap - start) * 0.5).max(0.7)))
 }
 
-fn Plan.has_backdrop(p: Plan, side: Side) -> bool { p.appearance.backdrop != .Open && !p.spaces.is_empty() && !p.plot.is_flat() && !p.plot.on_road(side) }
+pub fn Plan.has_backdrop(p: Plan, side: Side) -> bool { p.appearance.backdrop != .Open && !p.spaces.is_empty() && !p.plot.is_flat() && !p.plot.on_road(side) }
 
 fn Plan.gap_to_edge(p: Plan, r: Rect, side: Side) -> f64 { p.plot.site_edge(side).local(r.center()).y - r.reach(side) * 0.5 }
 

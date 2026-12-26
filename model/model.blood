@@ -31,14 +31,22 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
             }
             return found
         }
-        .House => {}
-        _ => found.facing = facings(sine, cosine)
+        .House => if picture.adjacent_plots { return found }
+        scope => {
+            found.facing = [scope.facing(cosine), scope.facing(-sine), scope.facing(-cosine), scope.facing(sine)]
+            match scope {
+                .Room { .. } | .Above { .. } => return found
+                .Following { level } => if level > 0 { return found }
+                .Floor { level } => if level > 0 && p.spaces.any({ s => s.floor == level }) { return found }
+                .Floors => found.spacing = stack_spacing(p, (c.rise / c.run).to_f64())
+                _ => {}
+            }
+        }
     }
-    if picture.scope == .Floors { found.spacing = stack_spacing(p, (c.rise / c.run).to_f64()) }
-    if picture.scope == .House && picture.adjacent_plots { return found }
     let directions = [cosine, -sine, -cosine, sine]
     for side in house.SIDES {
         let i = side.index()
+        if !p.plot.has_house_near(side) && !(picture.scope == .House && p.has_backdrop(side)) { continue }
         let least = if picture.scope == .House && p.plot.has_attached_house(side) { ATTACHED_HOUSE_TURN } else { -0.03 }
         if directions[i] < least { found.neighbours[i] = .Footprint }
     }
