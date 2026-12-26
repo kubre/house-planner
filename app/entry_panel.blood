@@ -72,15 +72,22 @@ fn App.entry_detail(app: App, entry: Entry) -> str {
 
 fn App.entry_heading(app: App, mut ui: Ui, r: house.Rect, entry: Entry) {
     let metric = app.design.plan.metric
+    let plot = app.design.plan.plot
+    let color = MUTED
     let value = if entry.problem is .Some(_) { "" } else { match entry.field {
-        .Width | .Depth => house.area_text(app.design.plan.plot.area, metric)
+        .Width | .Depth => house.area_text(plot.area, metric)
         .RoomWidth | .RoomDepth => house.area_text(app.measured().area(), metric)
-        .Gap(side) if app.design.plan.plot.setback_mode != .Ignore && app.design.plan.plot.edge(side).plot_minimum > 0.0 => "Min ${house.rule_length(app.design.plan.plot.edge(side).plot_minimum, metric)}"
+        .Gap(_) | .Site(.Setback) if plot.setback_mode != .Ignore => {
+            let side = if entry.field is .Gap(side) { side } else { app.site_view.side }
+            let least = plot.required_setback(side)
+            if plot.setback(side) + house.EPSILON < least { color = WARNING }
+            if least <= 0.0 { "" } else { "${if plot.is_estimated(side) { "Est." } else { "Min" }} ${house.rule_length(least, metric)}" }
+        }
         _ => if entry.change is .Some(_) { "Preview" } else { "" }
     } }
     let room = if value == "" { r.w } else { r.w * 0.6 }
     ui.words(app.entry_title(entry.field), r.x, r.mid_y(), Words { bold: true, fit: room })
-    if value != "" { ui.words(value, r.right(), r.mid_y(), Words { size: 13.0, color: MUTED, bold: true, align: 1.0, fit: r.w - room - 5.0 }) }
+    if value != "" { ui.words(value, r.right(), r.mid_y(), Words { size: 13.0, color, bold: true, align: 1.0, fit: r.w - room - 5.0 }) }
 }
 
 fn App.draw_editor(app: App, mut ui: Ui) {

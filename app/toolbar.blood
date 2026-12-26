@@ -44,8 +44,12 @@ fn Ui.command_bar(mut ui: Ui, draw: (mut Ui) -> ()) {
         bar.canvas.save()
         bar.canvas.translate(start, 0.0)
         drawings.symbols.draw_mark(mut bar.canvas, 11.0, 8.0, 30.0)
+        let prior = std.mem.take(mut bar.text_line)
         draw(mut bar)
         bar.canvas.restore()
+        if bar.text_line is .Some(line) {
+            bar.text_line = .Some(TextLine { area: line.area.moved(start, 0.0), x: line.x + start, size: line.size })
+        } else { bar.text_line = prior }
         for i in first..bar.targets.len() { bar.targets[i].area.x += start }
         bar.width = whole
         bar.pointer = pointer
