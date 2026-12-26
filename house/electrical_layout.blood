@@ -252,7 +252,7 @@ pub fn Plan.electrical_points(p: Plan, room: Space, walls: [Wall; 4], set: Fitti
 pub fn Plan.electrical(p: Plan, room: Space) -> Vec<ElectricalPoint> {
     let set = p.fittings(room)
     let walls = p.wall_spans(room, p.entry_of(room), true)
-    room.finish_walls(mut walls, set, true, p.storey_height(room.floor))
+    room.finish_walls(mut walls, set, true, p.window_heights(room))
     p.electrical_points(room, walls, set)
 }
 
@@ -261,7 +261,7 @@ pub fn Plan.position_device(p: Plan, room: Space, e: ElectricalPoint, target: Po
     let layout = ElectricalLayout { bounds: room.bounds, room: room.kind, locale: p.locale() }
     let set = p.fittings(room)
     let walls = p.wall_spans(room, p.entry_of(room), true)
-    room.finish_walls(mut walls, set, true, p.storey_height(room.floor))
+    room.finish_walls(mut walls, set, true, p.window_heights(room))
     layout.prepare(room, walls, set)
     for other in p.electrical_points(room, walls, set) { if other.id != e.id { layout.accept(other) } }
     let step = if p.metric { mm(50.0) } else { 0.25 }

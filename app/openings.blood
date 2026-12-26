@@ -205,7 +205,7 @@ fn opening_size(plan: house.Plan, o: Opening, size: Field) -> Option<SizeLimit> 
     }
     let window = window_of(plan, o)?
     let height = window.head - window.sill
-    let highest = house.highest_window_head(plan.storey_height(plan.space(o.room)?.floor))
+    let highest = window.highest
     match size {
         .OpeningWidth => .Some(SizeLimit { now: window.width, range: house.span(LEAST_WINDOW_WIDTH, window.available) })
         .WindowHeight => .Some(SizeLimit { now: height, range: house.span(LEAST_WINDOW_HEIGHT, highest - window.sill) })

@@ -19,6 +19,8 @@ pub struct StairRun {
 }
 
 const MOST_RISE: f64 = 0.589
+const UNDER_LANDING: f64 = mm(160.0)
+const ABOVE_LANDING: f64 = mm(300.0)
 
 fn risers_for(height: f64, folded: bool) -> i32 { (height / (if folded { 2.0 * MOST_RISE } else { MOST_RISE })).ceil().to_i32() }
 
@@ -82,6 +84,22 @@ pub fn Plan.stair_run(p: Plan, stairs: Space) -> StairRun {
     }
     let size = stairs.bounds.size(quarters)
     stairs.stair.run(size.width, size.depth, clear, p.plot.least_tread(), p.storey_height(stairs.floor), p.tallest_storey())
+}
+
+pub fn Plan.window_heights(p: Plan, room: Space) -> [Span; 4] {
+    let whole = span(0.0, highest_window_head(p.storey_height(room.floor)))
+    let heights: [Span; 4] = [whole; 4]
+    if room.kind != .Stairs || p.flight(room, .Above) is .None { return heights }
+    let run = p.stair_run(room)
+    if !run.folded { return heights }
+    let landing = run.risers.to_f64() * run.rise
+    let below = span(0.0, landing - UNDER_LANDING)
+    let above = span(landing + ABOVE_LANDING, whole.end)
+    let quarters = room.facing()
+    heights[quarters] = above
+    heights[(quarters + 1) % 4] = if run.right_first { above } else { below }
+    heights[(quarters + 3) % 4] = if run.right_first { below } else { above }
+    heights
 }
 
 pub fn Plan.on_landing(p: Plan, stairs: Space, door: Door) -> bool {

@@ -70,6 +70,7 @@ pub struct Window {
     pub travel: f64
     pub origin: f64
     pub least_sill: f64
+    pub highest: f64
     pub panes: u32
     pub cover: WindowCover
     pub frosted: bool
@@ -208,9 +209,11 @@ fn Kind.usual_window(kind: Kind) -> WindowType {
 @derive(Copy)
 priv struct WindowObstacles { counter: bool = false, headboard: bool = false, screen: bool = false }
 
+const SHORT_WINDOW: f64 = mm(1050.0)
+
 pub fn highest_window_head(storey: f64) -> f64 { (storey - STOREY_HEIGHT + mm(2700.0)).max(mm(2400.0)) }
 
-fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool, storey: f64) {
+fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, above_furniture: bool, heights: Span) {
     if wall.exposed.is_empty() { return }
     let choice = room.decor.walls[side.index()].window
     let kind: WindowType = if above_furniture && room.kind == .Hall { .High } else if choice.kind == .Automatic { room.kind.usual_window() } else { choice.kind }
@@ -276,7 +279,7 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     if available < mm(450.0) { return }
     wall.window_space = available.min(mm(6000.0))
     if kind == .SolidWall { return }
-    let is_door = kind == .GlassDoor && room.floor == 0 && !behind.counter && !behind.headboard && !behind.screen
+    let is_door = kind == .GlassDoor && room.floor == 0 && !behind.counter && !behind.headboard && !behind.screen && heights.start <= 0.0 && heights.end >= mm(2000.0)
     let usual = mm(match kind { .High => 900.0, .Tall => 1200.0, .Wide => 2400.0, .GlassDoor => 1800.0, _ => 1500.0 })
     let wanted = if choice.width_mm != 0 { mm(choice.width_mm.to_f64()) }
         else if choice.kind == .Automatic { usual.min((available * 0.74).max(mm(450.0))) } else { usual }
@@ -284,23 +287,25 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
     let travel = available - width
     let origin = (if mirrored { length - place.end } else { place.start }) + WINDOW_MARGIN
     let offset = if choice.offset_microns != 0 { limit(choice.offset_microns.to_f64() / 3048.0 - origin, 0.0, travel) } else { travel * choice.position.to_f64() * 0.01 }
-    let least_sill = mm(match room.kind {
+    let least_sill = heights.start.max(mm(match room.kind {
         .Kitchen => if over_sink { 1520.0 } else if behind.counter { 1380.0 } else { 1100.0 }
         .Bath => 1450.0
         _ => if behind.screen { 1800.0 } else if behind.headboard { 1200.0 } else { 120.0 }
-    })
+    }))
     let usual_sill: f64 = match kind { .High => 1800.0, .Tall => 450.0, _ => 900.0 }
-    let highest = highest_window_head(storey)
-    let sill = if is_door { THRESHOLD } else { least_sill.max(mm(if choice.sill_mm != 0 { choice.sill_mm.to_f64() } else { usual_sill })).min(highest - mm(300.0)) }
+    let highest = heights.end
+    let chosen_sill = if choice.sill_mm != 0 { mm(choice.sill_mm.to_f64()) } else { mm(usual_sill).min(highest - SHORT_WINDOW) }
+    let sill = if is_door { THRESHOLD } else { least_sill.max(chosen_sill).min(highest - mm(300.0)) }
     wall.window = .Some(Window {
         start: place.start + WINDOW_MARGIN + (if mirrored { travel - offset } else { offset })
         width
         sill
-        head: if choice.height_mm != 0 { (sill + mm(choice.height_mm.to_f64())).min(highest) } else { mm(2400.0) }
+        head: if choice.height_mm != 0 { (sill + mm(choice.height_mm.to_f64())).min(highest) } else { mm(2400.0).max(heights.start + SHORT_WINDOW).min(highest) }
         available: wall.window_space
         travel
         origin
         least_sill
+        highest
         panes: limit((width / mm(875.0)).ceil(), 1.0, 8.0).to_u32()
         cover: choice.cover
         frosted: room.kind == .Bath
@@ -309,21 +314,21 @@ fn Space.fit_window(room: Space, mut wall: Wall, side: Side, set: Fittings, abov
 
 pub fn Window.reaches_floor(w: Window) -> bool { w.sill <= THRESHOLD }
 
-pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings, storey: f64) {
-    for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false, storey) }
+pub fn Space.fit_windows(room: Space, mut walls: [Wall; 4], set: Fittings, heights: [Span; 4]) {
+    for side in SIDES { room.fit_window(mut walls[side.index()], side, set, false, heights[side.index()]) }
     if room.kind == .Hall {
         if walls.any({ w => w.window is .Some(_) }) { return }
         for side in SIDES {
             let i = side.index()
             if room.decor.walls[i].window.kind != .Automatic || walls[i].exposed.is_empty() { continue }
-            room.fit_window(mut walls[i], side, set, true, storey)
+            room.fit_window(mut walls[i], side, set, true, heights[i])
             if walls[i].window is .Some(_) { return }
         }
     } else if room.kind == .Kitchen {
         let i = room.facing()
         if walls[i].window_space > 0.0 || walls[i].exposed.is_empty() { return }
         let lit = walls.any { w => w.window is .Some(_) }
-        room.fit_window(mut walls[i], SIDES[i], set, true, storey)
+        room.fit_window(mut walls[i], SIDES[i], set, true, heights[i])
         if lit && room.decor.walls[i].window.kind == .Automatic { walls[i].window = .None }
     }
 }
@@ -379,12 +384,12 @@ fn Space.place_shower(room: Space, mut walls: [Wall; 4], set: Fittings) {
 pub fn Plan.walls(p: Plan, room: Space, entry: Option<Door>, inside_doors: bool) -> [Wall; 4] {
     let walls = p.wall_spans(room, entry, inside_doors)
     if !room.is_enclosed() { return walls }
-    room.finish_walls(mut walls, p.fittings(room), inside_doors, p.storey_height(room.floor))
+    room.finish_walls(mut walls, p.fittings(room), inside_doors, p.window_heights(room))
     walls
 }
 
-pub fn Space.finish_walls(room: Space, mut walls: [Wall; 4], set: Fittings, inside_doors: bool, storey: f64) {
-    room.fit_windows(mut walls, set, storey)
+pub fn Space.finish_walls(room: Space, mut walls: [Wall; 4], set: Fittings, inside_doors: bool, heights: [Span; 4]) {
+    room.fit_windows(mut walls, set, heights)
     if room.kind == .Bath && inside_doors { room.place_shower(mut walls, set) }
 }
 

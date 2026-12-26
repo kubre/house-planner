@@ -72,8 +72,7 @@ fn raised_window(plan: house.Plan, o: Opening, edge: WindowEdge, distance: f64, 
     let window = window_of(plan, o) ?? fail nothing()
     if window.reaches_floor() && edge != .Head { return RaisedWindow { plan: plan.clone(), guide: .None } }
     let height = window.head - window.sill
-    let floor = (plan.space(o.room) ?? fail nothing()).floor
-    let highest = house.highest_window_head(plan.storey_height(floor))
+    let highest = window.highest
     let raw = (if edge == .Head { window.head } else { window.sill }) + distance
     let snap = LineSnap { wanted: house.snapped(raw, opening_step(plan.metric)), reach: (8.0 / scale).min(0.3) }
     for room in plan.spaces {

@@ -44,7 +44,7 @@ fn Builder.storey(mut b: Builder, p: house.Plan, frame: house.Frame, picture: Pi
         else if s.is_enclosed() {
             let door: Option<house.Door> = if entry is .Some(e) && e.room == s.id { .Some(e.door) } else { .None }
             let walls = p.wall_spans(s, door, true)
-            s.finish_walls(mut walls, set, true, b.storey_height)
+            s.finish_walls(mut walls, set, true, p.window_heights(s))
             points = p.electrical_points(s, walls, set)
             mounts = mounts_of(s, walls, set)
             b.inner_walls(p, picture, s, walls, mut mounts, floor)
