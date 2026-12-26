@@ -12,7 +12,6 @@ const BAKED_RAYS: u64 = 2048
 const KEPT_FIELDS: u64 = 4
 const LEAST_PASSES: u64 = 8
 const FIRST_PASSES: u64 = 2
-const BLENDED_PASSES: u64 = 64
 const SETTLED: f32 = 6.0
 const OPENING_PIXELS: f32 = 200_000.0
 const PREVIEW_PIXELS: f32 = 78_000.0
@@ -389,7 +388,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
     if r.live && r.steady.pictures > 1 && now - r.changed < QUIET {
         return r.bake()
     }
-    if r.live && workers() > 1 && r.field.level < FIRST_LEVELS { return r.bake() }
+    if r.crisp && r.field.level < FIRST_LEVELS { return r.bake() }
     if r.live {
         r.renew_field(Sky.over(r.world, r.view.camera))
         if r.crisp { r.carry_on() } else { r.start(workers() > 1, true) }
@@ -464,7 +463,7 @@ fn Renderer.grow(mut r: Renderer, deadline: u64) needs { std.sys.Clock } {
         if r.blocks.len() < r.tiles {
             for _ in 0..std.num.min(r.tiles - r.blocks.len(), 32) { r.blocks.push(Block.empty()) }
         } else if !r.film.grow(mut r.past) {
-            if r.live && r.steady.grow(r.film.width * r.film.height) { continue }
+            if r.live && !r.crisp && grow_plane(mut r.steady.colours, r.film.width * r.film.height) { continue }
             r.stage = .Trace
             return
         }
@@ -608,7 +607,7 @@ fn Renderer.develop(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, 
     }
     if r.duty.helps && r.film.phase == levels + 4 && !r.has_exposure() { return false }
     let count = r.film.width * r.film.height
-    let steadied = r.live
+    let steadied = r.live && !r.crisp
     if !steadied { r.back.fit(r.film.width, r.film.height) }
     let drawn = if steadied { std.mem.take(mut r.steady.drawn) } else { std.mem.take(mut r.back.pixels) }
     if drawn.len() != count { drawn = Vec.filled(count, 0) }
@@ -630,9 +629,6 @@ fn Renderer.develop(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, 
         r.stage = .Steady
         return true
     }
-    if r.held == 0 && r.pass < BLENDED_PASSES && r.steady.camera == .Some(r.shown.camera.sized(r.steady.width.to_f32() / r.shown.width.to_f32())) && r.steady.width == r.film.width && r.steady.height == r.film.height {
-        r.steady.blend(mut r.back.pixels, r.pass.to_f32(), r.masks)
-    }
     r.show_picture(end)
     true
 }
@@ -645,8 +641,8 @@ fn Picture.fit(mut p: Picture, width: u64, height: u64) {
 
 fn Renderer.steady_picture(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
     if r.steady.phase == 0 {
-        let pixels = if workers() == 1 { STEADY_PIXELS_ALONE } else if r.crisp { r.limits.pixels.to_f32() } else { STEADY_PIXELS }
-        if !r.crisp && r.quality != .Best {
+        let pixels = if workers() == 1 { STEADY_PIXELS_ALONE } else { STEADY_PIXELS }
+        if r.quality != .Best {
             pixels = pixels.at_most(r.limits.pixels.to_f32()).at_most((r.film.width * r.film.height * 4).to_f32())
         }
         let scale = if r.duty.helps { r.duty.larger.to_f32() } else { (pixels / (r.shown.width * r.shown.height).to_f32()).sqrt().at_most(1.0) }
@@ -657,7 +653,7 @@ fn Renderer.steady_picture(mut r: Renderer, now: u64) needs { std.tasks.Tasks, s
         r.back.fit(r.steady.width, r.steady.height)
     }
     let camera = r.shown.camera.sized(r.steady.width.to_f32() / r.shown.width.to_f32())
-    let done = r.steady.advance(r.world, r.shot, r.blocks, r.film.width, r.film.height, camera, r.crisp, mut r.back.pixels)
+    let done = r.steady.advance(r.world, r.shot, r.blocks, r.film.width, r.film.height, camera, mut r.back.pixels)
     let end = std.sys.Clock.now()
     r.spent += end - now
     if done { r.show_picture(end) }
