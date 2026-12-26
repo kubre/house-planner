@@ -188,10 +188,12 @@ fn Ui.draw_swing(mut ui: Ui, plan: house.Plan, swing: house.DoorSwing, view: Vie
     let last = view.at(room.bounds.point_of(swing.tip(depth, 0.0), quarters))
     for step in 1..13u64 {
         let next = view.at(room.bounds.point_of(swing.tip(depth, swing.degrees * step.to_f64() / 12.0), quarters))
-        ui.line(last, next, same(0x9a8a76), 1.0)
+        ui.line(last, next, same(0xfffaf1), 2.6)
+        ui.line(last, next, same(0x6f6252), 1.1)
         last = next
     }
-    ui.line(hinge, last, if swing.opens_fully() { same(0x8a5f3c) } else { WARNING }, 2.6)
+    ui.line(hinge, last, same(0xfffaf1), 5.0)
+    ui.line(hinge, last, if swing.opens_fully() { same(0x4a3a2c) } else { WARNING }, 2.4)
 }
 
 fn Ui.draw_door(mut ui: Ui, door: house.Door, partition: f64, view: View) {
