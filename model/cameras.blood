@@ -15,6 +15,7 @@ pub struct Frame {
     pub clear: house.Rect
     pub around: bool = true
     pub close: bool = false
+    pub resting: Option<Orbit> = .None
 }
 
 const LEAST_FOCUS: f64 = 0.8
@@ -38,6 +39,10 @@ struct Outline {
     right: f64 = -1e9
     top: f64 = 1e9
     base: f64 = -1e9
+    near: house.Point = house.Point { x: 1e9, y: 1e9 }
+    far: house.Point = house.Point { x: -1e9, y: -1e9 }
+    low: f64 = 1e9
+    high: f64 = -1e9
 }
 
 fn Outline.include(mut o: Outline, p: house.Point, z: f64) {
@@ -49,6 +54,10 @@ fn Outline.include(mut o: Outline, p: house.Point, z: f64) {
     o.right = o.right.max(across)
     o.top = o.top.min(down)
     o.base = o.base.max(down)
+    o.near = house.point(o.near.x.min(x), o.near.y.min(y))
+    o.far = house.point(o.far.x.max(x), o.far.y.max(y))
+    o.low = o.low.min(z)
+    o.high = o.high.max(z)
 }
 
 fn Outline.include_box(mut o: Outline, r: house.Rect, low: f64, high: f64) {
@@ -77,6 +86,17 @@ fn Outline.include_surroundings(mut o: Outline, plot: house.Plot) {
 
 fn side_reach(plot: house.Plot, side: house.Side, approach: Option<house.RoadApproach>) -> f64 {
     if approach is .Some(a) && a.side == side { a.length } else if plot.on_road(side) { plot.edge(side).road_width } else { 0.6 }
+}
+
+fn Outline.turned(o: Outline, resting: Orbit, height: f64) -> Outline {
+    let (rise, run) = std.f64.sin_cos(resting.tilt)
+    let across = o.near.distance(o.far) * 0.5
+    let down = across * rise + height * run * 0.5
+    let x = (o.near.x + o.far.x) * 0.5
+    let y = (o.near.y + o.far.y) * 0.5
+    let middle_x = x * o.cosine - y * o.sine
+    let middle_y = (x * o.sine + y * o.cosine) * o.rise - ((o.low + o.high) * 0.5 - o.middle) * o.run
+    Outline { left: middle_x - across, right: middle_x + across, top: middle_y - down, base: middle_y + down, ..o }
 }
 
 fn Outline.camera(o: Outline, orbit: Orbit, frame: Frame) -> light.Camera {
@@ -174,7 +194,9 @@ pub fn Picture.camera(picture: Picture, p: house.Plan, orbit: Orbit, frame: Fram
         let around = boxes.is_empty() || picture.adjacent_plots || (frame.around && !(picture.scope is .Floor { .. }))
         if around && !p.plot.is_flat() { o.include_surroundings(p.plot) }
     }
-    o.camera(orbit, frame)
+    let resting = frame.resting ?? return o.camera(orbit, frame)
+    let height = if picture.scope == .Floors { (p.floors - 1).to_f64() * stack_spacing(p, resting.tilt.tan()) + 5.0 } else { o.high - o.low }
+    o.turned(resting, height).camera(orbit, frame)
 }
 
 @derive(Copy)
@@ -182,6 +204,32 @@ struct Boxed { bounds: house.Rect, low: f64, high: f64 }
 
 fn street_camera(p: house.Plan, roof_line: f64, orbit: Orbit, frame: Frame) -> light.Camera {
     let (sine, cosine) = std.f64.sin_cos(orbit.azimuth)
+    let (nearest, distance) = street_distance(p, roof_line, if frame.resting is .Some(resting) { resting.azimuth } else { orbit.azimuth }, frame)
+    let center = p.plot.land().center()
+    let lens = street_lens(frame)
+    let z = (EYE_HEIGHT + (orbit.tilt - 0.43) * roof_line.max(12.0)).max(1.4)
+    let scale = lens * orbit.zoom
+    light.Camera {
+        x: (center.x + distance * sine).to_f32()
+        y: (center.y + distance * cosine).to_f32()
+        z: z.to_f32()
+        sine: (-sine).to_f32()
+        cosine: cosine.to_f32()
+        rise: 0.0
+        run: 1.0
+        scale: scale.to_f32()
+        offset_x: (frame.clear.mid_x() + orbit.shift.x).to_f32()
+        offset_y: (frame.clear.mid_y() + (street_height(roof_line) * 0.5 - z) * scale / nearest + orbit.shift.y).to_f32()
+        perspective: true
+    }
+}
+
+fn street_height(roof_line: f64) -> f64 { (roof_line + 0.65).max(10.0) }
+
+fn street_lens(frame: Frame) -> f64 { (frame.clear.w.max(70.0) * 1.11).max(frame.clear.h.max(54.0) * 0.9) }
+
+fn street_distance(p: house.Plan, roof_line: f64, azimuth: f64, frame: Frame) -> (f64, f64) {
+    let (sine, cosine) = std.f64.sin_cos(azimuth)
     let center = p.plot.land().center()
     let a = sine.abs()
     let c = cosine.abs()
@@ -198,27 +246,8 @@ fn street_camera(p: house.Plan, roof_line: f64, orbit: Orbit, frame: Frame) -> l
         along = road
         across = center.x * c + center.y * a
     }
-    let width = frame.clear.w.max(70.0)
-    let height = frame.clear.h.max(54.0)
-    let lens = (width * 1.11).max(height * 0.9)
-    let vertical = (roof_line + 0.65).max(10.0)
-    let nearest = (road + 10.0 - along).max(lens * ((across + 0.6) * 2.0 / width).max(vertical / height))
-    let distance = along + nearest
-    let z = (EYE_HEIGHT + (orbit.tilt - 0.43) * roof_line.max(12.0)).max(1.4)
-    let scale = lens * orbit.zoom
-    light.Camera {
-        x: (center.x + distance * sine).to_f32()
-        y: (center.y + distance * cosine).to_f32()
-        z: z.to_f32()
-        sine: (-sine).to_f32()
-        cosine: cosine.to_f32()
-        rise: 0.0
-        run: 1.0
-        scale: scale.to_f32()
-        offset_x: (frame.clear.mid_x() + orbit.shift.x).to_f32()
-        offset_y: (frame.clear.mid_y() + (vertical * 0.5 - z) * scale / nearest + orbit.shift.y).to_f32()
-        perspective: true
-    }
+    let nearest = (road + 10.0 - along).max(street_lens(frame) * ((across + 0.6) * 2.0 / frame.clear.w.max(70.0)).max(street_height(roof_line) / frame.clear.h.max(54.0)))
+    (nearest, along + nearest)
 }
 
 pub fn camera_above(p: house.Plan, level: i32, origin: house.Point, scale: f64) -> light.Camera {

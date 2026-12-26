@@ -75,7 +75,7 @@ fn App.stand_in_room(mut app: App, id: i32) -> bool {
 fn App.room_frame(app: App) -> model.Frame {
     let area = app.design_frame()
     let clear = if app.interior_view.look == .Inside { house.rect(51.0, 51.0, area.w - 102.0, area.h - 67.0) } else { house.rect(12.0, 53.0, area.w - 24.0, area.h - 65.0) }
-    model.Frame { width: area.w, height: area.h, clear }
+    model.Frame { width: area.w, height: area.h, clear, resting: .Some(model.Orbit { azimuth: 0.0, tilt: if app.interior_view.look == .Outside { OUTDOOR_TILT } else { INDOOR_TILT } }) }
 }
 
 fn App.aim_at_room(mut app: App, aim: RoomAim) {

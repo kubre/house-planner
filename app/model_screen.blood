@@ -128,9 +128,10 @@ pub fn App.fit(mut app: App) {
 
 fn App.model_frame(app: App) -> model.Frame {
     let area = app.plan_area()
-    if app.touch { return model.Frame { width: area.w, height: area.h, clear: house.rect(14.0, 20.0, area.w - 28.0, area.h - 50.0), close: true } }
+    let resting = Option.Some(facing_road(app.design.plan, app.model_view.scope))
+    if app.touch { return model.Frame { width: area.w, height: area.h, clear: house.rect(14.0, 20.0, area.w - 28.0, area.h - 50.0), close: true, resting } }
     let top = if app.offers_appearance() { TOOLS_HEIGHT } else { HEADING_HEIGHT }
-    model.Frame { width: area.w, height: area.h, clear: house.rect(21.0, top, area.w - 42.0, area.h - top - CONTROLS_HEIGHT), close: true }
+    model.Frame { width: area.w, height: area.h, clear: house.rect(21.0, top, area.w - 42.0, area.h - top - CONTROLS_HEIGHT), close: true, resting }
 }
 
 fn App.switched_rooms(app: App) -> u64 {
