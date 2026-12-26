@@ -329,7 +329,9 @@ pub fn Planner.picture(mut p: Planner) -> canvas.Image { p.ui.canvas.painted_wit
 
 pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window) -> window.Area needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time
+    let walking = p.app.walk_view.moving
     p.animate()
+    if walking && !p.app.walk_view.moving { w.wake_after(0.0) }
     if p.app.export_view.still is .None {
         if p.app.walk_view.moving {
             if p.app.picture_view() is .Some(view) && p.place_picture(view, mut w) { p.app.light_picture.begin() }
