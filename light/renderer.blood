@@ -288,7 +288,7 @@ fn Renderer.dress(mut r: Renderer, move parts: Mesh) needs { std.tasks.Tasks, st
     let growth = Growth.over(std.mem.take(mut given.faces), r.world.still.faces)
     while !growth.advance(std.u64.MAX) {}
     r.world.moving = std.mem.replace(mut growth.tree, Tree {})
-    if Graphics.is_possible() { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
+    if !r.chip.lost && Graphics.is_possible() { r.chip.parts = .Some(std.mem.take(mut growth.faces)) }
     r.edition += 1
 }
 
@@ -297,7 +297,7 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { st
     next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
     next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
     let similar = r.world.similar(next.world)
-    if Graphics.is_possible() {
+    if !r.chip.lost && Graphics.is_possible() {
         r.chip.faces = .Some(std.mem.take(mut next.growth.faces))
         if !similar { r.chip.lit = 0 }
     }

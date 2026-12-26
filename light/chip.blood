@@ -98,7 +98,7 @@ struct Chip {
 fn Chip.fit(mut c: Chip, t: Table, size: u64) needs { Graphics } {
     let i = t.index()
     let before = c.stores[i]
-    if before.size >= size && before.size > 0 { return }
+    if c.lost || (before.size >= size && before.size > 0) { return }
     c.replace(before.handle)
     let storage: Storage = if t == .Image || t == .Picture || t == .OtherImage || t == .OtherPicture { .Read } else if i <= Table.Slots.index() || t == .Desk || i > Table.Picture.index() { .Written } else { .Private }
     c.stores[i] = Graphics.reserve(std.num.max(size + size / 4, 256), storage)
@@ -123,7 +123,8 @@ fn Chip.handles(c: Chip) -> Vec<u64> {
 
 fn Chip.release(mut c: Chip) needs { Graphics } {
     for handle in c.handles() { Graphics.release(handle) }
-    c = Chip { lost: c.lost, faces: std.mem.take(mut c.faces), parts: std.mem.take(mut c.parts) }
+    if c.lost { c = Chip { lost: true } }
+    else { c = Chip { faces: std.mem.take(mut c.faces), parts: std.mem.take(mut c.parts) } }
 }
 
 fn Packer.vector(mut p: Packer, v: simd<f32, 4>) { for i in 0..3u64 { p.number(v.lane(i)) } }
@@ -569,9 +570,9 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     if r.chip.event != 0 { return true }
     if r.stage != .Rest || (r.chip.faces is .None && r.chip.still.structure == 0) || (r.limits.live == 0.0 && !(Graphics.is_begun() && Graphics.is_complete())) || !Graphics.is_ready() { return false }
     r.chip.event = Graphics.event()
-    r.chip.fit(.Desk, DESK_SIZE)
+    if r.chip.event != 0 { r.chip.fit(.Desk, DESK_SIZE) }
     if r.chip.event == 0 || r.chip.lost {
-        r.chip.lost = true
+        r.leave_chip()
         return false
     }
     let p = Packer {}
@@ -582,6 +583,12 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.held = if r.live { 0 } else { r.pass }
     r.fit_limits()
     r.chip.metered = r.developed
+    r.film = Film { balance: r.film.balance, exposure: r.film.exposure }
+    r.blocks = []
+    r.block_room = 0
+    r.masks = []
+    r.steady = Steady {}
+    r.past = Past { camera: r.camera }
     r.crisp = false
     r.pace = 0.0
     r.step = std.num.clamp(((FIRST_PIXELS / (r.view.width * r.view.height).to_f32()).sqrt() * FULL_STEP.to_f32()).to_u64(), 1, FULL_STEP)
@@ -603,10 +610,6 @@ fn Renderer.leave_chip(mut r: Renderer) needs { Graphics } {
 }
 
 fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
-    if r.chip.lost {
-        r.leave_chip()
-        return true
-    }
     let live = r.quick && r.limits.live > 0.0
     let stale = r.stale()
     let settling = !stale && !r.renewed && !r.live && r.chip.begun && r.pass < r.limits.passes
@@ -647,9 +650,9 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     let sky = Sky.over(r.world, r.view.camera)
     if r.field.sky.studio != sky.studio || (sky.studio && !live && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
     let most = if r.limits.live > 0.0 { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
-    r.film.release()
     r.lay_out(live, most, most, if r.view.width * r.view.height > FINE_PIXELS { 4 } else { 2 })
     let work = r.chip.begin()
+    if work.commands == 0 { return r.leave_chip() }
     let faces = std.mem.take(mut r.chip.faces)
     let furnished = faces is .Some(_)
     let parts = std.mem.take(mut r.chip.parts)
@@ -687,13 +690,18 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
         r.chip.exchange(.Picture, .OtherPicture)
     }
     r.chip.reserve_picture(r.film, r.shown)
-    if r.chip.lost { return }
     r.chip.begun = true
     r.chip.sent = 0
     r.chip.row = 0
     r.chip.next = r.next_picture(0)
     let bakes = r.needs_bake(live)
-    if bakes { r.bake_on_chip(mut work) } else { r.open_work(mut work, true) }
+    if !r.chip.lost {
+        if bakes { r.bake_on_chip(mut work) } else { r.open_work(mut work, true) }
+    }
+    if r.chip.lost {
+        Graphics.release(work.commands)
+        return r.leave_chip()
+    }
     if live {
         r.expose_live(work)
         r.develop_on_chip(work, now)
@@ -773,6 +781,7 @@ fn Renderer.can_queue(r: Renderer) -> bool { r.live && r.chip.begun && !r.needs_
 
 fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
     let work = r.chip.begin()
+    if work.commands == 0 { return r.leave_chip() }
     r.open_work(mut work, true)
     if r.chip.sent == r.chip.next {
         r.develop_on_chip(work, now)
