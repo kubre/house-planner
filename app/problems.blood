@@ -203,6 +203,7 @@ fn App.field_title(app: App, field: Field) -> str {
     match field {
         .TraceLength => "Line length"
         .Width => if flat { "Apartment width" } else { "Land width" }
+        .Road => "Road width"
         .Depth => if flat { "Apartment depth" } else { "Land depth" }
         .FloorHeight => "Floor height"
         .RoomWidth => if inside { "Inside width" } else { "Width" }

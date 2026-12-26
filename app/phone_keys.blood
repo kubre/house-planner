@@ -36,6 +36,7 @@ fn App.entry_title(app: App, field: Field) -> str {
         .NotchDepth => "Cut depth"
         .Limit(limit) => limit_name(limit, app.design.plan.locale())
         .Gap(side) => "Space to leave at the ${side.label()}"
+        .Road => "Road width"
         _ => app.field_title(field)
     }
 }

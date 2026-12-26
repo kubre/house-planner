@@ -61,10 +61,27 @@ fn App.gap_row(app: App, mut ui: Ui, mut c: Column, side: house.Side, ruled: boo
     let r = c.take(36.0, 5.0)
     if selected { ui.fill(house.rect(r.x - 5.0, r.y - 2.0, r.w + 10.0, 40.0), ACCENT_LIGHT, 9.0) }
     ui.words(side.title(), r.x, r.y + (if ruled { 11.0 } else { 18.0 }), Words { size: 15.0, color: if selected { ACCENT } else { INK }, bold: selected })
-    if ruled { ui.words(rules.gap_text(plan, side, outside), r.x, r.y + 28.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 }) }
-    ui.target(house.rect(r.x - 5.0, r.y, r.w - 165.0, 36.0), .Land(.PickEdge(.Gap(side))))
+    let least = plan.plot.required_setback(side)
+    if ruled && !outside && (plan.plot.setback(side) - least).abs() > house.EPSILON {
+        let text = "Use ${house.length_text(least, plan.metric)}"
+        ui.fill(house.rect(r.x, r.y + 19.0, canvas.text_width(text, 12.0, true) + 16.0, 18.0), CONTROL, 9.0)
+        ui.words(text, r.x + 8.0, r.y + 28.0, Words { size: 12.0, bold: true })
+        ui.target(house.rect(r.x - 5.0, r.y, r.w - 165.0, 36.0), .Land(.FollowGap(side)), "Go back to the distance in the rules")
+    } else {
+        if ruled { ui.words(rules.gap_text(plan, side, outside), r.x, r.y + 28.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 }) }
+        ui.target(house.rect(r.x - 5.0, r.y, r.w - 165.0, 36.0), .Land(.PickEdge(.Gap(side))))
+    }
     ui.stepper(house.rect(r.right() - 165.0, r.y, 165.0, 36.0), .Land(.StepGap { side, wider: false }), .Land(.StepGap { side, wider: true }))
     app.amount(mut ui, house.rect(r.right() - 124.0, r.y, 83.0, 36.0), .Gap(side), house.length_text(plan.plot.setback(side), plan.metric), "Set exact distance")
+}
+
+fn App.road_row(app: App, mut ui: Ui, mut c: Column) {
+    let plan = app.design.plan
+    let r = c.take(36.0, 14.0)
+    ui.words("Road width", r.x, r.y + 11.0, Words { size: 15.0 })
+    ui.words("Changes the rules", r.x, r.y + 28.0, Words { size: 12.0, color: MUTED, fit: r.w - 170.0 })
+    ui.stepper(house.rect(r.right() - 165.0, r.y, 165.0, 36.0), .Land(.StepRoad { wider: false }), .Land(.StepRoad { wider: true }))
+    app.amount(mut ui, house.rect(r.right() - 124.0, r.y, 83.0, 36.0), .Road, house.length_text(plan.plot.edge(plan.plot.main_road).road_width, plan.metric), "Set the width of the road in front")
 }
 
 pub fn Ui.stepper(mut ui: Ui, r: house.Rect, less: Action, more: Action) {
@@ -165,6 +182,7 @@ pub fn App.rules_page(app: App, mut ui: Ui, mut c: Column) {
     ui.place_button(c.take(42.0, 10.0), app.rules_button_title())
     if ruled {
         app.house_form_rows(mut ui, mut c)
+        app.road_row(mut ui, mut c)
     } else if placed {
         ui.words(rules.NO_RULES, c.x, c.y + 5.0, Words { size: 12.5, color: MUTED, fit: c.w })
         c.skip(26.0)

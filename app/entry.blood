@@ -9,10 +9,10 @@ const MOST_MILLIMETRES: f64 = 1_000_000.0
 pub fn Field.takes_words(f: Field) -> bool { f is .RoomName | .PlanName | .PlaceName | .RulesName | .Furniture }
 
 pub fn Field.takes_length(f: Field) -> bool {
-    match f { .TraceLength | .Width | .Depth | .Gap(_) | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
+    match f { .TraceLength | .Width | .Depth | .Gap(_) | .Road | .Limit(.Height) | .FloorHeight | .RoomWidth | .RoomDepth | .DoorWidth => true, .Site(field) => field.is_length(), .Own(rule) => rule != .Cars && !rule.is_area(), _ => f.is_interior() }
 }
 
-pub fn Field.is_full_app_only(f: Field) -> bool { f is .TraceLength | .Area | .Width | .Depth | .Gap(_) | .NotchWidth | .NotchDepth | .Limit(_) | .Own(_) | .RulesName | .PlaceName | .Site(_) }
+pub fn Field.is_full_app_only(f: Field) -> bool { f is .TraceLength | .Area | .Width | .Depth | .Gap(_) | .Road | .NotchWidth | .NotchDepth | .Limit(_) | .Own(_) | .RulesName | .PlaceName | .Site(_) }
 
 pub fn Field.is_interior(f: Field) -> bool { f is .ItemWidth | .ItemDepth | .OpeningWidth | .WindowHeight | .WindowSill }
 
@@ -43,6 +43,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
         .Width => plot.width * unit
         .Depth => plot.depth() * unit
         .Gap(side) => plot.setback(side) * unit
+        .Road => plot.edge(plot.main_road).road_width * unit
         .NotchWidth => plot.cut.width * 100.0
         .NotchDepth => plot.cut.depth * 100.0
         .Limit(.GroundCover) => plot.limits.cover
@@ -170,6 +171,12 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
         _ => {}
     }
     if house.DEMO { fail nothing() }
+    if entry.field == .Road {
+        if value < 1.0 { fail refused("Enter at least 1 ft (304.8 mm).") }
+        let next = fitted_to_rules(with_road(plan, value))
+        rules.warn_when_broken(mut next)
+        return Outcome { plan: next, selected }
+    }
     let action = entry.field.land_action(if entry.field == .Area { value / (plan.unit() * plan.unit()) } else { value }) ?? fail nothing()
     let plot = app.design.revised(action, app.preferences.equal_gaps)
     if plan.with_land(plot) is .Some(next) { Outcome { plan: next, selected, note: gap_note(plot, plan.metric) } } else { fail plot_refusal(plan, plot) }
@@ -177,7 +184,7 @@ fn App.entered(app: App, entry: Entry) -> Outcome fails { Refusal } {
 
 pub fn App.land_preview(app: App) -> Option<house.Plan> {
     let .Some(entry) = app.entry else { return .None }
-    if entry.fresh || !(entry.field is .Area | .Width | .Depth | .Gap(_) | .NotchWidth | .NotchDepth) || app.idea is .Some(_) { return .None }
+    if entry.fresh || !(entry.field is .Area | .Width | .Depth | .Gap(_) | .Road | .NotchWidth | .NotchDepth) || app.idea is .Some(_) { return .None }
     let outcome = app.entered(entry) catch { _ => return .None }
     .Some(outcome.plan)
 }

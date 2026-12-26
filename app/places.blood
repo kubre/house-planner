@@ -56,7 +56,7 @@ fn App.choose_place(mut app: App, place: Option<rules.Place>) {
     app.page = .Rules
     let next = app.design.plan.clone()
     rules.choose_place(mut next, place)
-    if next.plot.place == app.design.plan.plot.place { return }
+    if place is .None && next.plot.place == app.design.plan.plot.place { return }
     app.apply_rules(next)
     if app.message is .None && place is .Some(chosen) { app.tell(if chosen.has_rules() { "The rules of $name are in use." } else { "We have no rules for $name yet. Ask your city, then set the gaps here." }) }
 }

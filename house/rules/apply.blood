@@ -67,6 +67,12 @@ pub fn follow_place(mut plan: house.Plan) -> bool {
     plan.plot != before
 }
 
+fn use_place_gaps(mut plan: house.Plan) {
+    for side in house.SIDES { plan.plot.edges[side.index()].setback = plan.plot.required_setback(side) }
+    follow_place(mut plan)
+    share_with_neighbour(mut plan)
+}
+
 pub fn warn_when_broken(mut plan: house.Plan) -> bool {
     if !plan.plot.enforces() || (plan.has_valid_projections() && exceeded_limit(plan) is .None) { return false }
     plan.plot.setback_mode = .Warn
@@ -99,9 +105,7 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
     if has_rules(plan.plot) {
         plan.plot.own = [0.0; 9]
         if plan.plot.setback_mode == .Ignore { plan.plot.setback_mode = .Warn }
-        for side in house.SIDES { plan.plot.edges[side.index()].setback = plan.plot.required_setback(side) }
-        follow_place(mut plan)
-        share_with_neighbour(mut plan)
+        use_place_gaps(mut plan)
     } else if had_rules {
         for side in house.SIDES {
             let i = side.index()
@@ -115,6 +119,5 @@ pub fn choose_place(mut plan: house.Plan, place: Option<Place>) {
 
 pub fn choose_house_form(mut plan: house.Plan, form: house.HouseForm) {
     plan.plot.form = form
-    follow_place(mut plan)
-    share_with_neighbour(mut plan)
+    if has_rules(plan.plot) { use_place_gaps(mut plan) }
 }

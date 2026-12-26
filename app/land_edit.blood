@@ -121,6 +121,7 @@ pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool, kept: Opt
             for edge in mut p.edges { edge.setback = gap }
         }
         .Gap { side, feet } => set_gap(mut p, side, feet, equal)
+        .FollowGap(side) => set_gap(mut p, side, p.required_setback(side), false)
         .StepGap { side, wider } => set_gap(mut p, side, next_gap(p, side, wider, length_step(plan.metric)), equal)
         .FlatEntrance(side) => {
             let road = p.main_road
@@ -130,6 +131,14 @@ pub fn revised_plot(plan: house.Plan, action: LandAction, equal: bool, kept: Opt
         _ => {}
     }
     p
+}
+
+pub fn with_road(plan: house.Plan, width: f64) -> house.Plan {
+    let next = plan.clone()
+    let edge = house.Edge { road_width: width, ..plan.plot.edge(plan.plot.main_road) }
+    next.plot.edges[plan.plot.main_road.index()] = if edge.approach_width >= width { with_approach(edge, 0.0) } else { edge }
+    rules.follow_place(mut next)
+    next
 }
 
 fn App.set_limit(mut app: App, limit: rules.Limit, value: f64) {
@@ -199,6 +208,11 @@ pub fn App.land(mut app: App, action: LandAction) {
             let next = app.design.plan.clone()
             rules.share_side(mut next.plot, side)
             app.apply_rules(next)
+        }
+        .StepRoad { wider } => {
+            let side = app.design.plan.plot.main_road
+            let plot = stepped_site(app.design.plan, side, .RoadWidth, wider) catch { refusal => return app.refuse(refusal) }
+            app.apply_rules(with_road(app.design.plan, plot.edge(side).road_width))
         }
         .FollowPlot => {
             let next = app.design.plan.clone()

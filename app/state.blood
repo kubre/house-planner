@@ -123,6 +123,7 @@ pub enum Field {
     Width
     Depth
     Gap(house.Side)
+    Road
     NotchWidth
     NotchDepth
     Limit(rules.Limit)

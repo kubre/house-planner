@@ -97,8 +97,15 @@ fn App.adopt(mut app: App, move settled: Settled, opened: bool) {
     if settled.note is .Some(note) { app.tell(note) }
 }
 
-pub fn App.apply_rules(mut app: App, move next: house.Plan) {
-    if next.plot == app.design.plan.plot { return }
+pub fn fitted_to_rules(move plan: house.Plan) -> house.Plan {
+    if plan.mode != .FitToLand || !plan.plot.enforces() || plan.has_valid_projections() { return plan }
+    let requirements = plan.requirements
+    plan.soundly_designed(requirements) ?? plan
+}
+
+pub fn App.apply_rules(mut app: App, move changed: house.Plan) {
+    if changed.plot == app.design.plan.plot { return }
+    let next = fitted_to_rules(changed)
     if rules.warn_when_broken(mut next) { app.tell(RULES_BROKEN) }
     app.record(next)
 }

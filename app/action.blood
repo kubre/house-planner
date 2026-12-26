@@ -22,6 +22,8 @@ pub enum LandAction {
     AllGaps(f64)
     Gap { side: house.Side, feet: f64 }
     StepGap { side: house.Side, wider: bool }
+    FollowGap(house.Side)
+    StepRoad { wider: bool }
     PickEdge(EdgePick)
     LeaveSpace(house.Side)
     ShowRoom(i32)
