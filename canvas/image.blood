@@ -51,12 +51,20 @@ fn taps(from: f64, to: f64, first: i32, end: i32, size: u64) -> Taps {
     let ratio = size.to_f64() / (to - from)
     let reach = ratio.abs().max(1.0)
     let last = size.to_f64() - 1.0
-    let taps = Taps { count: std.num.min(reach.ceil().to_u64() + 1, size) }
+    let count = std.num.min(reach.ceil().to_u64() + 1, size)
+    let length = (end - first).to_u64()
+    let taps = Taps { count, starts: Vec.with_capacity(length), weights: Vec.with_capacity(length * count) }
     for i in first..end {
         let low = (i.to_f64() + 0.5 - from) * ratio - reach * 0.5
         let high = low + reach
         let start = low.floor().max(0.0).min(last - (taps.count - 1).to_f64())
         taps.starts.push(start.to_u64())
+        if count == 2 && reach == 1.0 && start > 0.0 {
+            let weight = ((start + 1.0 - low).max(0.0) * 256.0 + 0.5).to_u32()
+            taps.weights.push(weight)
+            taps.weights.push(256 - weight)
+            continue
+        }
         let left: u32 = 256
         let sum: f64 = 0.0
         for k in 0..taps.count {

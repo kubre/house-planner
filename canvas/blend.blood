@@ -44,10 +44,11 @@ fn blend_mixed(mut to: [u32], covers: [u8], color: u32) {
 @overflow(wrap)
 fn blend_row(mut to: [u32], from: [u32], opacity: u32) {
     let source = from[..to.len()]
-    let common: u32 = 0xffffffff
-    for s in source { common &= s }
-    if opacity == 255 && common >> 24 == 255 {
-        for i in 0..to.len() { to[i] = source[i] }
+    if opacity == 255 {
+        for i in 0..to.len() {
+            let s = source[i]
+            to[i] = s + dimmed(to[i], 255 - (s >> 24))
+        }
         return
     }
     for i in 0..to.len() {

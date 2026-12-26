@@ -364,10 +364,15 @@ fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity:
     if area.empty() || image.width == 0 || image.height == 0 { return }
     let left = area.left.to_u64()
     let width = area.width().to_u64()
+    let direct = image.solid && alpha == 255 && b.mask == 0
     if (to.x - from.x - image.width.to_f64()).abs() < 0.01 && (to.y - from.y - image.height.to_f64()).abs() < 0.01 {
         for row in area.top..area.bottom {
             let start = (row - whole.top).to_u64() * image.width + (area.left - whole.left).to_u64()
-            b.put_row(row, left, image.pixels[start..start + width], alpha)
+            let source = image.pixels[start..start + width]
+            if direct {
+                let target = b.row(row) + left
+                std.slice.copy_from(mut b.pixels[target..target + width], source)
+            } else { b.put_row(row, left, source, alpha) }
         }
         return
     }
@@ -402,6 +407,11 @@ fn Brush.draw_image(mut b: Brush, image: Image, from: Point, to: Point, opacity:
         if count == 2 {
             let a = start % 2 * width
             let c = width - a
+            if direct {
+                let target = b.row(row) + left
+                between_rows(mut b.pixels[target..target + width], ready[a..a + width], ready[c..c + width], weights[1])
+                continue
+            }
             between_rows(mut line.slice_mut(0, width), ready[a..a + width], ready[c..c + width], weights[1])
         } else {
             for k in 0..width { low[k] = 0 }
