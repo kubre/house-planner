@@ -3,9 +3,10 @@ namespace light
 const STEADY_PIXELS: f32 = 1_100_000.0
 const STEADY_PIXELS_ALONE: f32 = 240_000.0
 const SHARPENING: f32 = 0.6
+const PREVIEW_SHARPENING: f32 = 0.9
 const SPREAD_KEPT: f32 = 0.85
 const CRISP_WORTH: f32 = 4.0
-const YOUNG_WEIGHT: f32 = 3.0
+const YOUNG_WEIGHT: f32 = 1.5
 const SAME_COLOUR: f32 = 0.35
 
 @derive(Copy)
@@ -391,7 +392,7 @@ fn Steady.join(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u64,
     s.rows = move rows
 }
 
-fn Steady.show(s: Steady, mut image: [u32], from: u64, to: u64) needs { std.tasks.Tasks } {
+fn Steady.show(s: Steady, mut image: [u32], from: u64, to: u64, sharpening: f32) needs { std.tasks.Tasks } {
     let width = s.width
     share(mut image[from * width..to * width], width * 8) { part, mut pixels =>
         for k in 0..pixels.len() / width {
@@ -409,7 +410,7 @@ fn Steady.show(s: Steady, mut image: [u32], from: u64, to: u64) needs { std.task
                 let right = line[std.num.min(x + 1, width - 1)]
                 let least = c.min(up.min(down)).min(left.min(right))
                 let most = c.max(up.max(down)).max(left.max(right))
-                let crisp = (c + (c - (up + down + left + right).scaled(0.25)).scaled(SHARPENING)).max(least).min(most)
+                let crisp = (c + (c - (up + down + left + right).scaled(0.25)).scaled(sharpening)).max(least).min(most)
                 pixels[k * width + x] = crisp.pixel(dither(x, y))
             }
         }
@@ -451,7 +452,7 @@ fn Steady.advance(mut s: Steady, w: World, shot: Shot, blocks: [Block], width: u
     }
     let from = s.row
     let to = std.num.min(from + if workers() == 1 { 32 } else { 32 * workers() }, s.height)
-    if s.phase == 1 { s.join(w, shot, blocks, width, height, by, crisp, from, to) } else { s.show(mut image, from, to) }
+    if s.phase == 1 { s.join(w, shot, blocks, width, height, by, crisp, from, to) } else { s.show(mut image, from, to, if by < 0.9 { PREVIEW_SHARPENING } else { SHARPENING }) }
     s.row = to
     if to < s.height { return false }
     s.row = 0

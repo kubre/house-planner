@@ -15,8 +15,9 @@ const FIRST_PASSES: u64 = 2
 const BLENDED_PASSES: u64 = 64
 const SETTLED: f32 = 6.0
 const OPENING_PIXELS: f32 = 200_000.0
+const PREVIEW_PIXELS: f32 = 78_000.0
+const PREVIEW_BUDGET: f32 = 19.0
 const OPENING_LEVELS: u64 = 2
-const YOUNG_PICTURES: u64 = 3
 const REFINED_PASSES: u64 = 4
 const FAST_SIZE: f32 = 0.65
 const BEST_PIXELS: u64 = 4_100_000
@@ -28,7 +29,7 @@ pub struct Limits {
     pub passes: u64 = 128
     pub live: f32 = 28.0
     pub levels: u64 = 5
-    pub least: u64 = 130_000
+    pub least: u64 = 55_000
     pub seconds: f32 = 0.0
 }
 
@@ -165,7 +166,7 @@ fn Renderer.fit_limits(mut r: Renderer) {
     r.limits = match r.quality {
         .Fast => Limits { passes: (passes + 1) / 2, ..r.asked }
         .Balanced => Limits { passes, ..r.asked }
-        .Best => Limits { passes: passes * 2, pixels: std.num.max(r.asked.pixels, BEST_PIXELS), seconds: r.asked.seconds * 2.0, ..r.asked }
+        .Best => Limits { passes: passes * 2, pixels: std.num.max(r.asked.pixels, BEST_PIXELS), least: std.num.max(r.asked.least, 130_000), seconds: r.asked.seconds * 2.0, ..r.asked }
     }
 }
 
@@ -210,7 +211,7 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         let before = r.developed
         busy = r.advance_step(now, deadline)
         if r.developed > before { fresh = true }
-        if fresh && r.live && r.chip.event != 0 { break }
+        if fresh && r.live { break }
         now = std.sys.Clock.now()
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
@@ -366,7 +367,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
     if r.stale() {
         let sky = Sky.over(r.world, r.view.camera)
         if r.field.sky.studio != sky.studio { r.light(sky, false) }
-        if r.field.level < (if workers() == 1 { 1 } else { OPENING_LEVELS }) {
+        if r.field.level < (if workers() == 1 || (live && r.quality != .Best) { 1 } else { OPENING_LEVELS }) {
             return r.bake()
         }
         if r.owed && r.field.level < r.limits.levels {
@@ -422,10 +423,15 @@ fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels:
     if r.duty.helps { by = 1.0 } else if live && !r.crisp {
         let most = (live_pixels / pixels).sqrt().at_most(still)
         if r.pace > 0.0 {
-            let wanted = (r.limits.live * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
+            let budget = if r.quality == .Best { r.limits.live } else { r.limits.live.at_most(PREVIEW_BUDGET) }
+            let wanted = (budget * 1e6 / (r.pace * pixels)).sqrt() / most * FULL_STEP.to_f32()
             if (wanted - r.step.to_f32()).abs() > 1.0 { r.step = wanted.at_least(1.0).at_most(FULL_STEP.to_f32()).to_u64() }
         }
-        let least = ((if r.steady.pictures == 0 { OPENING_PIXELS } else { r.limits.least.to_f32() }) / (if workers() == 1 { SINGLE } else { 1.0 }) / pixels).sqrt() / most * FULL_STEP.to_f32()
+        let minimum = r.limits.least.to_f32()
+        if r.steady.pictures == 0 {
+            minimum = minimum.at_least(if r.chip.event != 0 || r.quality == .Best { OPENING_PIXELS } else { PREVIEW_PIXELS })
+        }
+        let least = (minimum / (if workers() == 1 { SINGLE } else { 1.0 }) / pixels).sqrt() / most * FULL_STEP.to_f32()
         r.step = std.num.clamp(r.step, std.num.min(least.ceil().to_u64(), FULL_STEP), FULL_STEP)
         by = most * r.step.to_f32() / FULL_STEP.to_f32() * r.moving_size()
     }
@@ -486,7 +492,7 @@ fn Renderer.trace(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Cl
     r.pass += 1
     if r.limits.seconds > 0.0 && r.pass >= LEAST_PASSES && (now - r.changed).to_f32() > r.limits.seconds * 1e9 { r.limits.passes = std.num.min(r.pass, r.limits.passes) }
     if r.live {
-        r.stage = if !r.crisp && r.steady.pictures >= YOUNG_PICTURES { .Develop } else { .Edges }
+        r.stage = if !r.crisp && r.steady.pictures > 0 { .Develop } else { .Edges }
         r.mark_edges()
     } else {
         r.stage = if r.limits.live > 0.0 && r.pass <= REFINED_PASSES { .Edges } else { r.stage_after_pass() }
@@ -516,7 +522,7 @@ fn Renderer.trace_edges(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.
     let from = r.at
     let to = r.slice()
     let across = blocks_across(r.film.width)
-    let shots = if !r.live { [r.shot.glimpse(chance(r.tick * 2 + k, 11)) for k in 0u64..2] } else if r.film.alone && (r.crisp || r.steady.pictures == 0) { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[2..6]] } else { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[0..2]] }
+    let shots = if !r.live { [r.shot.glimpse(chance(r.tick * 2 + k, 11)) for k in 0u64..2] } else if r.film.alone && (r.crisp || r.quality == .Best) { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[2..6]] } else { [r.shot.glimpse(shift) for shift in EDGE_SHIFTS[0..2]] }
     let blocks = std.mem.take(mut r.blocks)
     share(mut blocks[from..to], 4) { part, mut tiles =>
         for k in 0..tiles.len() {
@@ -637,6 +643,9 @@ fn Picture.fit(mut p: Picture, width: u64, height: u64) {
 fn Renderer.steady_picture(mut r: Renderer, now: u64) needs { std.tasks.Tasks, std.sys.Clock } {
     if r.steady.phase == 0 {
         let pixels = if workers() == 1 { STEADY_PIXELS_ALONE } else if r.crisp { r.limits.pixels.to_f32() } else { STEADY_PIXELS }
+        if !r.crisp && r.quality != .Best {
+            pixels = pixels.at_most(r.limits.pixels.to_f32()).at_most((r.film.width * r.film.height * 4).to_f32())
+        }
         r.steady.fit(r.shown, if r.duty.helps { r.duty.larger.to_f32() } else { (pixels / (r.shown.width * r.shown.height).to_f32()).sqrt().at_most(1.0) })
         r.back.fit(r.steady.width, r.steady.height)
     }
