@@ -255,9 +255,9 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         if next.growth.advance(deadline) { r.settle_in(move next, now) } else { r.coming = .Some(move next) }
         return true
     }
-    let parts = std.mem.take(mut r.parts)
-    if move parts is .Some(found) {
-        r.dress(move found)
+    if r.parts is .Some(_) && (r.stage == .Rest || !r.live || r.crisp) {
+        let mesh = std.mem.take(mut r.parts) ?? return false
+        r.dress(move mesh)
         r.changed = now
         return true
     }
