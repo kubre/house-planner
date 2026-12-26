@@ -40,8 +40,8 @@ pub const KERNEL_NAMES: [str; 22] = [
 @derive(Copy, Eq, std.Enum)
 enum Table {
     Tags, MovingTags, Overlays, MovingOverlays, Skins, Curves, Leaves, Rooms, Sources, Shafts, Grids, Patterns, Slots, Planes, Places, Normals, Leans, Guides, Trails
-    Desk, Readings, Lines, Veils, Edges, Probes, Contacts, History, NextHistory, NextContacts, NextProbes, Film, NextFilm, Glow, NextGlow, Drawn, Image, Picture, Corners, MovingCorners
-    OtherTags, OtherOverlays, OtherCorners, OtherSkins, OtherCurves, OtherLeaves, OtherImage, OtherPicture
+    Desk, Readings, Lines, Veils, EdgePixels, Probes, Contacts, History, NextHistory, NextContacts, NextProbes, Film, NextFilm, Glow, NextGlow, Image, Picture, Corners, MovingCorners
+    OtherTags, OtherOverlays, OtherCorners, OtherSkins, OtherCurves, OtherLeaves, OtherPicture
 }
 
 const VIEWED_TABLES: u64 = 28
@@ -71,7 +71,7 @@ struct Chip {
     metered: u64 = 0
     lost: bool = false
     flights: Vec<Flight> = []
-    stores: [Store; 47] = [Store {}; 47]
+    stores: [Store; 45] = [Store {}; 45]
     resolved: Option<View> = .None
     retired: Vec<u64> = []
     replaced: Vec<Replaced> = []
@@ -100,8 +100,9 @@ fn Chip.fit(mut c: Chip, t: Table, size: u64) needs { Graphics } {
     let before = c.stores[i]
     if c.lost || (before.size >= size && before.size > 0) { return }
     c.replace(before.handle)
-    let storage: Storage = if t == .Image || t == .Picture || t == .OtherImage || t == .OtherPicture { .Read } else if i <= Table.Slots.index() || t == .Desk || i > Table.Picture.index() { .Written } else { .Private }
-    c.stores[i] = Graphics.reserve(std.num.max(size + size / 4, 256), storage)
+    let storage: Storage = if t == .Image || t == .Picture || t == .OtherPicture { .Read } else if i <= Table.Slots.index() || t == .Desk || i > Table.Picture.index() { .Written } else { .Private }
+    let extra = if t == .Trails { size / 4 } else { std.num.min(size / 4, 2_097_152) }
+    c.stores[i] = Graphics.reserve(std.num.max(size + extra, 256), storage)
     if c.stores[i].handle == 0 { c.lost = true }
 }
 
@@ -540,16 +541,30 @@ fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
     p.data
 }
 
-fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View) needs { Graphics } {
+fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
     let quarter = ((f.width + 3) / 4) * ((f.height + 3) / 4)
-    c.fit(.Planes, count * 96)
-    for t in [Table.Places] { c.fit(t, count * 16) }
-    for t in [Table.Normals, Table.Leans, Table.Edges, Table.Drawn, Table.Image] { c.fit(t, count * 4) }
+    if f.coarse > 1 {
+        c.fit(.Planes, count * 32 + spread * 16)
+        c.fit(.Places, count * 12)
+        c.stores[Table.EdgePixels.index()] = Store { address: c.store(.Planes).address + count * 20 }
+        c.fit(.Picture, shown.width * shown.height * 4)
+        for t in [Table.History, Table.NextHistory] { c.fit(t, shown.width * shown.height * 8) }
+    } else {
+        c.stores[Table.EdgePixels.index()] = Store {}
+        c.fit(.Planes, count * 96)
+        c.fit(.Places, count * 16)
+        c.fit(.Image, count * 4)
+    }
+    c.fit(.Normals, count * 4)
+    c.fit(.Leans, count * 4)
     c.fit(.Guides, spread * 24)
-    c.fit(.Trails, count * 8 + 1024)
-    c.fit(.Readings, METERED * 32)
+    let stride = f.stride()
+    let trails = (f.wide / stride) * (f.high / stride) * 32
+    if c.store(.Trails).size < trails { past.most = 0.0 }
+    c.fit(.Trails, trails)
+    c.fit(.Readings, METERED * 16)
     c.fit(.Lines, count * 8)
     c.fit(.Veils, count * 2)
     c.fit(.Contacts, spread * 2)
@@ -558,8 +573,6 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View) needs { Graphics } {
     c.fit(.NextFilm, spread * 16)
     c.fit(.Glow, quarter * 8)
     c.fit(.NextGlow, quarter * 8)
-    c.fit(.Picture, shown.width * shown.height * 4)
-    for t in [Table.History, Table.NextHistory] { c.fit(t, shown.width * shown.height * 8) }
 }
 
 pub fn Renderer.retire(r: Renderer, mut to: Renderer) { if !(std.os.target() is .Wasm) && r.chip.event != 0 && r.limits.live == 0.0 { to.chip.retired.append_copy(r.chip.handles()) } }
@@ -686,10 +699,9 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     if live {
         r.chip.jitter = Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) }
         if !r.kept || !r.resolved().matches(r.shown) { r.chip.resolved = .None }
-        r.chip.exchange(.Image, .OtherImage)
         r.chip.exchange(.Picture, .OtherPicture)
     }
-    r.chip.reserve_picture(r.film, r.shown)
+    r.chip.reserve_picture(r.film, r.shown, mut r.past)
     r.chip.begun = true
     r.chip.sent = 0
     r.chip.row = 0
@@ -852,9 +864,9 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
         r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(.Glow), to: .Some(.NextGlow) }, across, high)
         r.chip.exchange(.Glow, .NextGlow)
     }
-    r.chip.run(work, .Develop, Step { from: .Some(.Glow), to: .Some(if live { .Drawn } else { .Image }) }, f.width, f.height)
+    r.chip.run(work, .Develop, Step { from: .Some(.Glow), to: .Some(if live { .EdgePixels } else { .Image }) }, f.width, f.height)
     if !live { return }
-    r.chip.run(work, .Resolve, Step { from: .Some(.Drawn), to: .Some(.Picture) }, r.shown.width, r.shown.height)
+    r.chip.run(work, .Resolve, Step { from: .Some(.EdgePixels), to: .Some(.Picture) }, r.shown.width, r.shown.height)
     r.chip.exchange(.History, .NextHistory)
     r.chip.resolved = .Some(r.shown)
 }
