@@ -44,6 +44,8 @@ struct Film {
     places: Vec<simd<f32, 4>> = []
     planes: Vec<simd<f32, 4>> = []
     grounded: bool = false
+    directions: Vec<ContactDirection> = []
+    steps: [[f32; 4]; 16] = [[0.0; 4]; 16]
     alone: bool = true
     enlarged: f32 = 1.0
     start: Pair = Pair { a: 0.5, b: 0.5 }
@@ -107,6 +109,14 @@ fn Film.grow(mut f: Film) -> bool {
         f.guides.push(blank_guide(size))
         return true
     }
+    if f.places.len() < f.wide * f.high {
+        f.places = Vec.filled(f.wide * f.high, all(0.0))
+        return true
+    }
+    if f.planes.len() < f.wide * f.high {
+        f.planes = Vec.filled(f.wide * f.high, all(0.0))
+        return true
+    }
     if f.lines.len() < f.height {
         if f.lines.len() % 4 == 0 { f.glow.push(Vec.filled((f.span + 3) / 4, all(0.0))) }
         f.lines.push(Vec.filled(f.span, all(0.0)))
@@ -137,6 +147,7 @@ fn blocks_across(width: u64) -> u64 { (width + TILE - 1) / TILE }
 const CONTACT_REACH: f32 = 1.5
 const LEAST_CONTACT: f32 = 0.2
 const CONTACT_STEPS: u64 = 4
+const CONTACT_PIXELS: u64 = 2048
 
 @inline fn near_acos(value: f32) -> f32 {
     let part = (1.570_796_3 - 0.156_583 * value.abs()) * (1.0 - value.abs()).sqrt()
@@ -154,29 +165,57 @@ fn Film.find_places(mut f: Film, blocks: [Block]) needs { std.tasks.Tasks } {
     let across = blocks_across(f.width)
     let places = std.mem.take(mut f.places)
     let planes = std.mem.take(mut f.planes)
-    if places.len() != wide * f.high {
-        places = Vec.filled(wide * f.high, all(0.0))
-        planes = Vec.filled(wide * f.high, all(0.0))
-    }
-    share(mut places, wide * 8) { part, mut cells =>
-        for k in 0..cells.len() {
-            let u = f.pixel_x(k % wide)
-            let v = f.pixel_y(part * 8 + k / wide)
-            cells[k] = blocks[pixel_block(u, v, across)].place[lane_of(u & 7, v & 7)]
+    share(mut places[..wide * f.high], wide * 8) { part, mut cells =>
+        for k in 0..cells.len() / wide {
+            let v = f.pixel_y(part * 8 + k)
+            for column in 0..wide {
+                let u = f.pixel_x(column)
+                cells[k * wide + column] = blocks[pixel_block(u, v, across)].place[lane_of(u & 7, v & 7)]
+            }
         }
     }
-    share(mut planes, wide * 8) { part, mut cells =>
-        for k in 0..cells.len() {
-            let u = f.pixel_x(k % wide)
-            let v = f.pixel_y(part * 8 + k / wide)
-            cells[k] = blocks[pixel_block(u, v, across)].guide[lane_of(u & 7, v & 7)]
+    share(mut planes[..wide * f.high], wide * 8) { part, mut cells =>
+        for k in 0..cells.len() / wide {
+            let v = f.pixel_y(part * 8 + k)
+            for column in 0..wide {
+                let u = f.pixel_x(column)
+                cells[k * wide + column] = blocks[pixel_block(u, v, across)].guide[lane_of(u & 7, v & 7)]
+            }
         }
     }
     f.places = move places
     f.planes = move planes
 }
 
-fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64, turn: u64) -> f32 {
+@derive(Copy)
+struct ContactDirection {
+    sine: f32
+    cosine: f32
+    along: simd<f32, 4>
+}
+
+fn Film.prepare_contacts(mut f: Film, c: Camera, slices: u64, turn: u64) {
+    let right = vec3(c.cosine, if c.perspective { c.sine } else { -c.sine }, 0.0)
+    let down = vec3(c.rise * c.sine, if c.perspective { -c.rise * c.cosine } else { c.rise * c.cosine }, -c.run)
+    f.directions.clear()
+    f.directions.reserve(16 * slices)
+    for order in 0..16u64 {
+        let start = ((order * 11 + 5) & 15).to_f32() / 16.0 + turn.to_f32() * 0.754878
+        start += 0.03 - start.floor()
+        for k in 0..CONTACT_STEPS {
+            let part = (k.to_f32() + start) / CONTACT_STEPS.to_f32()
+            f.steps[order][k] = part * part
+        }
+        let spin = ((order * 7 + 3) & 15).to_f32() / 16.0 + turn.to_f32() * 0.618034
+        spin -= spin.floor()
+        for slice in 0..slices {
+            let (sine, cosine) = std.f32.sin_cos((slice.to_f32() + spin) * 3.141_592_7 / slices.to_f32())
+            f.directions.push(ContactDirection { sine, cosine, along: right.scaled(cosine) + down.scaled(sine) })
+        }
+    }
+}
+
+fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64) -> f32 {
     let place = f.places[row * f.wide + column]
     if place.w() <= 0.0 { return 1.0 }
     let most = if f.alone { 0.2 * f.height.to_f32() } else { TILE_MARGIN.to_f32() - 1.0 }
@@ -186,17 +225,14 @@ fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64, turn:
     let p = opaque(place)
     let n = opaque(f.planes[row * f.wide + column])
     let view = if c.perspective { (c.place() - p).unit() } else { vec3(c.run * c.sine, c.run * c.cosine, c.rise) }
-    let right = vec3(c.cosine, if c.perspective { c.sine } else { -c.sine }, 0.0)
-    let down = vec3(c.rise * c.sine, if c.perspective { -c.rise * c.cosine } else { c.rise * c.cosine }, -c.run)
     let order = (column & 3) * 4 + (row & 3)
-    let spin = ((order * 7 + 3) & 15).to_f32() / 16.0 + turn.to_f32() * 0.618034
-    let start = ((order * 11 + 5) & 15).to_f32() / 16.0 + turn.to_f32() * 0.754878
-    spin -= spin.floor()
-    start += 0.03 - start.floor()
+    let offsets: [f32; 4] = [0.0; 4]
+    for k in 0..CONTACT_STEPS {
+        offsets[k] = (f.steps[order][k] * radius).at_least(k.to_f32() + 1.0)
+    }
     let sum: f32 = 0.0
-    for slice in 0..slices {
-        let (sine, cosine) = std.f32.sin_cos((slice.to_f32() + spin) * 3.141_592_7 / slices.to_f32())
-        let along = right.scaled(cosine) + down.scaled(sine)
+    for direction in f.directions[order * slices..(order + 1) * slices] {
+        let along = direction.along
         along -= view.scaled(along.dot(view))
         let axis = along.cross(view).unit()
         let flattened = n - axis.scaled(n.dot(axis))
@@ -209,10 +245,9 @@ fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64, turn:
             let lowest = -side * aside
             let highest = lowest
             for k in 0..CONTACT_STEPS {
-                let part = (k.to_f32() + start) / CONTACT_STEPS.to_f32()
-                let away = side * (part * part * radius).at_least(k.to_f32() + 1.0)
-                let x = column.to_f32() + 0.5 + cosine * away
-                let y = row.to_f32() + 0.5 + sine * away
+                let away = side * offsets[k]
+                let x = column.to_f32() + 0.5 + direction.cosine * away
+                let y = row.to_f32() + 0.5 + direction.sine * away
                 if x < 0.0 || y < 0.0 || x >= f.wide.to_f32() || y >= f.high.to_f32() { break }
                 let other = f.places[y.to_u64() * f.wide + x.to_u64()]
                 if other.w() <= 0.0 { continue }
@@ -229,9 +264,14 @@ fn Film.contact_at(f: Film, c: Camera, column: u64, row: u64, slices: u64, turn:
 
 fn Film.find_contacts(mut f: Film, camera: Camera, slices: u64, turn: u64, from: u64, to: u64) needs { std.tasks.Tasks } {
     let wide = f.wide
+    if from == 0 { f.prepare_contacts(camera, slices, turn) }
     let openings = std.mem.take(mut f.openings)
-    share(mut openings[from..to], 4) { part, mut rows =>
-        for k in 0..rows.len() { for column in 0..wide { rows[k][column] = f.contact_at(camera, column, from + part * 4 + k, slices, turn) } }
+    let batch = if slices == 1 { 4u64 } else { 1u64 }
+    share(mut openings[from..to], batch) { part, mut rows =>
+        for k in 0..rows.len() {
+            let row = from + part * batch + k
+            for column in 0..wide { rows[k][column] = f.contact_at(camera, column, row, slices) }
+        }
     }
     f.openings = move openings
 }
@@ -875,7 +915,10 @@ fn Film.advance(mut f: Film, blocks: [Block], edges: [[u32; 8]], w: World, field
     let end = if f.phase <= levels + 3 { f.high } else { f.height }
     let from = f.row
     let threads = workers()
-    let to = std.num.min(from + if threads == 1 { 2 * TILE } else { 8 * TILE * threads }, end)
+    let rows = if f.phase == 0 && f.coarse == 1 && !f.grounded {
+        std.num.clamp(CONTACT_PIXELS / f.wide, 1, TILE) * threads
+    } else if threads == 1 { 2 * TILE } else { 8 * TILE * threads }
+    let to = std.num.min(from + rows, end)
     f.row = to
     if f.phase == 0 {
         if f.grounded { f.row = end } else {
