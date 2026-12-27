@@ -186,7 +186,9 @@ pub fn Projection.margin(p: Projection, width: u64, height: u64, source_width: u
             if v.lane(2) <= 0.0 { return -1.0 }
             let u = v.lane(0) / v.lane(2)
             let t = v.lane(1) / v.lane(2)
-            margin = margin.at_most(u).at_most(t).at_most(source_width.to_f32() - 1.0 - u).at_most(source_height.to_f32() - 1.0 - t)
+            for distance in [u, t, source_width.to_f32() - 1.0 - u, source_height.to_f32() - 1.0 - t] {
+                if distance < margin { margin = distance }
+            }
         }
     }
     margin
