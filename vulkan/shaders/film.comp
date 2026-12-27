@@ -344,8 +344,8 @@ vec4 split(vec4 c) { return vec4(dot(c.xyz, vec3(0.25, 0.5, 0.25)), 0.5 * (c.x -
 vec4 joinedAgain(vec4 c) { return vec4(c.x - c.z + c.y, c.x + c.z, c.x - c.z - c.y, c.w); }
 
 vec4 heldAt(ivec2 u) {
-    uvec2 at = uvec2(clamp(u, ivec2(0), ivec2(threads) - 1));
-    uint i = 2 * (at.y * threads.x + at.x);
+    uvec2 at = uvec2(clamp(u, ivec2(0), ivec2(v.before.size) - 1));
+    uint i = 2 * (at.y * v.before.size.x + at.x);
     uint last = v.history.at[i + 1];
     return vec4(unpackUnorm2x16(v.history.at[i]), (last & 0xffff) / 65535.0, ((last >> 16) & 255) / 255.0);
 }
@@ -377,9 +377,9 @@ vec2 movedFrom(uvec2 u, uint i, float far) {
 const float sharpening = 1.05;
 
 float recall(vec2 from, vec4 mean, vec4 spread, inout vec4 held, inout float weight) {
-    if (any(lessThan(from, vec2(0))) || any(greaterThanEqual(from, vec2(threads)))) return 0;
+    if (any(lessThan(from, vec2(0))) || any(greaterThanEqual(from, vec2(v.before.size)))) return 0;
     uvec2 u = uvec2(from);
-    weight = min((v.history.at[2 * (u.y * threads.x + u.x) + 1] >> 24) / 16.0, v.held);
+    weight = min((v.history.at[2 * (u.y * v.before.size.x + u.x) + 1] >> 24) / 16.0, v.held);
     held = split(heldNear(from));
     vec4 apart = abs(held - mean) / spread;
     return max(max(apart.x, apart.y), max(apart.z, apart.w));
@@ -390,7 +390,7 @@ bool turnPixel(uvec2 at, vec2 center) {
     float along = d.x * v.before.sine - d.y * v.before.cosine, deep = along * v.before.run + d.z * v.before.rise;
     if (deep <= 0) return false;
     vec2 source = vec2(d.x * v.before.cosine + d.y * v.before.sine, along * v.before.rise - d.z * v.before.run) * (v.before.scale / deep) + v.before.offset;
-    if (any(lessThan(source, vec2(0))) || any(greaterThanEqual(source, vec2(threads)))) return false;
+    if (any(lessThan(source, vec2(0))) || any(greaterThanEqual(source, vec2(v.before.size)))) return false;
 
     vec4 past = heldNear(source);
     vec2 point = center - v.jitter, f = fract(point);
@@ -419,13 +419,13 @@ bool turnPixel(uvec2 at, vec2 center) {
 void resolvePixel(uvec2 at) {
     vec2 center = (vec2(at) + 0.5) * v.by;
     if (t.first != 0 && turnPixel(at, center)) return;
-    ivec2 middle = ivec2(center), last = ivec2(v.eye.size) - 1;
+    ivec2 base = ivec2(floor(center - v.jitter)), last = ivec2(v.eye.size) - 1;
     vec4 sum = vec4(0), mean = vec4(0), square = vec4(0), around = vec4(0), low = vec4(1), high = vec4(-1);
     float total = 0, wide = 0, trust = 0, closest = 1e30, far = -1;
     uvec2 leading = uvec2(0);
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            uvec2 u = uvec2(clamp(middle + ivec2(x, y), ivec2(0), last));
+    for (int y = 0; y <= 1; ++y) {
+        for (int x = 0; x <= 1; ++x) {
+            uvec2 u = uvec2(clamp(base + ivec2(x, y), ivec2(0), last));
             uint i = u.y * v.eye.size.x + u.x, state = liveWord(2, i);
             vec4 c = split(unpackUnorm4x8(t.from.at[i]));
             float distant = farOf(state), order = distant < 0 ? 1e20 : distant;
@@ -434,7 +434,7 @@ void resolvePixel(uvec2 at) {
                 far = distant;
                 leading = u;
             }
-            vec2 away = vec2(middle + ivec2(x, y)) + ((state & 3) > 1 ? vec2(0.5) : v.jitter) - center;
+            vec2 away = vec2(base + ivec2(x, y)) + ((state & 3) > 1 ? vec2(0.5) : v.jitter) - center;
             float weight = exp(-10.0 * dot(away, away));
             float broad = exp(-0.7 * dot(away, away));
             around += c * broad;
@@ -448,23 +448,20 @@ void resolvePixel(uvec2 at) {
             square += c * c;
         }
     }
-    for (uint k = 0; k < 8; ++k) {
-        const ivec2 beyond[8] = ivec2[](ivec2(2, 0), ivec2(-2, 0), ivec2(0, 2), ivec2(0, -2), ivec2(2, 2), ivec2(-2, 2), ivec2(2, -2), ivec2(-2, -2));
-        uvec2 u = uvec2(clamp(middle + beyond[k], ivec2(0), last));
-        float distant = farOf(liveWord(2, u.y * v.eye.size.x + u.x));
-        if (distant >= 0 && distant < closest) {
-            closest = distant;
-            far = distant;
-            leading = u;
-        }
+    if (high.x == 0 && !has(fan)) {
+        uint i = at.y * threads.x + at.x, shade = uint(255 * around.w / wide + 0.5);
+        v.fresh.at[2 * i] = 0;
+        v.fresh.at[2 * i + 1] = shade << 16 | 24u << 24;
+        t.to.at[i] = shade << 24;
+        return;
     }
     sum /= total;
-    mean /= 9;
-    vec4 held = mean, spread = sqrt(max(square / 9 - mean * mean, 0)) * 1.25 + 0.002;
+    mean *= 0.25;
+    vec4 held = mean, spread = sqrt(max(square * 0.25 - mean * mean, 0)) * 1.25 + 0.002;
     float weight = 0;
     if (v.held > 0) {
         float over = recall(vec2(at) + 0.5 + movedFrom(leading, leading.y * v.eye.size.x + leading.x, far), mean, spread, held, weight);
-        uvec2 near = uvec2(min(middle, last));
+        uvec2 near = min(uvec2(center), v.eye.size - 1);
         uint own = near.y * v.eye.size.x + near.x, state = liveWord(2, own);
         if ((state & 0x8000) != 0 && abs(farOf(state) - far) < 0.02 * far) {
             vec4 other = mean;

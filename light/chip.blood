@@ -468,8 +468,6 @@ fn turned(index: u64, base: u64) -> f32 {
     sum
 }
 
-fn View.matches(a: View, b: View) -> bool { a.width == b.width && a.height == b.height && a.camera.perspective == b.camera.perspective }
-
 fn View.supports_turn(v: View) -> bool { v.camera.perspective && v.horizontal_margin > 0 }
 
 pub fn Renderer.reuse_pan(r: Renderer, mut next: View) -> bool {
@@ -591,7 +589,9 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs
         c.fit(.Places, count * 12)
         c.stores[Table.Edges.index()] = Store { address: c.store(.Planes).address + count * 20 }
         c.fit(.Picture, shown.width * shown.height * 4)
-        for t in [Table.History, Table.NextHistory] { c.fit(t, shown.width * shown.height * 8) }
+        let previous = c.resolved ?? shown
+        c.fit(.History, previous.width * previous.height * 8)
+        c.fit(.NextHistory, shown.width * shown.height * 8)
     } else {
         c.stores[Table.Edges.index()] = Store {}
         c.fit(.Planes, count * 96)
@@ -719,7 +719,7 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
     }
     if live {
         if !r.direct_picture() { r.film.start = Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) } }
-        if furnished || !r.kept || !r.resolved().matches(r.shown) { r.chip.resolved = .None }
+        if furnished || !r.kept || !r.resolved().same_viewport(r.shown) { r.chip.resolved = .None }
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past)
     r.chip.measured = false

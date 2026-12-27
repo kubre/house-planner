@@ -149,7 +149,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
                 if p.done && coverage > TURN_RESERVE { return }
             }
         }
-        next.extend()
+        let stepping = suits && p.drawn && p.is_ready(view) && !same_eye(p.shown.view.camera, next.camera)
+        next.extend(stepping)
     }
     if suits && p.drawn && !p.steady && !next.camera.perspective && p.renderer.reuse_pan(mut next) { return }
     p.renderer.look(next, !p.steady)

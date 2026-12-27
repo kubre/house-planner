@@ -202,9 +202,12 @@ fn View.same_viewport(a: View, b: View) -> bool {
         a.height + 2 * b.vertical_margin == b.height + 2 * a.vertical_margin
 }
 
-pub fn View.extend(mut v: View, rotating_model: bool = false) {
-    let x = std.num.min(if rotating_model { (v.width + 31) / 32 * 2 } else { (v.width + 15) / 16 * 2 }, 384)
-    let y = std.num.min(if rotating_model { (v.height + 31) / 32 * 2 } else { (v.height + 21) / 22 * 2 }, 192)
+pub fn View.extend(mut v: View, compact: bool = false) {
+    let divisor = if v.camera.perspective { 64u64 } else { 32u64 }
+    let across = if compact { divisor } else { 16 }
+    let down = if compact { divisor } else { 22 }
+    let x = std.num.min((v.width + across - 1) / across * 2, 384)
+    let y = std.num.min((v.height + down - 1) / down * 2, 192)
     v.horizontal_margin = x
     v.vertical_margin = y
     v.width += 2 * x

@@ -1942,7 +1942,8 @@ inline float2 movedFrom(constant View &v, uint2 u, uint i, float far) {
     return float2(q.x * e.cosine + q.y * side, along * e.rise - q.z * e.run) * (wide ? e.scale / deep : e.scale) + e.offset - at / v.by;
 }
 
-inline float recall(constant View &v, float2 from, uint2 size, float4 mean, float4 spread, thread float4 &held, thread float &weight) {
+inline float recall(constant View &v, float2 from, float4 mean, float4 spread, thread float4 &held, thread float &weight) {
+    uint2 size = v.before.size;
     if (any(from < 0) || any(from >= float2(size))) return 0;
     uint2 u = uint2(from);
     weight = min((v.history[2 * (u.y * size.x + u.x) + 1] >> 24) / 16.0, v.held);
@@ -1959,9 +1960,9 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     float along = d.x * e.sine - d.y * e.cosine, deep = along * e.run + d.z * e.rise;
     if (deep <= 0) return false;
     float2 source = float2(d.x * e.cosine + d.y * e.sine, along * e.rise - d.z * e.run) * (e.scale / deep) + e.offset;
-    if (any(source < 0) || any(source >= float2(size))) return false;
+    if (any(source < 0) || any(source >= float2(e.size))) return false;
 
-    float4 past = heldNear(v, source, size);
+    float4 past = heldNear(v, source, e.size);
     float2 point = center - v.jitter, f = fract(point);
     int2 low = int2(floor(point)), last = int2(v.eye.size) - 1;
     int2 a = clamp(low, int2(0), last), b = clamp(low + 1, int2(0), last);
@@ -1990,13 +1991,13 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     device const uint *from = (device const uint *)t.from, *states = liveRow(v, 2);
     float2 center = (float2(at) + 0.5) * v.by;
     if (t.first && turnPixel(v, t, at, size, center)) return;
-    int2 middle = int2(center), last = int2(v.eye.size) - 1;
+    int2 base = int2(floor(center - v.jitter)), last = int2(v.eye.size) - 1;
     float4 sum = 0, mean = 0, square = 0, around = 0, low = 1, high = -1;
     float total = 0, wide = 0, trust = 0, closest = 1e30, far = -1;
     uint2 leading = 0;
-    for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-            uint2 u = uint2(clamp(middle + int2(x, y), int2(0), last));
+    for (int y = 0; y <= 1; ++y) {
+        for (int x = 0; x <= 1; ++x) {
+            uint2 u = uint2(clamp(base + int2(x, y), int2(0), last));
             uint i = u.y * v.eye.size.x + u.x, state = states[i];
             float4 c = split(unpack_unorm4x8_to_float(from[i]));
             float distant = farOf(state), order = distant < 0 ? 1e20 : distant;
@@ -2005,7 +2006,7 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
                 far = distant;
                 leading = u;
             }
-            float2 away = float2(middle + int2(x, y)) + ((state & 3) > 1 ? float2(0.5) : v.jitter) - center;
+            float2 away = float2(base + int2(x, y)) + ((state & 3) > 1 ? float2(0.5) : v.jitter) - center;
             float weight = exp(-10.0 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
             around += c * broad;
             wide += broad;
@@ -2018,26 +2019,24 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
             square += c * c;
         }
     }
-    for (int2 beyond : {int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(2, 2), int2(-2, 2), int2(2, -2), int2(-2, -2)}) {
-        uint2 u = uint2(clamp(middle + beyond, int2(0), last));
-        float distant = farOf(states[u.y * v.eye.size.x + u.x]);
-        if (distant >= 0 && distant < closest) {
-            closest = distant;
-            far = distant;
-            leading = u;
-        }
+    if (high.x == 0 && !(v.flags & fan)) {
+        uint i = at.y * size.x + at.x, shade = uint(255 * around.w / wide + 0.5);
+        v.fresh[2 * i] = 0;
+        v.fresh[2 * i + 1] = shade << 16 | 24u << 24;
+        ((device uint *)t.to)[i] = shade << 24;
+        return;
     }
     sum /= total;
-    mean /= 9;
-    float4 held = mean, spread = sqrt(max(square / 9 - mean * mean, 0.0)) * 1.25 + 0.002;
+    mean *= 0.25;
+    float4 held = mean, spread = sqrt(max(square * 0.25 - mean * mean, 0.0)) * 1.25 + 0.002;
     float weight = 0;
     if (v.held > 0) {
-        float over = recall(v, float2(at) + 0.5 + movedFrom(v, leading, leading.y * v.eye.size.x + leading.x, far), size, mean, spread, held, weight);
-        uint2 near = uint2(min(middle, last));
+        float over = recall(v, float2(at) + 0.5 + movedFrom(v, leading, leading.y * v.eye.size.x + leading.x, far), mean, spread, held, weight);
+        uint2 near = min(uint2(center), v.eye.size - 1);
         uint own = near.y * v.eye.size.x + near.x, state = states[own];
         if ((state & 0x8000) && abs(farOf(state) - far) < 0.02 * far) {
             float4 other = mean;
-            float share = 0, beyond = recall(v, float2(at) + 0.5 + movedFrom(v, near, own, farOf(state) + as_type<float>(liveRow(v, 3)[own])), size, mean, spread, other, share);
+            float share = 0, beyond = recall(v, float2(at) + 0.5 + movedFrom(v, near, own, farOf(state) + as_type<float>(liveRow(v, 3)[own])), mean, spread, other, share);
             if (share > 0 && beyond < over) {
                 over = beyond;
                 held = other;
