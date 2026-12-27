@@ -183,10 +183,9 @@ fn App.samples_of(app: App, purpose: SampleUse) -> Vec<Option<Sample>> {
 }
 
 pub fn App.request_samples(mut app: App, scale: f64) {
-    let wanted = app.sample_use()
+    let wanted: Option<SampleUse> = if app.drag is .None { app.sample_use() } else { .None }
     app.samples.shown = wanted is .Some(_)
     let purpose = wanted ?? return
-    if app.drag is .Some(_) { return }
     let frame = SampleFrame { purpose, size: app.sample_size(purpose), scale }
     if app.has_samples(frame) { return }
     let plans: Vec<Option<house.Plan>> = [if app.sampled_plan(purpose, i) is .Some(plan) { .Some(plan.to_owned()) } else { .None } for i in 0..app.sampled_plans(purpose)]
