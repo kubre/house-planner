@@ -741,20 +741,25 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
     if live {
         if furnished || !r.kept || !r.resolved().same_viewport(r.shown) { r.chip.resolved = .None }
         if !r.direct_picture() {
-            let index = r.tick % 16 + 1
-            let shift = Pair { a: turned(index, 2), b: turned(index, 3) }
             let current = r.shown.camera
             let previous = r.resolved().camera
-            trace_boundaries = r.shown.supports_turn() && (current.x != previous.x || current.y != previous.y || current.z != previous.z)
-            if trace_boundaries {
+            let walking = r.shown.supports_turn() && (current.x != previous.x || current.y != previous.y || current.z != previous.z)
+            let orbiting = !current.perspective && r.quick && r.chip.resolved is .Some(_)
+            trace_boundaries = walking || orbiting
+            if !orbiting {
+                let index = r.tick % 16 + 1
+                r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
+            }
+            if walking {
                 let across = (current.x - previous.x) * current.cosine + (current.y - previous.y) * current.sine
                 let parallax = (across.abs() * r.camera.scale / PARALLAX_DISTANCE).at_most(1.0)
-                shift.a = 0.5 + (shift.a - 0.5) * parallax
-                shift.b = 0.5 + (shift.b - 0.5) * parallax
+                r.film.start.a = 0.5 + (r.film.start.a - 0.5) * parallax
+                r.film.start.b = 0.5 + (r.film.start.b - 0.5) * parallax
+            }
+            if trace_boundaries {
                 r.film.shift_x = r.film.coarse / 2
                 r.film.shift_y = r.film.coarse / 2
             }
-            r.film.start = shift
         }
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past)

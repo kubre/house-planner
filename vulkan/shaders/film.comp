@@ -34,7 +34,7 @@ uint boundaryMask(uvec2 at) {
     uint i = at.y * v.eye.size.x + at.x;
     v.leans.at[i] = 0;
     float depth = farOf(liveWord(2, i));
-    float tolerance = max(0.02, depth * 0.014);
+    float tolerance = has(fan) ? max(0.02, depth * 0.014) : 0.5;
     uint mask = 0;
     if (at.x + 1 < v.eye.size.x && abs(depth - farOf(liveWord(2, i + 1))) > tolerance) mask |= horizontalBoundary;
     if (at.y + 1 < v.eye.size.y && abs(depth - farOf(liveWord(2, i + v.eye.size.x))) > tolerance) mask |= verticalBoundary;
