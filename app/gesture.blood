@@ -250,6 +250,7 @@ fn App.drop_door(mut app: App, drag: Drag, index: u64, move shown: house.Plan) {
 }
 
 fn App.pull_room(mut app: App, mut drag: Drag, at: house.Point, dx: f64, dy: f64) {
+    if app.motion.floor >= 0 { app.motion = Motion {} }
     let id = app.design.selected ?? return
     let index = drag.before.position(id) ?? return
     let step = app.preferences.step(drag.before.metric)
