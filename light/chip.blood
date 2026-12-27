@@ -1,21 +1,18 @@
 namespace light
 
 const CHIP_PIXELS: f32 = 6_000_000.0
+const INTERIOR_SAMPLES: [u64; 5] = [12, 12, 24, 36, 36]
+const MODEL_SAMPLES: [u64; 5] = [12, 24, 36, 0, 0]
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
-const BACKGROUND_SLICE: f32 = 0.002
 const FIRST_PIXELS: f32 = 1_800_000.0
 const DRAIN: u64 = 6
-const TRIAL: u64 = 30
+const TRIAL: u64 = 12
 const CHIP_PASSES: u64 = 16
 const CHIP_QUEUE: u64 = 2
-const FULL_PASSES: u64 = 128
 const FIRST_COST: f32 = 1e-8
 const METERED: u64 = 16_000
 const HELD_PICTURES: f32 = 9.0
-const FIRST_STILL: f32 = 0.18
-const PAUSE: u64 = 20_000_000
-const LIVE_SPAN: u64 = 1_000_000_000
 const DESK_SIZE: u64 = 560
 const PLANE_LISTS: u64 = 65_536
 const FACES_PER_GROUP: u64 = 16
@@ -56,17 +53,13 @@ struct Flight {
     share: f32 = 0.0
 }
 
-@derive(Copy, Eq)
-enum Refinement { Together, Contacts, Lighting, Composition }
-
 struct Chip {
     event: u64 = 0
     order: u64 = 0
-    metered: u64 = 0
     lost: bool = false
     flights: Vec<Flight> = []
     stores: [Store; 35] = [Store {}; 35]
-    finished: Option<Table> = .None
+    finished: bool = false
     resolved: Option<View> = .None
     retired: Vec<u64> = []
     still: Solid = Solid {}
@@ -74,17 +67,12 @@ struct Chip {
     faces: Option<Vec<Face>> = .None
     parts: Option<Vec<Face>> = .None
     lit: u64 = 0
-    grids: Vec<u32> = []
-    begun: bool = false
     measured: bool = false
-    refinement: Refinement = .Together
     sent: u64 = 0
-    next: u64 = 0
     row: u64 = 0
     cost: f32 = FIRST_COST
     took: f32 = 0.0
     steady: u64 = 0
-    jitter: Pair = Pair { a: 0.5, b: 0.5 }
 }
 
 @inline fn Chip.store(c: Chip, t: Table) -> Store { c.stores[t.index()] }
@@ -518,11 +506,11 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
     p.vector(own.key)
     for value in [c.moving.opaque, r.film.shift_x, r.film.shift_y, r.film.wide, r.film.high, r.film.coarse, if w.porch is .Some(_) { 1 } else { 0 }] { p.count(value) }
     p.number(r.past.most)
-    p.number(if r.live { LIVE_PRIOR } else { PRIOR })
+    p.number(if r.live { 1.0 } else { PRIOR })
     let held = r.resolved()
     p.eye(held.camera, held.width, held.height)
-    p.number(r.chip.jitter.a)
-    p.number(r.chip.jitter.b)
+    p.number(r.film.start.a)
+    p.number(r.film.start.b)
     p.number(r.camera.scale / r.shown.camera.scale)
     p.number(if r.chip.resolved is .Some(_) { HELD_PICTURES } else { 0.0 })
     for i in 0..VIEWED_TABLES { p.address(c.stores[i].address) }
@@ -618,10 +606,8 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     if r.chip.event != 0 { return true }
     if r.stage != .Rest && (!r.quick || (r.live && !r.crisp) || r.limits.live == 0.0) { return false }
     if (r.chip.faces is .None && r.chip.still.structure == 0) || (r.limits.live == 0.0 && !(Graphics.is_begun() && Graphics.is_complete())) || !Graphics.is_ready() { return false }
-    if r.stage != .Rest {
-        r.stage = .Rest
-        r.shown.width = 0
-    }
+    r.stage = .Rest
+    r.shown.width = 0
     r.chip.event = Graphics.event()
     if r.chip.event != 0 { r.chip.fit(.Desk, DESK_SIZE) }
     if r.chip.event == 0 || r.chip.lost {
@@ -633,9 +619,6 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     p.vector(r.film.balance)
     p.number(r.film.exposure)
     r.chip.write_words(.Desk, p.data)
-    r.held = if r.live { 0 } else { r.pass }
-    r.fit_limits()
-    r.chip.metered = r.developed
     r.film = Film { balance: r.film.balance, exposure: r.film.exposure }
     r.blocks = []
     r.back = Picture {}
@@ -653,8 +636,8 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
 
 fn Renderer.leave_chip(mut r: Renderer) needs { Graphics } {
     r.chip.lost = true
+    r.crisp = false
     r.chip.release()
-    r.fit_limits()
     r.pace = 0.0
     r.step = 1
     r.shown.width = 0
@@ -664,46 +647,29 @@ fn Renderer.leave_chip(mut r: Renderer) needs { Graphics } {
 }
 
 fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
-    let live = r.quick && r.limits.live > 0.0
-    let stale = r.stale()
-    let settling = !stale && !r.renewed && !r.live && r.chip.begun && r.pass < r.limits.passes
-    let ahead = if r.chip.refinement == .Together { r.limits.passes } else { r.chip.next }
-    if r.chip.flights.len() >= if settling && r.chip.sent < ahead { CHIP_QUEUE } else { 1 } { return r.collect(now, deadline) }
-    if stale {
+    let pending = r.stale() || r.renewed
+    let queue = !pending && !r.live && r.chip.sent < r.next_picture()
+    if r.chip.flights.len() >= if queue { CHIP_QUEUE } else { 1 } { return r.collect(now, deadline) }
+    if pending {
         r.reset_refinement(now)
-        r.start_on_chip(live || !Graphics.is_complete(), now)
+        r.submit_view([])
         return true
     }
-    if !Graphics.is_complete() {
-        if r.live && r.chip.begun && now - r.changed > LIVE_SPAN { return false }
-        r.start_on_chip(true, now)
-        return true
-    }
-    if r.takes_quality(r.pass, r.live) {
-        r.start_on_chip(false, now)
-        return true
-    }
-    if r.live && !r.released && now - r.changed < PAUSE { return false }
-    if r.live || (!r.chip.begun && r.pass < r.limits.passes) {
-        r.start_on_chip(false, now)
-        return true
-    }
+    if r.live { return false }
     if r.pass >= r.limits.passes {
-        if r.limits.live == 0.0 { r.chip.release() }
+        r.chip.release()
         return false
     }
-    r.send_passes(now)
+    r.send_passes()
     true
 }
 
-fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
-    r.submit_view(live, now, [])
-}
-
-fn Renderer.submit_view(mut r: Renderer, live: bool, now: u64, incoming: [Face]) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
+fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
+    let live = r.limits.live > 0.0
+    r.crisp = live && (!r.quick || !r.kept || !r.shown.matches(r.view))
     let sky = Sky.over(r.world, r.view.camera)
-    if r.field.sky.studio != sky.studio || (sky.studio && !live && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
-    let most = if r.limits.live > 0.0 { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
+    if r.field.sky.studio != sky.studio || (sky.studio && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
+    let most = if live { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
     r.lay_out(live, most, most, if r.view.width * r.view.height > FINE_PIXELS { 4 } else { 2 })
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
@@ -733,16 +699,14 @@ fn Renderer.submit_view(mut r: Renderer, live: bool, now: u64, incoming: [Face])
         } else { r.chip.place(r.world, work, found, true) }
     }
     if live {
-        r.chip.jitter = Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) }
-        if !r.kept || !r.resolved().matches(r.shown) { r.chip.resolved = .None }
+        if !r.direct_picture() { r.film.start = Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) } }
+        if furnished || !r.kept || !r.resolved().matches(r.shown) { r.chip.resolved = .None }
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past)
-    r.chip.refinement = if !live && r.limits.live > 0.0 && r.chip.store(.NextHistory).size >= r.film.wide * r.film.high * 2 { .Contacts } else { .Together }
-    r.chip.begun = true
+    r.chip.measured = false
     r.chip.sent = 0
     r.chip.row = 0
-    r.chip.next = r.next_picture(0)
-    let bakes = r.needs_bake(live)
+    let bakes = r.chip.lit != r.field.tag()
     if !r.chip.lost {
         if bakes { r.bake_on_chip(mut work) } else { r.open_work(mut work, true) }
     }
@@ -752,11 +716,11 @@ fn Renderer.submit_view(mut r: Renderer, live: bool, now: u64, incoming: [Face])
     }
     if live {
         r.expose_live(work)
-        r.develop_on_chip(work, now)
+        r.develop_on_chip(work)
         r.chip.sent = 1
     }
     Graphics.submit(work)
-    r.chip.flights.push(Flight { paced: live && !furnished && !bakes, shows: live, work, passes: r.chip.sent })
+    r.chip.flights.push(Flight { paced: live && !r.crisp && !furnished && !bakes, shows: live, work, passes: r.chip.sent })
 }
 
 fn Field.layout(f: Field) -> Vec<u32> {
@@ -770,93 +734,60 @@ fn Field.layout(f: Field) -> Vec<u32> {
     grids.data
 }
 
-fn Renderer.needs_bake(r: Renderer, live: bool) -> bool { r.chip.lit != r.field.tag() && !(live && r.chip.lit != 0 && r.chip.grids == r.field.layout()) }
-
 fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
     let count = r.field.points
-    r.chip.grids = r.field.layout()
-    r.chip.write_words(.Grids, r.chip.grids.clone())
+    r.chip.write_words(.Grids, r.field.layout())
     r.chip.fit(.Probes, count * 60)
     r.chip.fit(.NextProbes, count * 60)
     if r.chip.lost { return }
     r.open_work(mut work, false)
-    for level in 0..std.num.min(r.limits.levels, LEVELS.len()) {
+    let samples = if !r.live || r.quality == .Best { LEVELS } else if r.camera.perspective { INTERIOR_SAMPLES } else { MODEL_SAMPLES }
+    for level in 0..std.num.min(r.limits.levels, samples.len()) {
+        if samples[level] == 0 { break }
         if level > 0 { Graphics.give(work, 0, r.chip_view(true)) }
-        r.chip.run(work, .Bake, Step { count: LEVELS[level], step: level, to: .Some(.NextProbes) }, count)
+        r.chip.run(work, .Bake, Step { count: samples[level], step: level, to: .Some(.NextProbes) }, count)
         r.chip.exchange(.Probes, .NextProbes)
     }
     Graphics.give(work, 0, r.chip_view(true))
     r.chip.lit = r.field.tag()
 }
 
+fn Renderer.direct_picture(r: Renderer) -> bool { r.film.width == r.shown.width && r.film.height == r.shown.height }
+
 fn Renderer.expose_live(r: Renderer, work: Work) needs { Graphics } {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
     r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
+    if !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best { return }
     r.chip.run(work, .FindEdges, Step {}, r.film.width, r.film.height)
     r.chip.run(work, .CountEdges, Step {}, 1)
     Graphics.run_counted(work, Kernel.RefineEdges.index(), r.chip.store(.Desk).handle, 132 * 4 + 4)
 }
 
-fn Renderer.next_picture(r: Renderer, sent: u64) -> u64 {
-    if r.limits.live == 0.0 { return if r.chip.measured { r.limits.passes } else { 1 } }
-    if sent == 0 && r.held == 0 && r.quick { return std.num.min(FIRST_PASSES, r.limits.passes) }
-    let quickest = std.num.clamp((FIRST_STILL / (r.chip.cost * (r.film.width * r.film.height).to_f32())).to_u64(), 4, 16)
-    std.num.min(std.num.max(std.num.max(sent * 4, quickest), r.held), r.limits.passes)
-}
+fn Renderer.next_picture(r: Renderer) -> u64 { if r.chip.measured { r.limits.passes } else { 1 } }
 
-fn Renderer.adaptation(r: Renderer, now: u64) -> f32 {
-    if r.developed == 0 || r.limits.live == 0.0 { return 1.0 }
-    let gradual = exposure_change(now - r.chip.metered)
-    if r.live { return gradual }
-    let pictures: f32 = 1.0
-    let sent = r.chip.sent
-    while sent < r.limits.passes {
-        sent = r.next_picture(sent)
-        pictures += 1.0
-    }
-    gradual.at_least(1.0 / pictures)
-}
-
-fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
-    if r.chip.sent == r.chip.next && r.chip.refinement is .Together | .Composition {
+fn Renderer.send_passes(mut r: Renderer) needs { Graphics } {
+    let next = r.next_picture()
+    if r.chip.sent == next {
         r.chip.fit(.Image, r.film.width * r.film.height * 4)
         if r.chip.lost { return r.leave_chip() }
     }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     r.open_work(mut work, true)
-    if r.chip.sent == r.chip.next {
-        if r.chip.refinement is .Contacts | .Lighting {
-            if r.chip.refinement == .Contacts {
-                r.chip.run(work, .FindContact, Step { count: 6, to: .Some(.NextHistory) }, r.film.wide, r.film.high)
-                r.chip.refinement = .Lighting
-            } else {
-                r.light_on_chip(work, .NextHistory)
-                r.chip.refinement = .Composition
-            }
-            Graphics.submit(work)
-            r.chip.flights.push(Flight { work })
-            return
-        }
-        r.develop_on_chip(work, now)
+    if r.chip.sent == next {
+        r.develop_on_chip(work)
         Graphics.submit(work)
-        if r.limits.live == 0.0 && !r.chip.measured {
-            r.chip.flights.push(Flight { work })
+        r.chip.flights.push(Flight { shows: r.chip.measured, work, passes: r.chip.sent })
+        if r.chip.measured { r.chip.sent += 1 } else {
             r.chip.measured = true
             r.chip.sent = 0
-            r.chip.next = r.next_picture(0)
-            return
         }
-        r.chip.flights.push(Flight { shows: true, work, passes: r.chip.sent })
-        r.chip.next = r.next_picture(r.chip.sent)
-        if r.chip.sent == r.limits.passes { r.chip.sent += 1 }
         return
     }
     let height = r.film.height
     let line = r.chip.cost * r.film.width.to_f32()
-    let count = std.num.min(CHIP_PASSES, r.chip.next - r.chip.sent)
-    let slice = if r.quick && r.limits.live > 0.0 && r.chip.sent != 0 { BACKGROUND_SLICE } else { CHIP_SLICE }
-    let rows = std.num.min(std.num.max((slice / (line * count.to_f32())).to_u64(), 8), height - r.chip.row)
+    let count = std.num.min(CHIP_PASSES, next - r.chip.sent)
+    let rows = std.num.min(std.num.max((CHIP_SLICE / (line * count.to_f32())).to_u64(), 8), height - r.chip.row)
     Graphics.give(work, 4, pass_words(r.tick + r.chip.sent, count, r.chip.sent == 0))
     r.chip.run(work, .Expose, Step { count, step: r.chip.row, first: r.chip.sent }, r.film.width, rows)
     Graphics.submit(work)
@@ -867,32 +798,33 @@ fn Renderer.send_passes(mut r: Renderer, now: u64) needs { Graphics } {
     r.chip.sent += count
 }
 
-fn Renderer.light_on_chip(mut r: Renderer, work: Work, contacts: Table) needs { Graphics } {
+fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let f = r.film
     let live = r.live
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
-    r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { from: .Some(contacts), to: .Some(.Film) }, f.wide, f.high)
+    let contacts: u64 = if r.crisp { 3 } else if live { 1 } else { 6 }
+    let rays: u64 = if r.crisp { 3 } else { 1 }
+    r.chip.run(work, .FindContact, Step { count: contacts, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, f.wide, f.high)
+    r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { count: rays, from: .Some(.NextFilm), to: .Some(.Film) }, f.wide, f.high)
+    if live {
+        let stride = f.stride()
+        r.chip.run(work, .Keep, Step { step: stride, from: .Some(.Film) }, f.wide / stride, f.high / stride)
+        r.past.camera = f.trail_camera(r.camera)
+        r.past.width = f.wide / stride
+        r.past.height = f.high / stride
+        r.kept = true
+        r.kept_edition = r.shown_edition
+    }
     for level in 0..levels {
         r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
         r.chip.exchange(.Film, .NextFilm)
     }
-    let film = Option<Table>.Some(.Film)
-    let stride = f.stride()
-    r.chip.run(work, .Keep, Step { step: stride, from: film }, f.wide / stride, f.high / stride)
-    r.past.camera = f.trail_camera(r.camera)
-    r.past.width = f.wide / stride
-    r.past.height = f.high / stride
-    r.kept = true
-    r.kept_edition = r.shown_edition
 }
 
-fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graphics } {
+fn Renderer.develop_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let live = r.live
-    if r.chip.refinement == .Together {
-        r.chip.run(work, .FindContact, Step { count: if live { 1 } else { 6 }, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, r.film.wide, r.film.high)
-        r.light_on_chip(work, .NextFilm)
-    } else { r.chip.refinement = .Lighting }
+    r.light_on_chip(work)
     let film = Option<Table>.Some(.Film)
     let f = r.film
     let count = f.width * f.height
@@ -900,10 +832,9 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
     let metered = (count + step - 1) / step
     let night = r.world.hour == .Night
     let meter = Step {
-        step, from: film, change: r.adaptation(now), strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
+        step, from: film, change: 1.0, strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
         target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if night { 4.0 } else { 1.0 }
     }
-    r.chip.metered = now
     r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)
     r.chip.run(work, .BalanceLight, meter, 1)
     r.chip.run(work, .SortLight, meter, metered)
@@ -918,10 +849,17 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
         r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(glow), to: .Some(blurred) }, across, high)
         r.chip.exchange(glow, blurred)
     }
-    let developed: Table = if live { .Leans } else { .Image }
-    r.chip.run(work, .Develop, Step { from: .Some(glow), to: .Some(developed) }, f.width, f.height)
+    let direct = live && r.direct_picture()
+    let developed: Table = if direct { .Picture } else if live { .Leans } else { .Image }
+    r.chip.run(work, .Develop, Step { first: if direct { 1 } else { 0 }, from: .Some(glow), to: .Some(developed) }, f.width, f.height)
     if !live { return }
-    r.chip.run(work, .Resolve, Step { from: .Some(developed), to: .Some(.Picture) }, r.shown.width, r.shown.height)
+    if !direct {
+        let camera = r.shown.camera
+        let previous = r.resolved().camera
+        let turning = camera.perspective && r.chip.resolved is .Some(_) && r.quality != .Best &&
+            camera.x == previous.x && camera.y == previous.y && camera.z == previous.z
+        r.chip.run(work, .Resolve, Step { first: if turning { 1 } else { 0 }, from: .Some(developed), to: .Some(.Picture) }, r.shown.width, r.shown.height)
+    }
     r.chip.exchange(.History, .NextHistory)
     r.chip.resolved = .Some(r.shown)
 }
@@ -935,14 +873,14 @@ pub fn Renderer.camera_delay(r: Renderer, interval: f64) -> f64 {
 }
 
 fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
-    r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 }
+    r.chip.took = if r.chip.took == 0.0 { seconds.at_most(0.015) } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 }
     r.chip.steady += 1
     let (limit, spare): (f32, f32) = match r.quality {
         .Fast => (0.0085, 0.007)
-        .Balanced => (0.016, 0.0145)
+        .Balanced => (0.014, 0.012)
         .Best => (0.021, 0.018)
     }
-    if r.step > 1 && r.chip.took > limit && r.chip.steady > DRAIN {
+    if r.step > 1 && seconds > limit && r.chip.took > limit && r.chip.steady > DRAIN {
         let smaller = std.num.max(std.num.min(r.fitting_step(limit), r.step - 1), 1)
         r.chip.took *= (smaller * smaller).to_f32() / (r.step * r.step).to_f32()
         r.step = smaller
@@ -967,13 +905,10 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
-    let image = if r.live { Table.Picture } else { Table.Image }
-    if r.quick && r.limits.live > 0.0 {
-        r.chip.finished = .Some(image)
-    } else {
-        r.chip.finished = .None
-        if r.live { r.front.fit(r.shown.width, r.shown.height) } else { r.front.fit(r.film.width, r.film.height) }
-        Graphics.read_words(r.chip.store(image).contents, mut r.front.pixels)
+    r.chip.finished = r.live
+    if !r.live {
+        r.front.fit(r.film.width, r.film.height)
+        Graphics.read_words(r.chip.store(.Image).contents, mut r.front.pixels)
     }
     let shown: [u32; 4] = [0; 4]
     Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)

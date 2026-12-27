@@ -1,7 +1,7 @@
 namespace light
 
 const QUIET: u64 = 80_000_000
-const DEVICE_START: u64 = 240_000_000
+const DEVICE_START: u64 = 1_000_000_000
 const STEADY: f32 = 12.0
 const CHANGED: f32 = 4.0
 const FIRST_LEVELS: u64 = 3
@@ -17,7 +17,6 @@ const SETTLED: f32 = 6.0
 const OPENING_PIXELS: f32 = 200_000.0
 const PREVIEW_PIXELS: f32 = 78_000.0
 const PREVIEW_BUDGET: f32 = 19.0
-const REFINEMENT_SLICE: f32 = 2.0
 const OPENING_LEVELS: u64 = 2
 const REFINED_PASSES: u64 = 4
 const FAST_SIZE: f32 = 0.65
@@ -161,16 +160,16 @@ pub fn Renderer.finish_motion(mut r: Renderer) { r.released = true }
 
 pub fn Renderer.set_quality(mut r: Renderer, quality: Quality) {
     if r.quality == quality { return }
+    if r.chip.event != 0 {
+        r.kept = false
+        if r.quality == .Best || quality == .Best { r.chip.lit = 0 }
+    }
     r.quality = quality
     r.renewed = true
-    r.fit_limits()
-}
-
-fn Renderer.fit_limits(mut r: Renderer) {
-    let passes = if r.chip.event != 0 && r.asked.live > 0.0 { std.num.max(r.asked.passes, FULL_PASSES) } else { r.asked.passes }
-    r.limits = match r.quality {
+    let passes = r.asked.passes
+    r.limits = match quality {
         .Fast => Limits { passes: (passes + 1) / 2, ..r.asked }
-        .Balanced => Limits { passes, ..r.asked }
+        .Balanced => r.asked
         .Best => Limits { passes: passes * 2, pixels: std.num.max(r.asked.pixels, BEST_PIXELS), least: std.num.max(r.asked.least, 130_000), seconds: r.asked.seconds * 2.0, ..r.asked }
     }
 }
@@ -203,9 +202,9 @@ pub fn Display.read(d: Display, fallback: [u32], read: ([u32]) -> ()) needs { Gr
 }
 
 pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture, mut display: Display) {
-    if std.mem.take(mut r.chip.finished) is .Some(t) {
-        std.mem.swap(mut display.store, mut r.chip.stores[t.index()])
-        let frame = if t == .Picture { Picture { width: r.front_view.width, height: r.front_view.height } } else { Picture { width: r.film.width, height: r.film.height } }
+    if std.mem.replace(mut r.chip.finished, false) {
+        std.mem.swap(mut display.store, mut r.chip.stores[Table.Picture.index()])
+        let frame = Picture { width: r.front_view.width, height: r.front_view.height }
         let previous = std.mem.replace(mut held, move frame)
         if r.front.pixels.is_empty() { r.front = move previous }
         display.count = held.width * held.height
@@ -234,8 +233,7 @@ pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
 
 pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let start = std.sys.Clock.now()
-    let slice = if r.chip.event != 0 && !r.live && r.quick && r.limits.live > 0.0 { budget.at_most(REFINEMENT_SLICE) } else { budget }
-    let deadline = start + (slice * 1e6).to_u64()
+    let deadline = start + (budget * 1e6).to_u64()
     let fresh = false
     let busy = true
     let now = start
@@ -243,15 +241,18 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         let before = r.developed
         busy = r.advance_step(now, deadline)
         if r.developed > before { fresh = true }
-        if fresh && (r.live || r.chip.finished is .Some(_)) { break }
+        if fresh && r.live { break }
         now = std.sys.Clock.now()
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
+    if r.live && r.chip.event != 0 {
+        let visible = r.pass != 0
+        let done = visible && (!busy || fresh) && !r.stale() && !r.renewed
+        return Progress { fresh, done, part: if visible { 1.0 } else { 0.0 }, pause: 0.0 }
+    }
     let done = !busy && !r.live && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes
-    let waits = r.chip.event != 0 && !busy && !done && !Graphics.is_complete()
-    let quiet = if r.chip.event != 0 { PAUSE } else { QUIET }
-    let pause = if busy || done { 0.0 } else if waits { 50.0 } else if r.starting_device(now) { 6.0 }
-        else if now >= r.changed + quiet { 0.0 } else { (r.changed + quiet - now).to_f32() * 1e-6 }
+    let pause = if busy || done { 0.0 } else if r.starting_device(now) { 6.0 }
+        else if now >= r.changed + QUIET { 0.0 } else { (r.changed + QUIET - now).to_f32() * 1e-6 }
     Progress { fresh, done, part: if r.live { 0.0 } else { (r.pass.to_f32() / r.limits.passes.to_f32()).at_most(1.0) }, pause }
 }
 
@@ -265,7 +266,7 @@ pub fn Renderer.begin_early(mut r: Renderer) needs { std.tasks.Tasks, std.sys.Cl
     } else if r.parts is .Some(found) { r.dress(found.clone()) }
     if !r.stale() || !r.quick || r.limits.live == 0.0 { return }
     r.reset_refinement(now)
-    r.start_on_chip(true, now)
+    r.submit_view([])
 }
 
 fn Renderer.stale(r: Renderer) -> bool {
@@ -288,7 +289,7 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         if r.can_render_before_tree() && !given.mesh.faces.is_empty() {
             r.install_world(move world, now)
             r.reset_refinement(now)
-            r.submit_view(true, now, given.mesh.faces)
+            r.submit_view(given.mesh.faces)
         } else { pending = .Some(move world) }
         r.coming = .Some(Coming { world: move pending, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
         return true
@@ -306,7 +307,10 @@ fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         return true
     }
     if r.world.fixed.nodes.len() == 0 || r.view.width == 0 || r.view.height == 0 || r.crew.helpers > 0 { return false }
-    if Graphics.is_possible() && r.uses_chip() { return r.advance_chip(now, deadline) }
+    if Graphics.is_possible() {
+        if r.uses_chip() { return r.advance_chip(now, deadline) }
+        if r.starting_device(now) { return false }
+    }
     if (!r.live || r.crisp) && r.stage != .Rest && r.stage != .Develop && r.limits.live > 0.0 && r.stale() { r.stage = .Rest }
     match r.stage {
         .Rest => if r.duty.helps { r.begin_look(now) } else { r.begin(now) }
@@ -415,7 +419,8 @@ fn Renderer.carry_on(mut r: Renderer) {
 }
 
 fn Renderer.starting_device(r: Renderer, now: u64) -> bool needs { Graphics } {
-    r.chip.event == 0 && r.live && !r.crisp && r.steady.pictures == 1 && now - r.changed < DEVICE_START && !r.chip.lost && Graphics.is_possible()
+    r.chip.event == 0 && !r.chip.lost && r.stage == .Rest && r.limits.live > 0.0 && r.developed == 0 &&
+        now - r.changed < DEVICE_START && Graphics.is_possible() && Graphics.is_begun()
 }
 
 fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, Graphics } {
@@ -438,7 +443,6 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, Gr
         r.start(false)
         return true
     }
-    if r.starting_device(now) { return false }
     if r.live && r.steady.pictures > 1 && !r.released && now - r.changed < QUIET {
         return r.bake()
     }

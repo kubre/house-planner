@@ -1284,7 +1284,7 @@ template<bool live> void backdrop(World w, Moment s, thread Pixel &x, float3 fro
             Grid g = v.gridRows[0];
             float2 low = float3(g.start).xy, high = low + float3(g.step).xy * float2(g.wide - 1, g.deep - 1), away = max(low - p.xy, p.xy - high);
             float fade = 1 - saturate(max(away.x, away.y) / 24);
-            shade = 1 - (1 - saturate(openness(v, p))) * fade * fade * 0.88;
+            shade = live ? 1 : 1 - (1 - saturate(openness(v, p))) * fade * fade * 0.88;
         }
         if (bright) shade = 0.5 * shade + (blocked(w, above, sun, 2000, ignored) ? 0 : 0.5);
     }
@@ -1418,7 +1418,7 @@ template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, f
                 geometric = turnedTo(view, round, geometric);
             }
         }
-        Surface m = surfaceOf(v, skin, p, round, (v.flags & fan ? travelled : 1) / v.eye.scale);
+        Surface m = surfaceOf(v, skin, p, round, (v.flags & fan ? travelled : 1) / v.eye.scale * (live ? max(v.by, 0.65) : 1.0));
         if (m.body != LeafBody) {
             m.normal = turnedTo(view, m.normal, geometric);
             m.plain = turnedTo(view, m.plain, geometric);
@@ -1496,7 +1496,25 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
     float4 soft = 0, gloss = 0;
     float contact = 1;
     bool seen = x.place.w > 0, glossy = seen && (r.material & 1 << 24);
-    if (!seen) soft = float4(float3(x.open.w / max(x.sharp.w - x.cover.w, 1.0)), 1);
+    if (!seen && !(v.flags & fan) && v.eye.rise > 0) {
+        Ray ray = sight(v, float2(u) + v.jitter);
+        float3 p = ray.from + ray.along * ((v.level - ray.from.z) / ray.along.z);
+        float shade = 0;
+        float2 turn = momentOf(v, passes[0], at, true).gather;
+        float3 above = p + float3(0, 0, 0.002);
+        uint ignored = shaftFace | canopyFace;
+        if (throughShaft(v, ray.from, ray.along)) shade = 1;
+        else {
+            for (uint k = 0; k < 3; ++k) {
+                float3 up = hemisphere(float3(0, 0, 1), turn);
+                shade += blocked(w, above, up, 400, ignored) ? 0.12 : v.rooms > 0 ? studioShade(v.ownKey, up) / 1.245 : 1;
+                turn = fract(turn + float2(0.333333, 0.666667));
+            }
+            shade /= 3;
+            if ((v.flags & sunny) && v.rooms == 0) shade = 0.5 * shade + max(0.0, x.open.w / max(x.sharp.w - x.cover.w, 1.0) - 0.5);
+        }
+        soft = float4(float3(shade), 1);
+    } else if (!seen) soft = float4(1);
     else if (!(r.material & 1 << 25)) {
         float2 mirror = unpack_unorm2x16_to_float(r.gloss);
         Surface m = {x.normal, x.normal, 0, 0, ((r.material >> 12) & 255) / 255.0, mirror.y, 1, (r.material >> 20) & 15, false};
@@ -1506,7 +1524,14 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
         float4 fresh = 0;
         float before = expect<true>(w, a, glossy, true, s.gather, soft, gloss);
         if (before > 0) contact = mix(before, contact, 0.2);
-        if (before == 0 || (at.x + at.y + passes[0].tick) % 2 == 0) gather(w, s, a, glossy, mirror.x, fresh, gloss);
+        for (uint sampleIndex = 0; sampleIndex < t.count; ++sampleIndex) {
+            if (sampleIndex > 0) {
+                s.gather = fract(s.gather + float2(0.754878, 0.56984));
+                s.pick = fract(s.pick + float2(0.618034, 0.4375));
+                s.light = fract(s.light + float2(0.41421, 0.73205));
+            }
+            gather(w, s, a, glossy, mirror.x, fresh, gloss);
+        }
         soft += float4(fresh.xyz / contact, fresh.w);
     }
     float size = 1.6 * v.coarse / v.eye.scale * (seen && (v.flags & fan) ? x.place.w : 1);
@@ -1741,7 +1766,7 @@ template<bool live> Tally tallyOf(constant View &v, device const Received *film,
     Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
     float count = max(x.sharp.w, 1e-3), part = x.cover.w;
     bool edge = every || (live && x.sharp.w > 1);
-    if (part == 0) return {0, 0, 0, 0, live ? x.open.w / count : nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
+    if (part == 0) return {0, 0, 0, 0, live && (v.flags & fan) ? x.open.w / count : nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
     float3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
     Light e = {0, 0};
     if (x.place.w > 0) e = x.lean == 0 ? nearby(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part, albedo, shine);
@@ -1855,7 +1880,7 @@ inline float dither(uint2 at) {
     return (float(grain & 1023) - 511.5) / 1023;
 }
 
-constant float localContrast = 0.16, brightest = 0.6, shoulder = 0.35, sharpening = 0.72;
+constant float localContrast = 0.16, brightest = 0.6, shoulder = 0.35, sharpening = 1.05;
 
 inline float rolledOff(float value) { return value < brightest ? 1 : (brightest + shoulder * log(1 + (value - brightest) / shoulder)) / value; }
 
@@ -1878,6 +1903,10 @@ inline float rolledOff(float value) { return value < brightest ? 1 : (brightest 
     float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (v.flags & overhead ? 0.4 : 0.62) * (1 - float(v.veils[i]))) * 255 + 0.5;
     uint3 seen = uint3(clamp(ink * cover + 0.5, 0, most));
     ((device uint *)t.to)[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
+    if (t.first) {
+        v.fresh[2 * i] = (seen.z | seen.y << 16) * 257;
+        v.fresh[2 * i + 1] = seen.x * 257 | uint(most) << 16 | 24u << 24;
+    }
 }
 
 inline float4 split(float4 c) { return float4(dot(c.xyz, float3(0.25, 0.5, 0.25)), 0.5 * (c.x - c.z), dot(c.xyz, float3(-0.25, 0.5, -0.25)), c.w); }
@@ -1891,12 +1920,14 @@ inline float4 heldAt(constant View &v, int2 u, uint2 size) {
 
 inline float4 heldNear(constant View &v, float2 p, uint2 size) {
     float2 q = p - 0.5, low = floor(q), f = q - low;
-    float2 a = f * (-0.5 + f * (1 - 0.5 * f)), b = 1 + f * f * (1.5 * f - 2.5), c = f * (0.5 + f * (2 - 1.5 * f)), d = f * f * (0.5 * f - 0.5);
+    float2 a = f * (-0.72 + f * (1.44 - 0.72 * f)), b = 1 + f * f * (1.28 * f - 2.28), c = f * (0.72 + f * (1.56 - 1.28 * f)), d = f * f * (0.72 * f - 0.72);
     int2 u = int2(low);
-    float4 middle = (heldAt(v, u, size) * b.x + heldAt(v, u + int2(1, 0), size) * c.x) * b.y + (heldAt(v, u + int2(0, 1), size) * b.x + heldAt(v, u + 1, size) * c.x) * c.y;
+    float4 left = heldAt(v, u, size), right = heldAt(v, u + int2(1, 0), size);
+    float4 down = heldAt(v, u + int2(0, 1), size), diagonal = heldAt(v, u + 1, size);
+    float4 middle = (left * b.x + right * c.x) * b.y + (down * b.x + diagonal * c.x) * c.y;
     float4 sides = (heldAt(v, u + int2(-1, 0), size) * a.x + heldAt(v, u + int2(2, 0), size) * d.x) * b.y + (heldAt(v, u + int2(-1, 1), size) * a.x + heldAt(v, u + int2(2, 1), size) * d.x) * c.y;
     float4 ends = (heldAt(v, u + int2(0, -1), size) * b.x + heldAt(v, u + int2(1, -1), size) * c.x) * a.y + (heldAt(v, u + int2(0, 2), size) * b.x + heldAt(v, u + int2(1, 2), size) * c.x) * d.y;
-    return saturate((middle + sides + ends) / (1 - (a.x + d.x) * (a.y + d.y)));
+    return clamp((middle + sides + ends) / (1 - (a.x + d.x) * (a.y + d.y)), min(min(left, right), min(down, diagonal)), max(max(left, right), max(down, diagonal)));
 }
 
 inline float2 movedFrom(constant View &v, uint2 u, uint i, float far) {
@@ -1922,9 +1953,43 @@ inline float recall(constant View &v, float2 from, uint2 size, float4 mean, floa
 
 inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
 
+inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, float2 center) {
+    constant Eye &e = v.before;
+    float3 d = sight(v, center).along;
+    float along = d.x * e.sine - d.y * e.cosine, deep = along * e.run + d.z * e.rise;
+    if (deep <= 0) return false;
+    float2 source = float2(d.x * e.cosine + d.y * e.sine, along * e.rise - d.z * e.run) * (e.scale / deep) + e.offset;
+    if (any(source < 0) || any(source >= float2(size))) return false;
+
+    float4 past = heldNear(v, source, size);
+    float2 point = center - v.jitter, f = fract(point);
+    int2 low = int2(floor(point)), last = int2(v.eye.size) - 1;
+    int2 a = clamp(low, int2(0), last), b = clamp(low + 1, int2(0), last);
+    device const uint *from = (device const uint *)t.from;
+    float4 p = unpack_unorm4x8_to_float(from[a.y * v.eye.size.x + a.x]);
+    float4 q = unpack_unorm4x8_to_float(from[a.y * v.eye.size.x + b.x]);
+    float4 r = unpack_unorm4x8_to_float(from[b.y * v.eye.size.x + a.x]);
+    float4 s = unpack_unorm4x8_to_float(from[b.y * v.eye.size.x + b.x]);
+    float4 mean = (p + q + r + s) * 0.25;
+    float4 contrast = abs(p - q) + abs(p - r) + abs(s - q) + abs(s - r);
+    float2 delta = min(f, 1 - f);
+    float trust = exp(-10 * dot(delta, delta));
+    float2 factor = 1 / (1 + exp(10 * (1 - 2 * f)));
+    float4 current = mix(mix(p, q, factor.x), mix(r, s, factor.x), factor.y);
+    float strength = mix(0.32, 3.0, saturate(max(contrast.x, max(contrast.y, contrast.z)) * 6));
+    float4 whole = mix(past, current, trust / (trust + strength));
+    float4 crisp = clamp(whole + (whole - mean) * 0.6, min(min(p, q), min(r, min(s, whole))), max(max(p, q), max(r, max(s, whole))));
+    uint i = at.y * size.x + at.x;
+    v.fresh[2 * i] = pack_float_to_unorm2x16(whole.xy);
+    v.fresh[2 * i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
+    ((device uint *)t.to)[i] = pack_float_to_unorm4x8(crisp);
+    return true;
+}
+
 [[kernel]] void resolve(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
     device const uint *from = (device const uint *)t.from, *states = liveRow(v, 2);
     float2 center = (float2(at) + 0.5) * v.by;
+    if (t.first && turnPixel(v, t, at, size, center)) return;
     int2 middle = int2(center), last = int2(v.eye.size) - 1;
     float4 sum = 0, mean = 0, square = 0, around = 0, low = 1, high = -1;
     float total = 0, wide = 0, trust = 0, closest = 1e30, far = -1;
@@ -1941,7 +2006,7 @@ inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
                 leading = u;
             }
             float2 away = float2(middle + int2(x, y)) + ((state & 3) > 1 ? float2(0.5) : v.jitter) - center;
-            float weight = exp(-3.5 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
+            float weight = exp(-10.0 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
             around += c * broad;
             wide += broad;
             low = min(low, c);
@@ -1979,8 +2044,9 @@ inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
                 weight = share;
             }
         }
-        if (over > 1) held = mean + (held - mean) / over;
+        if (over > 1.6) held = mean + (held - mean) * 1.6 / over;
     }
+    weight = min(weight, 1.2);
     float4 whole = (held * weight + sum * trust) / (weight + trust), c = saturate(joinedAgain(whole)), crisp = clamp(whole + (whole - around / wide) * sharpening, min(low, whole), max(high, whole));
     uint o = at.y * size.x + at.x;
     v.fresh[2 * o] = pack_float_to_unorm2x16(c.xy);
