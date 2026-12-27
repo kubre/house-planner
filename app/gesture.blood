@@ -333,6 +333,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
     app.drag_to(at)
     app.selecting_text = false
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
+    if drag.moved && drag.hold.pans_plan() { app.acted_at = app.pointer }
     if drag.hold is .Pan(_) {
         if !house.DEMO && !drag.moved && app.yard_at(at) is .Some(side) { app.act(.Site(.PickYard(side))) }
         return

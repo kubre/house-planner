@@ -405,7 +405,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
     let painted = p.paint(mut pixels, frame.stride, canvas.Box { left: stale.x, top: stale.y, right: stale.x + stale.width, bottom: stale.y + stale.height }, frame.slot)
     let changed = window.Area { x: painted.left, y: painted.top, width: painted.width(), height: painted.height() }
     w.set_cursor(p.app.cursor())
-    if p.app.motion.moving is .Some(_) || p.app.is_picture_fading() {
+    if p.app.motion.moving is .Some(_) {
         w.redraw()
         return changed
     }

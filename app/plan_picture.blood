@@ -1,6 +1,5 @@
 namespace app
 
-const PICTURE_FADE: f64 = 0.18
 const PICTURE_DELAY: f64 = 0.1
 const WALL_REACH: f64 = 0.75
 const SUNLIT_LAWN: Tint = same(0x889470)
@@ -37,10 +36,6 @@ pub fn App.plan_picture_view(app: App) -> Option<PictureView> {
         camera: model.camera_above(shown.plan, shown.floor, house.point(view.origin.x - x, view.origin.y - y), view.scale)
         area
     })
-}
-
-pub fn App.is_picture_fading(app: App) -> bool {
-    app.time < app.light_picture.ready_since + PICTURE_FADE && app.plan_picture_view() is .Some(view) && app.light_picture.is_ready(view)
 }
 
 fn looks_alike(s: house.Space, other: house.Space) -> bool {
@@ -112,19 +107,12 @@ fn App.is_ground_pictured(app: App, plan: house.Plan, floor: i32) -> bool {
     if floor != 0 { return false }
     let picture = app.plan_picture_view() ?? return false
     let shown = app.light_picture.shown
-    app.light_picture.is_ready(picture) && shown.plan.plot == plan.plot && shown.covers(picture) && (shown.plan != plan || app.time >= app.light_picture.ready_since + PICTURE_FADE)
+    app.light_picture.is_ready(picture) && shown.plan.plot == plan.plot && shown.covers(picture)
 }
 
 fn App.draw_plan_picture(app: App, mut ui: Ui, shown: ShownFloor, view: View) -> bool {
     let picture = app.plan_picture_view() ?? return false
     if !app.light_picture.is_ready(picture) || app.light_picture.shown.plan.plot != shown.plan.plot { return false }
-    let furnished = app.preferences.furniture
-    let opacity = (app.time - app.light_picture.ready_since) / PICTURE_FADE
-    if opacity >= 1.0 || app.light_picture.shown.plan != shown.plan {
-        ui.draw_changed_floor(app.light_picture.shown, picture, shown, view, furnished)
-        return true
-    }
-    if app.light_picture.before.is_ready(picture) && app.light_picture.before.plan.plot == shown.plan.plot { ui.draw_changed_floor(app.light_picture.before, picture, shown, view, furnished) } else { ui.draw_floor(shown.plan, shown.floor, view, FloorStyle { furnished }) }
-    ui.draw_shown(app.light_picture.shown, picture, opacity)
+    ui.draw_changed_floor(app.light_picture.shown, picture, shown, view, app.preferences.furniture)
     true
 }
