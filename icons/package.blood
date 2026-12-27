@@ -1,3 +1,7 @@
 Package {
     name: "icons"
+    deps: [
+        Dep { name: "canvas", source: .Path { path: "../canvas" } }
+        Dep { name: "drawings", source: .Path { path: "../drawings" } }
+    ]
 }
