@@ -14,6 +14,7 @@ const FILTER_SLOT: u64 = 5
 pub struct Device {
     device: u64 = 0
     queue: u64 = 0
+    residency: u64 = 0
     compiled: u64 = 0
     programs: u64 = 0
     count: u64 = 0
@@ -29,7 +30,12 @@ pub fn Device.open(source: str, names: [str], filter: str) -> Device needs { Hos
     let d = Device {}
     if suits {
         let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len()), 0)
-        d = Device { device, queue: Objects.ask(device, c"newCommandQueue"), compiled: Objects.ask(device, c"newSharedEvent"), programs: Objects.ask(programs, c"contents"), count: names.len() }
+        let queue = Objects.ask(device, c"newCommandQueue")
+        let descriptor = Objects.ask(Objects.class(c"MTLResidencySetDescriptor"), c"new")
+        let residency = if descriptor != 0 && Objects.agrees_on(device, Objects.selector(c"respondsToSelector:"), Objects.selector(c"newResidencySetWithDescriptor:error:")) { Objects.ask_two(device, c"newResidencySetWithDescriptor:error:", descriptor, 0) } else { 0 }
+        let _ = Objects.ask(descriptor, c"release")
+        if residency != 0 { let _ = Objects.ask_for(queue, c"addResidencySet:", residency) }
+        d = Device { device, queue, residency, compiled: Objects.ask(device, c"newSharedEvent"), programs: Objects.ask(programs, c"contents"), count: names.len() }
         let task = Compilation { device: d, source: Objects.text(source), names: [Objects.text(name) for name in names], filter: Objects.text(filter) }
         Objects.run_later(Objects.shared_queue(USER_INITIATED, 0), std.hot.box_new_shared<Compilation>(move task), Compilers.library().raw())
     }
@@ -124,10 +130,21 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
     fn reserve(size: u64, storage: light.Storage) -> light.Store {
         let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if storage is .Private { PRIVATE_STORE } else { 0 })
         if handle == 0 { return light.Store {} }
+        if d.residency != 0 {
+            let _ = Objects.ask_for(d.residency, c"addAllocation:", handle)
+            let _ = Objects.ask(d.residency, c"commit")
+        }
         light.Store { handle, address: Objects.ask(handle, c"gpuAddress"), contents: if storage is .Private { 0 } else { Objects.ask(handle, c"contents") }, size }
     }
 
-    fn release(handle: u64) { if handle != 0 { let _ = Objects.ask(handle, c"release") } }
+    fn release(handle: u64) {
+        if handle == 0 { return }
+        if d.residency != 0 && Objects.agrees_on(handle, Objects.selector(c"respondsToSelector:"), Objects.selector(c"gpuAddress")) && Objects.agrees_on(d.residency, Objects.selector(c"containsAllocation:"), handle) {
+            let _ = Objects.ask_for(d.residency, c"removeAllocation:", handle)
+            let _ = Objects.ask(d.residency, c"commit")
+        }
+        let _ = Objects.ask(handle, c"release")
+    }
 
     fn write_rows(contents: u64, rows: [simd<f32, 4>]) { let _ = Objects.copy_rows(contents, rows, 16 * rows.len()) }
 
