@@ -196,9 +196,15 @@ pub struct View {
     pub vertical_margin: u64 = 0
 }
 
-pub fn View.extend(mut v: View) {
-    let x = std.num.min((v.width + 15) / 16 * 2, 384)
-    let y = std.num.min((v.height + 21) / 22 * 2, 192)
+fn View.same_viewport(a: View, b: View) -> bool {
+    a.camera.perspective == b.camera.perspective &&
+        a.width + 2 * b.horizontal_margin == b.width + 2 * a.horizontal_margin &&
+        a.height + 2 * b.vertical_margin == b.height + 2 * a.vertical_margin
+}
+
+pub fn View.extend(mut v: View, rotating_model: bool = false) {
+    let x = std.num.min(if rotating_model { (v.width + 31) / 32 * 2 } else { (v.width + 15) / 16 * 2 }, 384)
+    let y = std.num.min(if rotating_model { (v.height + 31) / 32 * 2 } else { (v.height + 21) / 22 * 2 }, 192)
     v.horizontal_margin = x
     v.vertical_margin = y
     v.width += 2 * x

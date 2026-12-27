@@ -151,6 +151,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         }
         next.extend()
     }
+    if suits && p.drawn && !p.steady && !next.camera.perspective && p.renderer.reuse_pan(mut next) { return }
     p.renderer.look(next, !p.steady)
     p.done = false
     p.part = 0.0
@@ -190,7 +191,7 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         let incoming = p.renderer.picture_view()
         let turn: Option<canvas.Projection> = .None
         let aim: Option<light.Camera> = .None
-        if incoming.horizontal_margin > 0 {
+        if incoming.camera.perspective && incoming.horizontal_margin > 0 {
             let target = view.viewport(p.scale)
             let (width, height) = p.renderer.picture_size()
             let (projection, coverage) = project_turn(incoming, target, width, height)
@@ -250,14 +251,13 @@ fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
     let from = p.view.camera
     let to = view.camera
     let whole = view.area
-    if p.view.horizontal_margin > 0 {
-        if p.projection is .Some(_) { return whole }
+    if from.perspective || to.perspective || from.sine != to.sine || from.cosine != to.cosine || from.rise != to.rise || from.run != to.run ||
+        from.x != to.x || from.y != to.y || from.z != to.z {
+        if p.view.horizontal_margin == 0 || p.projection is .Some(_) { return whole }
         let across = whole.w * p.view.horizontal_margin.to_f64() / (p.view.width - 2 * p.view.horizontal_margin).to_f64()
         let down = whole.h * p.view.vertical_margin.to_f64() / (p.view.height - 2 * p.view.vertical_margin).to_f64()
         return house.rect(whole.x - across, whole.y - down, whole.w + 2.0 * across, whole.h + 2.0 * down)
     }
-    if from.perspective || to.perspective || from.sine != to.sine || from.cosine != to.cosine || from.rise != to.rise || from.run != to.run { return whole }
-    if from.x != to.x || from.y != to.y || from.z != to.z { return whole }
     let by = to.scale.to_f64() / from.scale.to_f64()
     house.rect(whole.x + to.offset_x.to_f64() - from.offset_x.to_f64() * by, whole.y + to.offset_y.to_f64() - from.offset_y.to_f64() * by, p.view.width.to_f64() * by, p.view.height.to_f64() * by)
 }

@@ -470,6 +470,21 @@ fn turned(index: u64, base: u64) -> f32 {
 
 fn View.matches(a: View, b: View) -> bool { a.width == b.width && a.height == b.height && a.camera.perspective == b.camera.perspective }
 
+fn View.supports_turn(v: View) -> bool { v.camera.perspective && v.horizontal_margin > 0 }
+
+pub fn Renderer.reuse_pan(r: Renderer, mut next: View) -> bool {
+    let from = r.view
+    if r.chip.event == 0 || !r.interactive() || !from.same_viewport(next) ||
+        from.camera != (Camera { offset_x: from.camera.offset_x, offset_y: from.camera.offset_y, ..next.camera }) { return false }
+    let x = from.horizontal_margin.to_f32()
+    let y = from.vertical_margin.to_f32()
+    let dx = from.camera.offset_x - next.camera.offset_x - x
+    let dy = from.camera.offset_y - next.camera.offset_y - y
+    if dx.abs() <= x * 0.5 && dy.abs() <= y * 0.5 { return true }
+    next.extend()
+    false
+}
+
 fn Chip.begin(mut c: Chip) -> Work needs { Graphics } {
     c.order += 1
     Graphics.begin(c.event, c.order)
@@ -666,7 +681,11 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
 
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
     let live = r.limits.live > 0.0
-    r.crisp = live && (!r.quick || !r.kept || !r.shown.matches(r.view))
+    r.crisp = live && (!r.quick || !r.kept || !r.shown.same_viewport(r.view))
+    if live && r.quick && !r.view.camera.perspective {
+        if r.view.horizontal_margin == 0 { r.view.extend(!r.crisp) }
+        else if r.view != r.shown { r.crisp = true }
+    }
     let sky = Sky.over(r.world, r.view.camera)
     if r.field.sky.studio != sky.studio || (sky.studio && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
     let most = if live { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
@@ -803,9 +822,9 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let live = r.live
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
-    let samples: u64 = if r.shown.horizontal_margin > 0 { 4 } else { 3 }
+    let samples: u64 = if r.shown.supports_turn() { 4 } else { 3 }
     let contacts: u64 = if r.crisp { samples } else if live { 1 } else { 6 }
-    let rays: u64 = if r.crisp { samples } else if r.shown.horizontal_margin > 0 { 2 } else { 1 }
+    let rays: u64 = if r.crisp { samples } else if r.shown.supports_turn() { 2 } else { 1 }
     r.chip.run(work, .FindContact, Step { count: contacts, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, f.wide, f.high)
     r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { count: rays, from: .Some(.NextFilm), to: .Some(.Film) }, f.wide, f.high)
     if live {
@@ -880,7 +899,7 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.steady += 1
     let (limit, spare): (f32, f32) = match r.quality {
         .Fast => (0.0085, 0.007)
-        .Balanced => if r.shown.horizontal_margin > 0 { (0.020, 0.0155) } else { (0.014, 0.012) }
+        .Balanced => if r.shown.supports_turn() { (0.020, 0.0155) } else { (0.014, 0.012) }
         .Best => (0.021, 0.018)
     }
     if r.step > 1 && seconds > limit && r.chip.took > limit && r.chip.steady > DRAIN {
@@ -904,7 +923,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
         return true
     }
     let seconds = spent.to_f32()
-    if flight.paced && (r.shown.horizontal_margin == 0 || r.changed < r.developed + 35_000_000) { r.fit_step(seconds) }
+    if flight.paced && (!r.shown.supports_turn() || r.changed < r.developed + 35_000_000) { r.fit_step(seconds) }
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes

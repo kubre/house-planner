@@ -170,6 +170,10 @@ fn App.is_looking_around(app: App) -> bool {
     app.phone.grasp == .Looking || (app.drag is .Some(drag) && drag.hold.moves_camera())
 }
 
+fn App.panning_model(app: App) -> bool {
+    app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Pan(_)) | .Interior(.Shift(_)) && !app.is_on_street()
+}
+
 fn App.waits_to_turn(app: App) -> bool {
     if app.phone.grasp == .Waiting { return app.can_turn_at(app.phone.start) }
     app.drag is .Some(drag) && !drag.moved && drag.hold.moves_camera()
@@ -229,7 +233,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     let pointing = event is .PointerMoved { .. } || (event is .Touched { phase: .Move, .. } && p.app.phone.fingers.len() == 1)
     if event is .PointerPressed { .. } && p.app.drag is .Some(drag) && drag.hold.pans_plan() { return }
     if pointing && (p.app.is_looking_around() || p.app.phone.grasp == .Waiting) {
-        if p.app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Pan(_)) | .Interior(.Shift(_)) && !p.app.is_on_street() { w.redraw() }
+        if p.app.panning_model() { w.redraw() }
         return
     }
     if event is .Touched { phase: .Move, .. } && p.app.walk_view.moving { return }
@@ -297,7 +301,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
     if view is .None { return }
     let was_late = p.app.light_picture.late
-    let budget = if p.app.light_picture.shown.projection is .Some(_) { 1.0 }
+    let budget = if p.app.light_picture.shown.projection is .Some(_) || p.app.panning_model() { 1.0 }
         else if !p.app.touch { PICTURE_TURN }
         else if p.app.screen is .Plan { TOUCH_PLAN_TURN }
         else if p.app.walk_view.moving || p.app.is_looking_around() { TOUCH_PICTURE_TURN }
