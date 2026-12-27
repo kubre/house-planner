@@ -697,6 +697,10 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
 }
 
 fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
+    r.submit_view(live, now, [])
+}
+
+fn Renderer.submit_view(mut r: Renderer, live: bool, now: u64, incoming: [Face]) needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let sky = Sky.over(r.world, r.view.camera)
     if r.field.sky.studio != sky.studio || (sky.studio && !live && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
     let most = if r.limits.live > 0.0 { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
@@ -704,14 +708,15 @@ fn Renderer.start_on_chip(mut r: Renderer, live: bool, now: u64) needs { std.tas
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     let faces = std.mem.take(mut r.chip.faces)
-    let furnished = faces is .Some(_)
+    let furnished = faces is .Some(_) || !incoming.is_empty()
     let parts = std.mem.take(mut r.chip.parts)
-    if move faces is .Some(found) {
+    if furnished {
         r.chip.write_table(.Skins, 0, skin_rows(r.world.shapes.skins))
         r.chip.write_table(.Curves, 0, curve_rows(r.world.shapes.curves))
         r.chip.write_table(.Leaves, 0, leaf_rows(r.world.shapes.leaves))
         r.chip.furnish(r.world)
-        r.chip.place(r.world, work, found, false)
+        if move faces is .Some(found) { r.chip.place(r.world, work, found, false) }
+        else { r.chip.place(r.world, work, incoming, false) }
         Graphics.release(r.chip.moving.structure)
         r.chip.moving = Solid {}
     }

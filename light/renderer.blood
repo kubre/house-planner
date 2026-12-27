@@ -62,7 +62,7 @@ pub struct Pick {
 @derive(Copy, Eq)
 enum Stage { Rest, Grow, Trace, Edges, Develop, Steady }
 
-struct Coming { world: World, growth: Growth }
+struct Coming { world: Option<World>, growth: Growth }
 
 pub struct Renderer {
     limits: Limits
@@ -273,13 +273,24 @@ fn Renderer.stale(r: Renderer) -> bool {
     r.view != r.shown || r.edition != r.shown_edition
 }
 
+fn Renderer.can_render_before_tree(r: Renderer) -> bool {
+    if r.chip.event == 0 || !r.quick || r.limits.live == 0.0 || r.view.width == 0 || r.view.height == 0 { return false }
+    r.chip.flights.is_empty() && r.chip.faces is .None && r.chip.parts is .None && r.parts is .None && r.field.level == 0
+}
+
 fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let scene = std.mem.take(mut r.scene)
     if move scene is .Some(found) {
         if r.quick && r.chip.event == 0 && !r.chip.lost && Graphics.is_possible() && !Graphics.is_begun() { let _ = Graphics.is_ready() }
         let given = move found
         let world = World.of(mut given)
-        r.coming = .Some(Coming { world: move world, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
+        let pending: Option<World> = .None
+        if r.can_render_before_tree() && !given.mesh.faces.is_empty() {
+            r.install_world(move world, now)
+            r.reset_refinement(now)
+            r.submit_view(true, now, given.mesh.faces)
+        } else { pending = .Some(move world) }
+        r.coming = .Some(Coming { world: move pending, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
         return true
     }
     let coming = std.mem.take(mut r.coming)
@@ -331,15 +342,22 @@ fn Renderer.dress(mut r: Renderer, move parts: Mesh) needs { std.tasks.Tasks, st
 
 fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { std.tasks.Tasks, Graphics } {
     let next = move coming
-    next.world.fixed = std.mem.replace(mut next.growth.tree, Tree {})
-    next.world.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
-    let similar = r.world.similar(next.world)
-    if !r.chip.lost && Graphics.is_possible() {
-        r.chip.faces = .Some(std.mem.take(mut next.growth.faces))
-        if !similar { r.chip.lit = 0 }
-    }
-    r.world = move next.world
-    if !similar { r.kept = false }
+    let world = std.mem.take(mut next.world)
+    let fixed = std.mem.replace(mut next.growth.tree, Tree {})
+    if move world is .Some(found) {
+        let ready = move found
+        ready.fixed = move fixed
+        if !r.chip.lost && Graphics.is_possible() { r.chip.faces = .Some(std.mem.take(mut next.growth.faces)) }
+        r.install_world(move ready, now)
+    } else { r.world.fixed = move fixed }
+}
+
+fn Renderer.install_world(mut r: Renderer, move incoming: World, now: u64) needs { std.tasks.Tasks } {
+    let next = move incoming
+    next.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
+    let similar = r.world.similar(next)
+    r.world = move next
+    if !similar { r.chip.lit = 0; r.kept = false }
     if std.mem.replace(mut r.adapts_at_once, false) || !similar { r.developed = 0 }
     if r.field.key != r.world.key || !similar { r.light(Sky.over(r.world, r.view.camera), similar) }
     r.edition += 1
