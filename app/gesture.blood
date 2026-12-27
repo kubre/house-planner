@@ -103,13 +103,15 @@ fn App.press_plan(mut app: App, at: house.Point) {
     app.begin(hold, at)
 }
 
-fn Hold.moves_camera(hold: Hold) -> bool { hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) }
+fn Hold.moves_camera(hold: Hold) -> bool { hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) | .Interior(.Orbit(_) | .Shift(_) | .Look(_)) }
+
+fn Hold.pans_plan(hold: Hold) -> bool { hold is .Pan(_) | .PressLand(_) | .Interior(.Pan(_)) }
 
 pub fn App.drag_to(mut app: App, at: house.Point) {
     app.pointer = .Some(at)
     if app.selecting_text { return app.point_text(at.x, true) }
     let .Some(drag) = std.mem.take(mut app.drag) else { return }
-    let reach: f64 = if drag.hold is .NewRoom(_) { 7.0 } else if drag.hold.moves_camera() { 1.0 } else if drag.hold is .Proportions(_) || (app.site_view.dial && drag.hold is .Site(.North(_))) { 0.0 } else { 3.0 }
+    let reach: f64 = if drag.hold is .NewRoom(_) { 7.0 } else if drag.hold.moves_camera() || drag.hold.pans_plan() { 1.0 } else if drag.hold is .Proportions(_) || (app.site_view.dial && drag.hold is .Site(.North(_))) { 0.0 } else { 3.0 }
     if drag.moved || at.distance(drag.start) >= reach {
         drag.moved = true
         app.pull(mut drag, at)
@@ -343,6 +345,7 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
         return
     }
     if !drag.moved { return app.click(drag, at) }
+    if drag.hold.moves_camera() || drag.hold.pans_plan() { return }
     let shown = std.mem.replace(mut app.design.plan, drag.before.clone())
     let floor = app.design.floor
     app.design.floor = drag.floor
@@ -361,7 +364,6 @@ pub fn App.release(mut app: App, at: house.Point) needs { window.Storage, std.sy
             if drag.before.on_plot(shown.plot) is .Some(next) && app.change(next) { app.design.floor = floor }
             if drag.refusal is .Some(refusal) { app.refuse(refusal) }
         }
-        .PressLand(_) | .Pan(_) => {}
         _ => app.drop_screen(drag, at, shown)
     }
 }

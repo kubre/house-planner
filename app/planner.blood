@@ -44,6 +44,7 @@ pub fn Planner.opened() -> Planner needs { window.Storage, std.sys.Clock } {
 }
 
 fn App.pointed(app: App) -> Pointed {
+    if app.drag is .Some(_) { return Pointed {} }
     let at = app.pointer ?? return Pointed {}
     if app.target_at(at) is .Some(t) { return Pointed { target: .Some(t.action), area: .Some(t.area) } }
     if !app.plan_area().contains(at) { return Pointed {} }
@@ -226,7 +227,11 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
     p.due = p.app.next_change()
     p.wake(mut w)
     let pointing = event is .PointerMoved { .. } || (event is .Touched { phase: .Move, .. } && p.app.phone.fingers.len() == 1)
-    if pointing && (p.app.is_looking_around() || p.app.phone.grasp == .Waiting) { return }
+    if event is .PointerPressed { .. } && p.app.drag is .Some(drag) && drag.hold.pans_plan() { return }
+    if pointing && (p.app.is_looking_around() || p.app.phone.grasp == .Waiting) {
+        if p.app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Pan(_)) | .Interior(.Shift(_)) && !p.app.is_on_street() { w.redraw() }
+        return
+    }
     if event is .Touched { phase: .Move, .. } && p.app.walk_view.moving { return }
     if p.app.screen is .Walk && !p.app.walk_view.moving && starts_walk(event) && p.app.start_steering() { return }
     if event is .PointerPressed { .. } | .Touched { phase: .Down | .Move, .. } && p.app.waits_to_turn() && p.app.light_picture.shown.image.width > 0 { return }
@@ -262,6 +267,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     }
     if !p.app.previewing() { p.app.request_samples(w.scale * p.app.size) }
     let view = p.app.picture_view()
+    if p.app.drag is .Some(drag) && drag.hold.pans_plan() && view is .Some(shown) && p.app.light_picture.is_ready(shown) { return }
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
     let finished = view is .None || p.app.light_picture.done
     if finished && p.app.samples.is_done() {
@@ -386,6 +392,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         if p.app.walk_view.moving {
             if p.app.picture_view() is .Some(view) && p.place_picture(view, mut w) { p.app.light_picture.begin() }
         } else if frame.time > w.time && !p.app.touch && p.app.light_picture.waits && p.app.is_looking_around() && !p.app.waits_to_turn() {
+            p.app.light_picture.waits = false
             let delay = p.app.light_picture.renderer.camera_delay(frame.time - w.time)
             if delay > 0.0 { p.camera_start = w.time + delay }
             w.wake_after(delay)
@@ -402,7 +409,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
         w.redraw()
         return changed
     }
-    if !p.app.touch && p.pointed.target != p.app.hovering {
+    if !p.app.touch && p.app.drag is .None && p.pointed.target != p.app.hovering {
         p.app.prepare()
         w.redraw()
     }
