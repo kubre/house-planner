@@ -683,7 +683,7 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         r.start_on_chip(false, now)
         return true
     }
-    if r.live && now - r.changed < PAUSE { return false }
+    if r.live && !r.released && now - r.changed < PAUSE { return false }
     if r.live || (!r.chip.begun && r.pass < r.limits.passes) {
         r.start_on_chip(false, now)
         return true

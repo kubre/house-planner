@@ -268,6 +268,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         return
     }
     if !(event is .Timer) {
+        if event is .PointerReleased { .. } | .Touched { phase: .Up, .. } && !p.app.walk_view.moving && !p.app.is_looking_around() { p.app.light_picture.renderer.finish_motion() }
         if (p.app.walk_view.moving && starts_walk(event)) || (p.app.is_looking_around() && !p.app.waits_to_turn()) { p.app.light_picture.begin() }
         return w.wake_after(0.0)
     }
@@ -370,6 +371,7 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
     let walking = p.app.walk_view.moving
     let last_step = p.app.walk_view.time
     p.animate()
+    if walking && !p.app.walk_view.moving { p.app.light_picture.renderer.finish_motion() }
     let waiting_for_step = walking && p.app.walk_view.moving && p.app.walk_view.time == last_step
     if waiting_for_step { w.redraw() }
     else if walking || p.app.walk_view.moving { w.wake_after(0.0) }

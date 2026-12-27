@@ -83,6 +83,7 @@ pub struct Renderer {
     shown_edition: u64 = 0
     changed: u64 = 0
     quick: bool = true
+    released: bool = false
     stage: Stage = .Rest
     live: bool = false
     crisp: bool = false
@@ -153,7 +154,10 @@ pub fn Renderer.move_parts(mut r: Renderer, move mesh: Mesh) {
 pub fn Renderer.look(mut r: Renderer, view: View, quick: bool = true) {
     r.view = view
     r.quick = quick
+    r.released = false
 }
+
+pub fn Renderer.finish_motion(mut r: Renderer) { r.released = true }
 
 pub fn Renderer.set_quality(mut r: Renderer, quality: Quality) {
     if r.quality == quality { return }
@@ -418,7 +422,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, Gr
         return true
     }
     if r.starting_device(now) { return false }
-    if r.live && r.steady.pictures > 1 && now - r.changed < QUIET {
+    if r.live && r.steady.pictures > 1 && !r.released && now - r.changed < QUIET {
         return r.bake()
     }
     if r.crisp && r.field.level < FIRST_LEVELS { return r.bake() }
