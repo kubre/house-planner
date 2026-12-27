@@ -113,7 +113,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         p.drawn = false
         let built = view.picture.build(plan, view.camera, interactive)
         p.renderer.place(move built.scene)
-        if unwanted { p.renderer.adapt_at_once() }
+        let switched = p.modelled is .Some(m) && (m.model.picture.lights != view.picture.lights || m.model.picture.switched != view.picture.switched)
+        if unwanted || switched { p.renderer.adapt_at_once() }
         p.pose = .None
         p.mark = .None
         p.neighbours = [false; 4]

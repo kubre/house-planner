@@ -60,7 +60,7 @@ fn Picture.situation(picture: Picture, p: house.Plan, c: light.Camera) -> Situat
 
 fn Picture.light_key(picture: Picture, p: house.Plan, situation: Situation, screens: [Screen]) -> u64 {
     let key = std.hash.fnv1a(p.to_text())
-    for part in [picture.scope.hash(), picture.hour.index(), picture.furniture.hash(), picture.adjacent_plots.hash(), picture.open_entrance.hash(), picture.window_marks.hash(), situation.hash()] {
+    for part in [picture.scope.hash(), picture.hour.index(), picture.lights.hash(), picture.switched, picture.furniture.hash(), picture.adjacent_plots.hash(), picture.open_entrance.hash(), picture.window_marks.hash(), situation.hash()] {
         key = std.hash.mix64(key ^ part)
     }
     for s in screens { key = std.hash.mix64(key ^ s.lowered.hash()) }

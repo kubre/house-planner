@@ -355,10 +355,9 @@ fn Renderer.settle_in(mut r: Renderer, move coming: Coming, now: u64) needs { st
 fn Renderer.install_world(mut r: Renderer, move incoming: World, now: u64) needs { std.tasks.Tasks } {
     let next = move incoming
     next.shapes.patterns = std.mem.take(mut r.world.shapes.patterns)
-    let similar = r.world.similar(next)
+    let similar = !std.mem.replace(mut r.adapts_at_once, false) && r.world.similar(next)
     r.world = move next
-    if !similar { r.chip.lit = 0; r.kept = false }
-    if std.mem.replace(mut r.adapts_at_once, false) || !similar { r.developed = 0 }
+    if !similar { r.chip.lit = 0; r.kept = false; r.developed = 0 }
     if r.field.key != r.world.key || !similar { r.light(Sky.over(r.world, r.view.camera), similar) }
     r.edition += 1
     r.changed = now
