@@ -1743,7 +1743,7 @@ static float spreadNear(constant View &v, constant Task &t, uint2 at, device con
 
 struct Light { float3 soft, gloss; };
 
-inline Light nearby(constant View &v, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
+template<bool live> inline Light nearby(constant View &v, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
     if (v.coarse == 1) {
         uint c = at.y * v.film.x + at.x;
         return {float3(film[c].soft.xyz) * float(v.contacts[c]), float3(film[c].gloss.xyz)};
@@ -1768,6 +1768,57 @@ inline Light nearby(constant View &v, device const Received *film, uint2 at, flo
         contact += float(v.contacts[c]) * weight;
         total += weight;
     }
+    const float support = 1.93, detailWidth = 0.077;
+    if (live && (v.flags & fan) && v.coarse > 2 && total < support && place.w > 0 && place.w * v.coarse < v.eye.scale * detailWidth) {
+        float proximity = 1 - smooth(0.039, detailWidth, place.w * v.coarse / v.eye.scale);
+        float missing = proximity * clamp((support - total) * 1.3, 0.0, 1.0);
+        bool uncovered = total == 0;
+        float3 adjacent = float3(0);
+        float available = 0, occlusion = 0;
+        for (int y = -1; y <= 2; ++y) {
+            for (int x = -1; x <= 2; ++x) {
+                int2 u = int2(low) + int2(x, y);
+                if (any(u < 0) || any(u >= int2(v.film))) continue;
+                uint c = uint(u.y) * v.film.x + uint(u.x);
+                Guide g = v.guides[c];
+                if (g.doubt < 0) continue;
+                float3 delta = float3(g.place) - place.xyz;
+                float height = dot(delta, n), reach = abs(g.reach);
+                float distance = max(length(delta), 0.0001);
+                float cover = max(0.0, 1 - distance / (3 * reach + 0.004));
+                occlusion = max(occlusion, (height / distance - 0.02) * cover);
+                float rest = 2.01 - abs(height) / (reach + 0.004);
+                if (rest <= 0) continue;
+                float turn = dot(unpacked(g.normal), n);
+                float2 d = float2(u) - q;
+                float weight = missing * rest / (1 + dot(d, d));
+                if (turn < 0.5) {
+                    if (total == 0 && turn > -0.9) {
+                        adjacent += float3(film[c].soft.xyz) * (float(v.contacts[c]) * weight);
+                        available += weight;
+                    }
+                    continue;
+                }
+                weight *= turn * turn * turn * turn;
+                soft += float3(film[c].soft.xyz) * weight;
+                gloss += float3(film[c].gloss.xyz) * weight;
+                contact += float(v.contacts[c]) * weight;
+                total += weight;
+            }
+        }
+        float dim = 1 - 0.38 * occlusion * missing;
+        soft *= dim;
+        if (total == 0 && available > 0) {
+            soft = gloss = adjacent * (dim / available);
+            total = contact = 1;
+        }
+        if (uncovered && total > 0 && proximity < 1) {
+            float3 base = stored(v, place.xyz, n, nowhere);
+            soft = mix(base, soft * (contact / (total * total)), proximity);
+            gloss = mix(base, gloss / total, proximity);
+            total = contact = 1;
+        }
+    }
     if (total > 0) return {soft * (contact / (total * total)), gloss / total};
     if (place.w < 0) return {float3(1), float3(0)};
     float3 light = stored(v, place.xyz, n, nowhere);
@@ -1789,7 +1840,7 @@ template<bool live> Light leaning(constant View &v, device const Received *film,
         uint i = u.y * v.eye.size.x + u.x;
         float4 place = placeOf<live>(v, i);
         if (place.w <= 0) continue;
-        Light light = nearby(v, film, u, place, unpacked(v.normals[i]), true);
+        Light light = nearby<live>(v, film, u, place, unpacked(v.normals[i]), true);
         float weight = share * rangeWeight(v.desk->exposure * luminance(albedo * light.soft + shine * light.gloss));
         sum.soft += light.soft * weight;
         sum.gloss += light.gloss * weight;
@@ -1809,17 +1860,17 @@ template<bool live> Tally tallyOf(constant View &v, device const Received *film,
     Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
     float count = max(x.sharp.w, 1e-3), part = x.cover.w;
     bool edge = every || (live && x.sharp.w > 1);
-    if (part == 0) return {0, 0, 0, 0, live && (v.flags & fan) ? x.open.w / count : nearby(v, film, at, x.place, x.normal, edge).soft.x, false};
+    if (part == 0) return {0, 0, 0, 0, live && (v.flags & fan) ? x.open.w / count : nearby<live>(v, film, at, x.place, x.normal, edge).soft.x, false};
     float3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
     Light e = {0, 0};
-    if (x.place.w > 0) e = x.lean == 0 ? nearby(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part, albedo, shine);
+    if (x.place.w > 0) e = x.lean == 0 ? nearby<live>(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part, albedo, shine);
     else if (luminance(albedo + shine) != 0) {
         if (x.soft.w > 0) {
             e.soft = averaged(x.soft);
             e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
         } else e = leaning<live>(v, film, at, 0x01010101, 0, albedo, shine);
     }
-    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby(v, film, at, x.place, x.normal, edge).soft.x;
+    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby<live>(v, film, at, x.place, x.normal, edge).soft.x;
     return {x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0};
 }
 
