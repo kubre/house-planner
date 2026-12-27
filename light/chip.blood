@@ -77,13 +77,14 @@ struct Chip {
 
 @inline fn Chip.store(c: Chip, t: Table) -> Store { c.stores[t.index()] }
 
-fn Chip.fit(mut c: Chip, t: Table, size: u64) needs { Graphics } {
+fn Chip.fit(mut c: Chip, t: Table, size: u64, shrink: bool = false) needs { Graphics } {
     let i = t.index()
     let before = c.stores[i]
-    if c.lost || (before.size >= size && before.size > 0) { return }
+    if c.lost { return }
+    if before.size >= size && before.size > 0 && (!shrink || before.size <= 16_777_216 || before.size <= 2 * size) { return }
     Graphics.release(before.handle)
     let storage: Storage = if t == .Image || t == .Picture { .Read } else if i <= Table.Slots.index() || t == .Desk || i > Table.Picture.index() { .Written } else { .Private }
-    let extra = if t == .Trails { size / 4 } else { std.num.min(size / 4, 2_097_152) }
+    let extra = if t == .Trails { size / 4 } else { std.num.min(size / 4, 524_288) }
     c.stores[i] = Graphics.reserve(std.num.max(size + extra, 256), storage)
     if c.stores[i].handle == 0 { c.lost = true }
 }
@@ -534,7 +535,7 @@ fn Renderer.resolved(r: Renderer) -> View { if r.chip.resolved is .Some(view) { 
 
 fn Renderer.open_work(r: Renderer, mut work: Work, lit: bool) needs { Graphics } {
     let used: Vec<u64> = []
-    for s in r.chip.stores { if s.handle != 0 { used.push(s.handle) } }
+    for s in r.chip.stores[..Table.Picture.index() + 1] { if s.handle != 0 { used.push(s.handle) } }
     Graphics.open(mut work, used)
     Graphics.give(work, 0, r.chip_view(lit))
     Graphics.bind(work, 2, r.chip.still.structure)
@@ -584,30 +585,29 @@ fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
 fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
+    let shrink = f.coarse > 1 && shown.supports_turn()
     if f.coarse > 1 {
-        c.fit(.Planes, count * 32 + spread * 16)
-        c.fit(.Places, count * 12)
-        c.stores[Table.Edges.index()] = Store { address: c.store(.Planes).address + count * 20 }
+        c.fit(.Planes, count * 20 + std.num.max(spread * 16, count * 2), shrink)
+        c.fit(.Places, count * 12, shrink)
         c.fit(.Picture, shown.width * shown.height * 4)
-        let previous = c.resolved ?? shown
-        c.fit(.History, previous.width * previous.height * 8)
-        c.fit(.NextHistory, shown.width * shown.height * 8)
+        c.fit(.NextHistory, std.num.max(shown.width * shown.height, count) * 8)
+        c.stores[Table.Edges.index()] = Store { address: c.store(.NextHistory).address }
     } else {
         c.stores[Table.Edges.index()] = Store {}
         c.fit(.Planes, count * 96)
         c.fit(.Places, count * 16)
     }
-    c.fit(.Normals, count * 4)
-    c.fit(.Leans, count * 4)
+    c.fit(.Normals, count * 4, shrink)
+    c.fit(.Leans, count * 4, shrink)
     c.fit(.Guides, spread * 24)
     let stride = f.stride()
     let trails = (f.wide / stride) * (f.high / stride) * 32
     if c.store(.Trails).size < trails { past.most = 0.0 }
     c.fit(.Trails, trails)
     c.fit(.Readings, METERED * 16)
-    let lines = if f.coarse > 1 { c.store(.Edges).address } else { c.store(.Guides).address }
+    let lines = if f.coarse > 1 { c.store(.NextHistory).address } else { c.store(.Guides).address }
     c.stores[Table.Lines.index()] = Store { address: lines }
-    c.stores[Table.Veils.index()] = Store { address: lines + count * 8 }
+    c.stores[Table.Veils.index()] = Store { address: if f.coarse > 1 { c.store(.Planes).address + count * 20 } else { lines + count * 8 } }
     c.fit(.Contacts, spread * 2)
     c.fit(.Film, spread * 16)
     c.fit(.NextFilm, spread * 16)

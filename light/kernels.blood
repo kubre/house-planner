@@ -1040,7 +1040,7 @@ struct Record { uint geometric, view, material, gloss; };
 
 inline uint pixelCount(constant View &v) { return v.eye.size.x * v.eye.size.y; }
 inline device uint *liveRow(constant View &v, uint k) { return (device uint *)v.planes + k * pixelCount(v); }
-inline device Record *records(constant View &v) { return (device Record *)liveRow(v, 8); }
+inline device Record *records(constant View &v) { return (device Record *)liveRow(v, 5); }
 
 inline uint joined(float3 c) {
     c = min(c, 32000);

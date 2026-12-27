@@ -455,7 +455,7 @@ void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
         x.normal = m.plain;
         x.place = vec4(a.p, a.travelled);
         if (live && s.picked) {
-            uint material = a.room | uint(m.rough * 255 + 0.5) << 12 | m.body << 20 | uint(glossy) << 24 | uint(a.lamp) << 25 | uint(a.skip != 0) << 26, at = pixelCount() * 8 + s.cell * 4;
+            uint material = a.room | uint(m.rough * 255 + 0.5) << 12 | m.body << 20 | uint(glossy) << 24 | uint(a.lamp) << 25 | uint(a.skip != 0) << 26, at = pixelCount() * 5 + s.cell * 4;
             Words records = Words(v.planes);
             records.at[at] = packedNormal(a.geometric);
             records.at[at + 1] = packedNormal(a.view);
@@ -629,7 +629,7 @@ void refineEdge(uint k) {
 
 void gatherCell(uvec2 at) {
     uvec2 u = at * v.coarse + v.shift;
-    uint i = u.y * v.eye.size.x + u.x, cell = at.y * v.film.x + at.x, record = pixelCount() * 8 + cell * 4;
+    uint i = u.y * v.eye.size.x + u.x, cell = at.y * v.film.x + at.x, record = pixelCount() * 5 + cell * 4;
     Pixel x = load(i);
     Words records = Words(v.planes);
     uint material = records.at[record + 2];
