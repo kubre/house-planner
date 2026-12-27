@@ -171,9 +171,10 @@ fn FloorRooms.access_cost(f: FloorRooms, trial: [Rect]) -> f64 {
             let other = f.rooms[j].kind
             if j == i || !other.gives_access() || !trial[i].adjoins(trial[j]) { continue }
             reached = true
-            if other is .Hall | .Passage { by_hall = true }
+            if other is .Hall | .Passage { by_hall = true; break }
         }
         for other in f.fixed {
+            if by_hall && kind != .Hall { break }
             if !other.kind.gives_access() || !trial[i].adjoins(other.bounds) { continue }
             reached = true
             if other.kind == .Stairs { by_stairs = true }

@@ -116,7 +116,7 @@ fn App.finish_fix(mut app: App, move next: house.Plan, note: str) {
     if !app.change(next) { return }
     if app.message is .None { app.tell(note) }
     if app.screen != .Review { return }
-    app.prepare()
+    app.prepare_review(false)
     if app.concern(0) is .Some(concern) { app.show_concern(concern) }
 }
 

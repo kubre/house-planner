@@ -53,24 +53,41 @@ fn goals(plan: house.Plan, review: house.Review, checks: [rules.Check]) -> Vec<G
 
 fn Derived.steps_done(d: Derived) -> u64 { d.goals.count { g => g.done } }
 
-fn App.floor_choices(app: App) -> Vec<FloorChoice> {
+fn App.floor_choices(app: App) -> Vec<FloorChoice> needs { std.tasks.Tasks } {
     let plan = app.design.plan
     let floor = app.design.floor
     let choices: Vec<FloorChoice> = []
     if plan.plot.is_flat() {
-        for idea in FLAT_ORDER { if plan.with_flat_replaced(idea) is .Some(next) { choices.push(FloorChoice { action: .FlatLayout(idea), title: idea.label(plan.wording()), plan: next }) } }
+        let cleared = plan.prepared_floor(0)
+        let flats = house.evaluate_layouts(FLAT_ORDER, { idea => cleared.with_flat_idea(idea) })
+        for i in 0..flats.len() {
+            let idea = FLAT_ORDER[i]
+            if std.mem.take(mut flats[i]) is .Some(next) { choices.push(FloorChoice { action: .FlatLayout(idea), title: idea.label(plan.wording()), plan: next }) }
+        }
         return choices
     }
-    for idea in FLOOR_ORDER {
-        if floor > 0 && idea == .GardenAndCar { continue }
-        if plan.with_floor_replaced(floor, idea) is .Some(next) { choices.push(FloorChoice { action: .Layout(idea), title: idea.label(plan.wording()), plan: next }) }
+    let cleared = plan.prepared_floor(floor)
+    let floors = house.evaluate_layouts(FLOOR_ORDER, { idea =>
+        if floor > 0 && idea == .GardenAndCar { Option<house.Plan>.None } else { cleared.furnished(floor, idea) }
+    })
+    for i in 0..floors.len() {
+        let .Some(next) = std.mem.take(mut floors[i]) else { continue }
+        let idea = FLOOR_ORDER[i]
+        next.plot = plan.plot
+        choices.push(FloorChoice { action: .Layout(idea), title: idea.label(plan.wording()), plan: next })
     }
     choices
 }
 
+fn App.has_floor_choices(app: App) -> bool {
+    app.derived.choices_for is .Some(m) && m.floor == app.design.floor && m.plan == app.design.plan
+}
+
 pub fn App.shows_floor_choices(app: App) -> bool {
     if app.page != .Rooms || app.design.selected is .Some(_) || !(app.tool is .Select | .Pan | .AddRoom) || app.shows_home_layouts() { return false }
-    app.design.plan.roof_floor() != .Some(app.design.floor) && (app.edits_floors() || !app.design.has_rooms(app.design.floor))
+    if app.design.plan.roof_floor() == .Some(app.design.floor) { return false }
+    if app.touch { return app.phone_dock() == .Layouts }
+    app.shows_plan() && !(app.screen is .Site | .Review) && (app.edits_floors() || !app.design.has_rooms(app.design.floor))
 }
 
 fn App.squeezed_room(app: App, review: house.Review) -> Option<str> {
@@ -100,7 +117,7 @@ fn App.prepare_review(mut app: App, preview: bool) {
     app.derived.plan = .Some(app.design.plan.clone())
 }
 
-pub fn App.prepare(mut app: App) {
+pub fn App.prepare(mut app: App) needs { std.tasks.Tasks } {
     app.design.plan.words = app.preferences.wording
     if app.previewing() {
         app.swap_preview()
@@ -118,14 +135,13 @@ pub fn App.prepare(mut app: App) {
     app.prepare_review(false)
     app.prepare_idea()
     if !app.shows_floor_choices() { return app.refresh_trial() }
-    let known = if app.derived.choices_for is .Some(m) { m.floor == app.design.floor && m.plan == app.design.plan } else { false }
+    let known = app.has_floor_choices()
     if !known {
         app.derived.choices = app.floor_choices()
         app.derived.choices_for = .Some(Moment { plan: app.design.plan.clone(), floor: app.design.floor })
     }
-    if app.design.has_rooms(app.design.floor) {
-        let floor = app.design.floor
-        app.layouts.refresh(app.design.plan, floor)
+    if (!known || app.layouts.more || app.layouts.kept != app.layouts.searched_with) && app.design.has_rooms(app.design.floor) {
+        app.layouts.refresh(app.design.plan, app.design.floor)
     }
     app.refresh_trial()
 }

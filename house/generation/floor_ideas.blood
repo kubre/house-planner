@@ -108,7 +108,14 @@ fn Plan.with_idea_around(p: Plan, floor: i32, stairs: u64, idea: FloorIdea, balc
 }
 
 fn Plan.is_sound_on(p: Plan, floor: i32) -> bool {
-    p.concerns_on(floor) == 0 && !p.problems().concerns.any({ c => c is .MisplacedLanding(_) | .ClosedLanding(_) | .BlockedDoor { .. } && c.room() is .Some(id) && p.space(id) is .Some(s) && s.floor == floor }) && !p.spaces.any({ s => s.floor == floor && p.misfit(s) is .Some(_) })
+    if p.concerns_on(floor) != 0 { return false }
+    for room in p.spaces {
+        if room.floor != floor { continue }
+        if room.kind == .Stairs {
+            if p.has_misplaced_landing(room) || p.has_closed_landing(room) { return false }
+        } else if p.blockage(room, true) is .Some(_) { return false }
+    }
+    true
 }
 
 fn Plan.with_idea_beside(p: Plan, floor: i32, stairs: u64, idea: FloorIdea) -> Option<Plan> {
@@ -147,8 +154,11 @@ fn Plan.sound_floor(p: Plan, floor: i32, layout: FallbackLayout) -> Option<Plan>
         let roomy = p.with_roomy_stairs_and_parking(floor)?
         return if roomy.problems().concerns.len() <= known { .Some(roomy) } else { .None }
     }
-    if !next.is_sound_on(floor) { let _ = next.repair() }
-    if next.is_sound_on(floor) && !next.passes_through_bedroom(floor) { .Some(next) } else { .None }
+    if !next.is_sound_on(floor) {
+        let _ = next.repair()
+        if !next.is_sound_on(floor) { return .None }
+    }
+    if next.passes_through_bedroom(floor) { .None } else { .Some(next) }
 }
 
 fn Plan.passes_through_bedroom(p: Plan, floor: i32) -> bool {
@@ -157,7 +167,7 @@ fn Plan.passes_through_bedroom(p: Plan, floor: i32) -> bool {
         let doors: u64 = 0
         let through: u64 = 0
         for link in p.links {
-            if !link.joins(room.id) || p.position(link.other(room.id)) is .None { continue }
+            if !link.joins(room.id) { continue }
             let other = p.spaces[p.position(link.other(room.id)) ?? continue]
             if other.floor != floor || other.kind == .Bath || !p.has_door(room, other) { continue }
             doors += 1
@@ -188,10 +198,14 @@ fn Plan.with_cleared_floor(p: Plan, floor: i32) -> Plan {
     next
 }
 
-pub fn Plan.with_floor_replaced(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+pub fn Plan.prepared_floor(p: Plan, floor: i32) -> Plan {
     let cleared = p.with_cleared_floor(floor)
     if floor > 0 && p.house_outline(floor - 1) is .Some(house) { cleared.plot = p.plot.kept_to(house) }
-    let next = cleared.furnished(floor, idea)?
+    cleared
+}
+
+pub fn Plan.with_floor_replaced(p: Plan, floor: i32, idea: FloorIdea) -> Option<Plan> {
+    let next = p.prepared_floor(floor).furnished(floor, idea)?
     next.plot = p.plot
     .Some(next)
 }

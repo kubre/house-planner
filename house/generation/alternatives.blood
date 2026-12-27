@@ -34,22 +34,23 @@ fn AlternativeSearch.lacks_window(s: AlternativeSearch, r: Rect) -> bool {
     !SIDES.any { side => s.open_sides[side.index()] && touches(r.line(side), s.frame.line(side)) }
 }
 
-fn AlternativeSearch.trial_cost(s: AlternativeSearch, start: f64) -> Option<f64> {
+fn AlternativeSearch.trial_cost(s: AlternativeSearch, trial: [Rect], start: f64) -> Option<f64> {
     let cost = start
     let change: f64 = 0.0
-    for i in 0..s.trial.len() {
+    for i in 0..trial.len() {
         let kind = s.floor_rooms.rooms[i].kind
         let old = s.floor_rooms.rooms[i].bounds
         let shape = s.shapes[i]
-        let r = s.trial[i]
+        let r = trial[i]
         let growth = r.area() / shape.area
         if kind != .Passage && (r.ratio() > shape.most_ratio || growth < 0.55 || growth > 1.8) { return .None }
+        if !shape.misfits && kind.misfit(r) is .Some(_) { return .None }
         cost += kind.placement_cost(r, s.frame) + 4.0 * growth.ln().abs()
-        if cost >= IMPOSSIBLE || cost + s.least_access >= s.most || (!shape.misfits && kind.misfit(r) is .Some(_)) { return .None }
+        if cost >= IMPOSSIBLE || cost + s.least_access >= s.most { return .None }
         if kind.needs_window() && s.lacks_window(r) { cost += 14.0 }
         change += (r.mid_x() - old.mid_x()).abs() + (r.mid_y() - old.mid_y()).abs()
     }
-    if change < s.least_change { .None } else { .Some(cost + s.floor_rooms.access_cost(s.trial)) }
+    if change < s.least_change { .None } else { .Some(cost + s.floor_rooms.access_cost(trial)) }
 }
 
 fn AlternativeSearch.resembles(s: AlternativeSearch, other: Candidate) -> bool {
@@ -73,8 +74,12 @@ fn AlternativeSearch.keeps_fixtures(s: AlternativeSearch, p: Plan) -> bool {
     true
 }
 
-fn AlternativeSearch.consider(mut s: AlternativeSearch, p: Plan, start: f64 = 0.0) {
-    let .Some(cost) = s.trial_cost(start) else { return }
+fn AlternativeSearch.consider(mut s: AlternativeSearch, p: Plan) {
+    let .Some(cost) = s.trial_cost(s.trial, 0.0) else { return }
+    if cost < s.most { s.keep(p, cost) }
+}
+
+fn AlternativeSearch.keep(mut s: AlternativeSearch, p: Plan, cost: f64) {
     let place = s.found.find_index({ c => s.resembles(c) }) ?? s.found.len()
     if place == CANDIDATE_LIMIT {
         place = 0
@@ -123,10 +128,9 @@ fn AlternativeSearch.try_reflections(mut s: AlternativeSearch, p: Plan) {
     }
 }
 
-fn AlternativeSearch.try_divisions(mut s: AlternativeSearch, p: Plan) {
+fn AlternativeSearch.try_divisions(mut s: AlternativeSearch, p: Plan) needs { std.tasks.Tasks } {
     let count = s.trial.len()
     let shuffles = if count < 4 { count * (count - 1) } else { SHUFFLES }
-    let order: Vec<u64> = [i for i in 0..count]
     let seed: u32 = 1
     for across in [false, true] {
         let sections = Sections { parts: s.frame.free_parts(s.floor_rooms.fixed, across) }
@@ -139,17 +143,32 @@ fn AlternativeSearch.try_divisions(mut s: AlternativeSearch, p: Plan) {
             let unused: f64 = 0.0
             for i in sections.groups.len()..available { unused += sections.parts[i].area() }
             let start = 30.0 * unused / s.frame.area()
+            let orders: Vec<Vec<u64>> = []
             for _ in 0..shuffles {
-                for i in 0..count { order[i] = i }
+                let order: Vec<u64> = [i for i in 0..count]
                 let i = count - 1
                 while i > 0 {
                     seed = seed.wrapping_mul(1664525).wrapping_add(1013904223)
                     order.swap(i, ((seed >> 16) % (i + 1).to_u32()).to_u64())
                     i -= 1
                 }
-                for variant in 0u64..32 {
-                    s.floor_rooms.divide_sections(sections, order, variant, mut s.trial)
-                    s.consider(p, start)
+                orders.push(order)
+            }
+            let costs = evaluate_layouts(orders, { order =>
+                let trial = [Rect {} for _ in order]
+                let scores: [f64; 32] = [std.f64.INFINITY; 32]
+                for variant in 0..scores.len() {
+                    s.floor_rooms.divide_sections(sections, order, variant, mut trial)
+                    scores[variant] = s.trial_cost(trial, start) ?? std.f64.INFINITY
+                }
+                scores
+            })
+            for i in 0..orders.len() {
+                for variant in 0..costs[i].len() {
+                    let cost = costs[i][variant]
+                    if cost >= s.most { continue }
+                    s.floor_rooms.divide_sections(sections, orders[i], variant, mut s.trial)
+                    s.keep(p, cost)
                 }
             }
         }
@@ -212,32 +231,50 @@ fn Plan.settle_moved_rooms(mut p: Plan, before: Plan, floor: i32, fixed: [bool],
         if p.spaces[i].floor != floor || p.spaces[i].kind == .Stairs { continue }
         if fixed[i] { p.spaces[i] = before.spaces[i].clone() } else if !p.settle_moved_room(before, i) { return false }
     }
-    p.full_review().concerns.len() <= accepted
+    p.review_until(accepted).concerns.len() <= accepted
 }
 
-pub fn Plan.other_layouts(p: Plan, floor: i32, kept: [i32], most: u64, skip: u64 = 0) -> Vec<Plan> {
-    let plans: Vec<Plan> = []
+pub struct LayoutSequence {
+    pub base: Plan = Plan {}
+    pub floor: i32 = -1
+    fixed: Vec<bool> = []
+    rooms: Vec<u64> = []
+    candidates: Vec<Candidate> = []
+    accepted: u64 = 0
+    valid: bool = false
+    start: u64 = 0
+}
+
+pub fn Plan.layout_sequence(p: Plan, floor: i32, kept: [i32]) -> LayoutSequence needs { std.tasks.Tasks } {
     let fixed = [s.kind is .Stairs | .Balcony | .Parking | .Garage | .Garden | .Cutout || p.is_joined(s) || kept.any({ id => id == s.id }) for s in p.spaces]
-    let .Some(search) = p.alternative_search(floor, fixed) else { return plans }
+    let .Some(search) = p.alternative_search(floor, fixed) else { return LayoutSequence {} }
     search.try_exchanges(p)
     search.try_reflections(p)
     search.try_divisions(p)
-    let accepted = p.full_review().concerns.len()
-    let was_valid = p.has_valid_projections()
-    let left = skip
-    let order: Vec<u64> = [i for i in 0..search.found.len()]
-    order.sort_by({ a, b => search.found[a].cost.cmp(search.found[b].cost) })
-    for k in order {
-        if plans.len() == most { break }
-        let next = p.clone()
-        for i in 0..search.trial.len() { next.spaces[search.floor_rooms.rooms[i].index].bounds = search.found[k].bounds[i] }
-        if (was_valid && !next.has_valid_projections()) || !next.settle_moved_rooms(p, floor, fixed, accepted) { continue }
-        if left > 0 {
-            left -= 1
-            continue
-        }
-        next.mode = .Manual
-        plans.push(next)
+    if search.found.is_empty() { return LayoutSequence {} }
+    search.found.sort_by({ a, b => a.cost.cmp(b.cost) })
+    let rooms = [room.index for room in search.floor_rooms.rooms]
+    LayoutSequence {
+        base: p.clone(), floor, fixed, rooms, candidates: std.mem.take(mut search.found)
+        accepted: p.full_review().concerns.len(), valid: p.has_valid_projections()
+    }
+}
+
+pub fn LayoutSequence.rewind(mut s: LayoutSequence) { s.start = 0 }
+
+pub fn LayoutSequence.next(mut s: LayoutSequence, most: u64) -> Vec<Plan> needs { std.tasks.Tasks } {
+    let plans: Vec<Plan> = []
+    while plans.len() < most && s.start < s.candidates.len() {
+        let end = std.num.min(s.start + most - plans.len(), s.candidates.len())
+        let batch = evaluate_layouts(s.candidates[s.start..end], { candidate =>
+            let next = s.base.clone()
+            for i in 0..s.rooms.len() { next.spaces[s.rooms[i]].bounds = candidate.bounds[i] }
+            if (s.valid && !next.has_valid_projections()) || !next.settle_moved_rooms(s.base, s.floor, s.fixed, s.accepted) { return Option<Plan>.None }
+            next.mode = .Manual
+            .Some(next)
+        })
+        for item in mut batch { if std.mem.take(mut item) is .Some(next) { plans.push(next) } }
+        s.start = end
     }
     plans
 }

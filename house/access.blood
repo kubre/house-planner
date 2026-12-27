@@ -263,10 +263,13 @@ fn Plan.has_closed_landing(p: Plan, stairs: Space) -> bool {
     !(at_start && at_end)
 }
 
-pub fn Plan.full_review(p: Plan) -> Review {
+pub fn Plan.full_review(p: Plan) -> Review { p.review_until(std.u64.MAX) }
+
+fn Plan.review_until(p: Plan, limit: u64) -> Review {
     let r = p.review(true)
     for side in SIDES { if p.plot.is_short(side) { r.concerns.push(.ShortSetback(side)) } }
     for s in p.spaces {
+        if r.concerns.len() > limit { return r }
         if p.plot.setback_mode == .Warn && p.crosses_setback(s) { r.concerns.push(.OutsideSetback(s.id)) }
         if s.kind == .Stairs {
             if p.has_misplaced_landing(s) { r.concerns.push(.MisplacedLanding(s.id)) }
@@ -279,6 +282,7 @@ pub fn Plan.full_review(p: Plan) -> Review {
         }
     }
     for floor in 0..p.floors {
+        if r.concerns.len() > limit { return r }
         for s in p.door_swings(floor) {
             if s.opens_fully() || r.concerns.any({ c => c is .BlockedDoor { door, .. } && door == s.door }) { continue }
             r.concerns.push(.StuckDoor { room: s.room, other: if s.room == s.a { s.b } else { s.a }, door: s.door, obstacle: s.obstacle })

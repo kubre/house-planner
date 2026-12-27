@@ -13,6 +13,7 @@ mkdir -p $(1)/stage
 rsync -a --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGES) workspace.blood $(1)/stage/
 cp light/crew.web $(1)/stage/light/crew.blood
 cp canvas/crew.web $(1)/stage/canvas/crew.blood
+cp house/crew.web $(1)/stage/house/crew.blood
 cp $(2) $(1)/stage/house/edition.blood
 cd $(1)/stage && $(BLOOD) build web --opt 2 --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
 $(BLOOD) build webpage.main -o $(1)/webpage

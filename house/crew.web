@@ -1,0 +1,5 @@
+namespace house
+
+pub fn evaluate_layouts<T: std.Shareable, U: std.Portable>(items: [T], work: |T| -> U from {}) -> Vec<U> needs { std.tasks.Tasks } {
+    [work(item) for item in items]
+}

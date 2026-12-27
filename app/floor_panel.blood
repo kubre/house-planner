@@ -4,6 +4,7 @@ const HOUSE_KINDS: [house.Kind; 16] = [.Hall, .Kitchen, .Bedroom, .Dining, .Bath
 const FLAT_KINDS: [house.Kind; 12] = [.Hall, .Kitchen, .Bedroom, .Dining, .Bath, .Balcony, .Office, .Gym, .Utility, .Passage, .Custom, .Cutout]
 
 fn Ui.picture_tile(mut ui: Ui, r: house.Rect, plan: house.Plan, floor: i32, title: str, active: bool, action: Action) {
+    if r.bottom() < 0.0 || r.y > ui.height { return ui.target(r, action) }
     let lit = active || ui.hovers(r)
     ui.plate(r, active)
     ui.miniature_floor(plan, house.rect(r.x + 4.0, r.y + 4.0, r.w - 8.0, r.h - (if title == "" { 8.0 } else { 28.0 })), floor)
@@ -31,7 +32,7 @@ fn App.floor_tiles(app: App, mut ui: Ui, mut c: Column) {
 }
 
 fn App.other_layouts(app: App, mut ui: Ui, mut c: Column) {
-    if app.movable_rooms().len() < 2 { return }
+    if !app.has_movable_rooms() { return }
     let layouts = app.layouts
     ui.words("Other layouts", c.x, c.y + 13.0, Words { size: 15.0, bold: true })
     if layouts.options.len() == LAYOUT_CHOICES || layouts.skipped > 0 { ui.button(house.rect(c.right() - 84.0, c.y - 4.0, 84.0, 34.0), .Floor(.MoreLayouts), Button { title: "More", icon: .Some(.Rotate) }) }

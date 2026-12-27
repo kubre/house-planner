@@ -59,6 +59,9 @@ pub fn App.show_floor(mut app: App, floor: i32) {
 }
 
 fn App.replaced_floor(app: App, action: FloorAction) -> Option<house.Plan> {
+    if app.has_floor_choices() {
+        for choice in app.derived.choices { if choice.action == action { return .Some(choice.plan.clone()) } }
+    }
     let d = app.design
     match action {
         .Layout(idea) => d.plan.with_floor_replaced(d.floor, idea)
@@ -139,10 +142,7 @@ pub fn App.floor(mut app: App, action: FloorAction) {
             let next = app.layouts.choice(index) ?? return
             if app.change(next) { app.design.selected = .None }
         }
-        .MoreLayouts => {
-            let floor = app.design.floor
-            app.layouts.advance(app.design.plan, floor)
-        }
+        .MoreLayouts => { app.layouts.more = true }
         .KeepRoom(id) => app.layouts.toggle_kept(id)
         .Style(palette) => {
             let next = app.design.plan.clone()
