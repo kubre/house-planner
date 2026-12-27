@@ -19,6 +19,7 @@ pub struct Planner {
     pointed: Pointed = Pointed {}
     typing: Option<Field> = .None
     due: Option<f64> = .None
+    camera_start: f64 = 0.0
 }
 
 const PICTURE_TURN: f32 = 6.0
@@ -267,6 +268,11 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         if p.app.walk_view.moving { w.redraw() }
         return
     }
+    if p.camera_start > 0.0 {
+        if !p.app.is_looking_around() || p.app.walk_view.moving { p.camera_start = 0.0 }
+        else if w.drawing && p.app.light_picture.waits { return }
+        else if p.camera_start > w.time { return w.wake_after(p.camera_start - w.time) }
+    }
     if !(event is .Timer) {
         if event is .PointerReleased { .. } | .Touched { phase: .Up, .. } && !p.app.walk_view.moving && !p.app.is_looking_around() { p.app.light_picture.renderer.finish_motion() }
         if (p.app.walk_view.moving && starts_walk(event)) || (p.app.is_looking_around() && !p.app.waits_to_turn()) { p.app.light_picture.begin() }
@@ -368,6 +374,7 @@ pub fn Planner.picture(p: Planner) -> canvas.Image needs { light.Graphics } {
 
 pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, mut w: window.Window, draw_layout: (mut App, mut Ui) -> ()) -> window.Area needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     p.app.time = frame.time
+    p.camera_start = 0.0
     let walking = p.app.walk_view.moving
     let last_step = p.app.walk_view.time
     p.animate()
@@ -378,6 +385,10 @@ pub fn Planner.present(mut p: Planner, mut pixels: [u32], frame: window.Frame, m
     if !waiting_for_step && p.app.export_view.still is .None {
         if p.app.walk_view.moving {
             if p.app.picture_view() is .Some(view) && p.place_picture(view, mut w) { p.app.light_picture.begin() }
+        } else if frame.time > w.time && !p.app.touch && p.app.light_picture.waits && p.app.is_looking_around() && !p.app.waits_to_turn() {
+            let delay = p.app.light_picture.renderer.camera_delay(frame.time - w.time)
+            if delay > 0.0 { p.camera_start = w.time + delay }
+            w.wake_after(delay)
         } else if p.app.touch && p.app.light_picture.waits && (p.app.screen is .Walk || p.app.shows_model()) {
             p.app.light_picture.begin()
         }

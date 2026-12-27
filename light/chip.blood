@@ -928,6 +928,12 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, now: u64) needs { Graph
 
 fn Renderer.fitting_step(r: Renderer, seconds: f32) -> u64 { (r.step.to_f32() * (seconds / r.chip.took.at_least(1e-4)).sqrt()).to_u64() }
 
+pub fn Renderer.camera_delay(r: Renderer, interval: f64) -> f64 {
+    if !r.live || r.chip.event == 0 || !r.chip.flights.is_empty() || interval > 0.04 { return 0.0 }
+    let cost = r.chip.took.to_f64()
+    if cost > 0.0 { (interval - cost - 0.00025).max(0.0) } else { 0.0 }
+}
+
 fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.took = if r.chip.took == 0.0 { seconds } else { r.chip.took + (seconds.at_most(1.5 * r.chip.took) - r.chip.took) * 0.2 }
     r.chip.steady += 1
@@ -941,8 +947,9 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
         r.chip.took *= (smaller * smaller).to_f32() / (r.step * r.step).to_f32()
         r.step = smaller
         r.chip.steady = 0
-    } else if r.chip.steady % TRIAL == 0 && r.step < FULL_STEP {
-        if r.fitting_step(spare) > r.step { r.step += 1 }
+    } else if r.step < FULL_STEP {
+        let interval = if r.chip.took < spare * 0.7 { TRIAL / 3 } else { TRIAL }
+        if r.chip.steady % interval == 0 && r.fitting_step(spare) > r.step { r.step += 1 }
     }
 }
 
