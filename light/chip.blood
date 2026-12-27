@@ -126,21 +126,23 @@ fn floor_offset(feet: f32) -> u64 { std.num.min((feet * 512.0).round().to_u64(),
 
 fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
     if w.porch is .Some(lamp) { sources.porch(lamp) } else { for _ in 0..16 { sources.count(0) } }
-    let next: u64 = 1
     for i in 0..w.rooms.len() {
         let r = w.rooms[i]
         let s = w.sources(i.to_u16())
         let gain: f32 = match r.dimmer { .Normal => 1.0, .Dim => 0.5, .Bright => 1.5, .Off => 0.0 }
         for value in [r.x, r.y, r.width, r.depth, r.base, gain] { rooms.number(value) }
         rooms.count(if r.enclosed { 1 } else { 0 })
-        rooms.count(if w.is_portal(i.to_u16()) { 1 } else { 0 })
-        rooms.count(if r.enclosed { next } else { 0 })
-        rooms.count(std.num.min(s.count(), MOST_SOURCES))
+        rooms.count(if s.portal { 1 } else { 0 })
+        rooms.count(s.first)
+        rooms.count(s.count)
         rooms.number(r.height)
         rooms.count(floor_offset(r.x - r.floor_x) | (floor_offset(r.y - r.floor_y) << 16))
-        if !r.enclosed { continue }
-        next += s.count()
-        for k in 0..s.lamps {
+    }
+    for i in 1..w.emitters.len() {
+        let source = w.emitters[i]
+        if source is .Lamp { room, slot } {
+            let r = w.rooms[room.to_u64()]
+            let k = slot.to_u64()
             sources.vector(r.lamp_place(k))
             sources.number(r.lamp_power(k, w.hour))
             sources.vector(all(0.0))
@@ -150,9 +152,9 @@ fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
             sources.number(if k == 0 { 0.55 } else { 0.24 })
             sources.number(if k == 0 { 0.06 } else { 0.75 })
             sources.address(0)
-        }
-        for k in 0..s.windows {
-            let o = r.windows[k]
+        } else if source is .Window { room, slot } {
+            let r = w.rooms[room.to_u64()]
+            let o = r.windows[slot.to_u64()]
             let middle = r.window_point(o, 0.5, 0.5)
             sources.vector(middle)
             sources.number(4.0 * o.radius * o.half_height)
@@ -163,8 +165,7 @@ fn World.pack_rooms(w: World, mut rooms: Packer, mut sources: Packer) {
             sources.number(o.radius.at_least(o.half_height))
             sources.number(0.0)
             sources.address(0)
-        }
-        if s.porch && w.porch is .Some(lamp) { sources.porch(lamp) }
+        } else if w.porch is .Some(lamp) { sources.porch(lamp) }
     }
 }
 

@@ -287,7 +287,7 @@ fn World.bounced(w: World, f: Field, origin: simd<f32, 4>, direction: simd<f32, 
 }
 
 @inline fn World.is_portal(w: World, room: u16) -> bool {
-    w.ceilings && room != NOWHERE && w.rooms[room.to_u64()].enclosed && w.rooms[room.to_u64()].windows.len() > 0
+    room != NOWHERE && w.illumination[room.to_u64()].portal
 }
 
 fn World.open_sky(w: World, sky: Sky, d: simd<f32, 4>, room: u16) -> simd<f32, 4> {
@@ -350,7 +350,7 @@ fn World.probe(w: World, f: Field, index: u64) -> Probe {
     }
     let s = w.sources(room)
     let tries = f.samples.len() / 12
-    for i in 0..std.num.min(s.count(), MOST_SOURCES) {
+    for i in 0..s.count {
         for j in 0..tries {
             let c = chance(j, 7 + i)
             let b = w.beacon(f.sky, s, i, p, c.a, c.b, (j.to_f32() + 0.5) / tries.to_f32())

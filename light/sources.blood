@@ -3,14 +3,15 @@ namespace light
 const MOST_SOURCES: u64 = 32
 
 @derive(Copy)
-struct Sources {
-    room: u16
-    lamps: u64
-    windows: u64
-    porch: bool
-}
+enum Emitter { Lamp { room: u16, slot: u16 }, Window { room: u16, slot: u16 }, Porch }
 
-@inline fn Sources.count(s: Sources) -> u64 { s.lamps + s.windows + if s.porch { 1 } else { 0 } }
+@derive(Copy)
+struct Sources {
+    first: u64 = 0
+    count: u64 = 0
+    portal: bool = false
+    limited: bool = false
+}
 
 @derive(Copy)
 struct Beacon {
@@ -21,14 +22,51 @@ struct Beacon {
     glossy: bool
 }
 
-fn World.sources(w: World, room: u16) -> Sources {
-    if room != NOWHERE && w.rooms[room.to_u64()].enclosed {
-        let r = room.to_u64()
-        let lamps = if w.rooms[r].dimmer == .Off { 0 } else { std.num.min(w.rooms[r].lamps.len() + if w.rooms[r].overhead { 1 } else { 0 }, 24) }
-        let windows = if w.ceilings { w.rooms[r].windows.len() } else { 0 }
-        return Sources { room, lamps, windows, porch: !w.ceilings && w.porch is .Some(_) }
+fn World.add_sources(mut w: World, mut s: Sources, index: u64) {
+    let r = w.rooms[index]
+    let lamps = if r.dimmer == .Off { 0 } else { std.num.min(r.lamps.len() + if r.overhead { 1 } else { 0 }, 24) }
+    let windows = if w.ceilings { r.windows.len() } else { 0 }
+    if windows > 0 { s.portal = true }
+    let fixtures = std.num.min(lamps, MOST_SOURCES - s.count)
+    let openings = std.num.min(windows, MOST_SOURCES - s.count - fixtures)
+    for i in 0..fixtures { w.emitters.push(.Lamp { room: index.to_u16(), slot: i.to_u16() }) }
+    for i in 0..openings { w.emitters.push(.Window { room: index.to_u16(), slot: i.to_u16() }) }
+    s.count += fixtures + openings
+    if fixtures < lamps || openings < windows { s.limited = true }
+}
+
+fn World.collect_sources(mut w: World) {
+    if w.rooms.is_empty() && w.porch is .None { return }
+    w.emitters.push(.Porch)
+    w.illumination.reserve(w.rooms.len())
+    for i in 0..w.rooms.len() {
+        if !w.rooms[i].enclosed {
+            w.illumination.push(w.sources(NOWHERE))
+            continue
+        }
+        let group = w.rooms[i].light_group
+        if group is .Some(root) && root.to_u64() < i && !w.illumination[root.to_u64()].limited {
+            let shared = w.illumination[root.to_u64()]
+            w.illumination.push(shared)
+            continue
+        }
+        let s = Sources { first: w.emitters.len() }
+        w.add_sources(mut s, i)
+        if group is .Some(root) {
+            for j in root.to_u64()..w.rooms.len() {
+                if j != i && w.rooms[j].light_group == group { w.add_sources(mut s, j) }
+            }
+        }
+        if !w.ceilings && w.porch is .Some(_) && s.count < MOST_SOURCES {
+            w.emitters.push(.Porch)
+            s.count += 1
+        }
+        w.illumination.push(s)
     }
-    Sources { room, lamps: 0, windows: 0, porch: w.porch is .Some(_) }
+}
+
+@inline fn World.sources(w: World, room: u16) -> Sources {
+    if room == NOWHERE { Sources { count: if w.porch is .Some(_) { 1 } else { 0 } } } else { w.illumination[room.to_u64()] }
 }
 
 fn Hour.evening(h: Hour) -> f32 { match h { .Day => 0.5, .Sunset => 0.8, .Night => 1.0 } }
@@ -63,16 +101,18 @@ fn Room.window_point(r: Room, w: Window, u: f32, v: f32) -> simd<f32, 4> {
 }
 
 fn World.weight(w: World, s: Sources, i: u64, p: simd<f32, 4>, n: simd<f32, 4>, sky: f32) -> f32 {
-    if i < s.lamps {
-        let r = s.room.to_u64()
-        let to = w.rooms[r].lamp_place(i) - p
+    let source = w.emitters[s.first + i]
+    if source is .Lamp { room, slot } {
+        let r = room.to_u64()
+        let k = slot.to_u64()
+        let to = w.rooms[r].lamp_place(k) - p
         let square = to.dot(to)
         let slope = to.dot(n) / square.sqrt()
-        return (slope + 0.12).at_least(0.0) * w.rooms[r].lamp_power(i, w.hour) / (square + 0.6) * 0.8
+        return (slope + 0.12).at_least(0.0) * w.rooms[r].lamp_power(k, w.hour) / (square + 0.6) * 0.8
     }
-    if i < s.lamps + s.windows {
-        let r = s.room.to_u64()
-        let o = w.rooms[r].windows[i - s.lamps]
+    if source is .Window { room, slot } {
+        let r = room.to_u64()
+        let o = w.rooms[r].windows[slot.to_u64()]
         let to = w.rooms[r].window_point(o, 0.5, 0.5) - p
         let square = to.dot(to)
         let size = 1.0 / square.sqrt()
@@ -90,23 +130,25 @@ fn World.weight(w: World, s: Sources, i: u64, p: simd<f32, 4>, n: simd<f32, 4>, 
 
 fn World.beacon(w: World, sky: Sky, s: Sources, i: u64, p: simd<f32, 4>, u: f32, v: f32, lift: f32) -> Beacon {
     let dark = Beacon { direction: vec3(0.0, 0.0, 1.0), power: all(0.0), reach: 0.0, skip: 0, glossy: true }
-    if i < s.lamps {
-        let r = s.room.to_u64()
-        let radius = (if i == 0 { 0.55 } else { 0.24 }) * u.sqrt()
+    let source = w.emitters[s.first + i]
+    if source is .Lamp { room, slot } {
+        let r = room.to_u64()
+        let k = slot.to_u64()
+        let radius = (if k == 0 { 0.55 } else { 0.24 }) * u.sqrt()
         let (sine, cosine) = std.f32.sin_cos(6.2831853 * v)
-        let to = w.rooms[r].lamp_place(i) + vec3(radius * cosine, radius * sine, if i == 0 { 0.0 } else { 0.3 * (lift - 0.5) }) - p
+        let to = w.rooms[r].lamp_place(k) + vec3(radius * cosine, radius * sine, if k == 0 { 0.0 } else { 0.3 * (lift - 0.5) }) - p
         let square = to.dot(to)
         let far = square.sqrt()
         let direction = to.scaled(1.0 / far)
-        let power = w.rooms[r].lamp_power(i, w.hour) / (square + 0.05)
-        if i == 0 { power *= unit_clamp(direction.z() * 1.1) }
-        let tint = if w.hour == .Day && i == 0 { vec3(1.0, 0.88, 0.74) } else { vec3(1.0, 0.77, 0.52) }
-        let reach = far - if i == 0 { 0.06 } else { 0.75 }
+        let power = w.rooms[r].lamp_power(k, w.hour) / (square + 0.05)
+        if k == 0 { power *= unit_clamp(direction.z() * 1.1) }
+        let tint = if w.hour == .Day && k == 0 { vec3(1.0, 0.88, 0.74) } else { vec3(1.0, 0.77, 0.52) }
+        let reach = far - if k == 0 { 0.06 } else { 0.75 }
         return Beacon { direction, power: tint.scaled(power), reach, skip: CANOPY_FACE | GLASS_FACE | LAMP_FACE, glossy: true }
     }
-    if i < s.lamps + s.windows {
-        let r = s.room.to_u64()
-        let o = w.rooms[r].windows[i - s.lamps]
+    if source is .Window { room, slot } {
+        let r = room.to_u64()
+        let o = w.rooms[r].windows[slot.to_u64()]
         let to = w.rooms[r].window_point(o, u, v) - p
         let square = to.dot(to)
         let direction = to.scaled(1.0 / square.sqrt())
@@ -134,7 +176,7 @@ fn World.beacon(w: World, sky: Sky, s: Sources, i: u64, p: simd<f32, 4>, u: f32,
 struct Choice { source: u64, share: f32 }
 
 fn World.choose(w: World, s: Sources, p: simd<f32, 4>, n: simd<f32, 4>, sky: f32, pick: f32) -> Option<Choice> {
-    let count = std.num.min(s.count(), MOST_SOURCES)
+    let count = s.count
     if count == 0 { return .None }
     let weights: [f32; 32] = [0.0; 32]
     let total: f32 = 0.0

@@ -9,6 +9,8 @@ struct World {
     still: Extent = Extent { faces: 0, curves: 0, leaves: 0 }
     tones: Vec<f32> = []
     rooms: Vec<Room> = []
+    emitters: Vec<Emitter> = []
+    illumination: Vec<Sources> = []
     shafts: Vec<Shaft> = []
     porch: Option<Lamp> = .None
     hour: Hour = .Day
@@ -60,6 +62,7 @@ fn World.of(mut scene: Scene) -> World needs { std.tasks.Tasks } {
         tones: decoding_table(), rooms: std.mem.take(mut scene.rooms), shafts: std.mem.take(mut scene.shafts), porch: scene.porch, hour: scene.hour, sun: scene.sun
         extent: scene.extent, key: scene.light_key, ground: scene.ground, floor: scene.floor, ceilings: scene.ceilings, overhead: scene.overhead
     }
+    w.collect_sources()
     w.dress(scene.mesh)
     w.still = Extent { faces: scene.mesh.faces.len(), curves: w.shapes.curves.len(), leaves: scene.mesh.leaves.len() }
     w

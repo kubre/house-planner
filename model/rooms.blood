@@ -144,6 +144,22 @@ fn mounts_of(room: house.Space, walls: [house.Wall; 4], set: house.Fittings) -> 
     found
 }
 
+fn Builder.share_light(mut b: Builder, other: i32) {
+    let .Some(previous) = b.room_ids.find_index({ id => id == other }) else { return }
+    let current = b.rooms.len() - 1
+    if previous == current || !b.rooms[previous].enclosed { return }
+    let a = b.rooms[previous].light_group ?? previous.to_u16()
+    let c = b.rooms[current].light_group ?? current.to_u16()
+    if a == c { return }
+    let group: Option<u16> = .Some(std.num.min(a, c))
+    let joined: Option<u16> = .Some(std.num.max(a, c))
+    b.rooms[previous].light_group = group
+    b.rooms[current].light_group = group
+    if joined != .Some(current.to_u16()) {
+        for room in mut b.rooms { if room.light_group == joined { room.light_group = group } }
+    }
+}
+
 fn Builder.inner_walls(mut b: Builder, p: house.Plan, picture: Picture, s: house.Space, walls: [house.Wall; 4], mut mounts: Mounts, floor: f64) {
     for side in house.SIDES { b.inner_wall(p, picture, s, side, walls[side.index()], mut mounts, floor) }
 }
@@ -187,6 +203,7 @@ fn Builder.inner_wall(mut b: Builder, p: house.Plan, picture: Picture, s: house.
         }
         if last { break }
         let door = wall.doors[i]
+        if door.kind == .NoPartition && door.other > 0 { b.share_light(door.other) }
         let gap = house.span(stop, x.max(door.at.end))
         x = gap.end
         let other: Option<i32> = if door.other > 0 { .Some(door.other) } else { .None }

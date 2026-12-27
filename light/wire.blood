@@ -54,7 +54,8 @@ fn Packer.scene(mut p: Packer, scene: Scene) {
         p.number(r.floor_y)
         p.number(r.light_x)
         p.number(r.light_y)
-        p.count(if r.overhead { 1 } else { 0 })
+        let group = if r.light_group is .Some(i) { i.to_u64() + 1 } else { 0 }
+        p.count(group * 2 + if r.overhead { 1 } else { 0 })
         p.count(r.windows.len())
         for w in r.windows {
             p.count(w.side.index())
@@ -161,7 +162,9 @@ fn Unpacker.room(mut p: Unpacker) -> Room {
     room.floor_y = p.number()
     room.light_x = p.number()
     room.light_y = p.number()
-    room.overhead = p.count() == 1
+    let lighting = p.count()
+    room.overhead = lighting % 2 == 1
+    if lighting >= 2 { room.light_group = .Some((lighting / 2 - 1).to_u16()) }
     for _ in 0..p.count() {
         let side = Side.of(p.count())
         let center = p.number()
