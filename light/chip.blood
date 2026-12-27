@@ -586,13 +586,29 @@ fn pass_words(tick: u64, count: u64, first: bool) -> Vec<u32> {
     p.data
 }
 
+fn Chip.share_storage(mut c: Chip, table: Table, address: u64) needs { Graphics } {
+    let handle = c.store(table).handle
+    if handle != 0 { Graphics.release(handle) }
+    c.stores[table.index()] = Store { address }
+}
+
 fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
-    let shrink = f.coarse > 1 && shown.supports_turn()
     if f.coarse > 1 {
-        c.fit(.Planes, count * 20 + std.num.max(spread * 16, count * 2), shrink)
-        c.fit(.Places, count * 12, shrink)
+        let normal_offset = count * 20 + std.num.max(spread * 16, count * 2)
+        let plane_bytes = normal_offset + count * 4
+        let position_bytes = count * 16
+        let combined = plane_bytes + position_bytes
+        let shrink = c.steady >= 2 * TRIAL && shown.supports_turn() && c.store(.Planes).size > 2 * combined
+        c.fit(.Planes, if shrink { combined } else { plane_bytes }, shrink)
+        let planes = c.store(.Planes)
+        let positions = c.store(.Places)
+        c.share_storage(.Normals, planes.address + normal_offset)
+        if planes.size >= combined && (positions.handle == 0 || (shown.supports_turn() && positions.size > 2 * position_bytes)) {
+            c.share_storage(.Places, planes.address + plane_bytes)
+        } else { c.fit(.Places, position_bytes) }
+        c.share_storage(.Leans, c.store(.Places).address + count * 12)
         c.fit(.Picture, shown.width * shown.height * 4)
         c.fit(.NextHistory, std.num.max(shown.width * shown.height, count) * 8)
         c.stores[Table.Edges.index()] = Store { address: c.store(.NextHistory).address }
@@ -600,9 +616,9 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs
         c.stores[Table.Edges.index()] = Store {}
         c.fit(.Planes, count * 96)
         c.fit(.Places, count * 16)
+        c.fit(.Normals, count * 4)
+        c.fit(.Leans, count * 4)
     }
-    c.fit(.Normals, count * 4, shrink)
-    c.fit(.Leans, count * 4, shrink)
     c.fit(.Guides, spread * 24)
     let stride = f.stride()
     let trails = (f.wide / stride) * (f.high / stride) * 32
