@@ -150,7 +150,18 @@ pub fn blocks_step(r: Rect, a: Point, b: Point) -> bool {
     let right = r.right() + radius
     let base = r.bottom() + radius
     if (a.x <= left && b.x <= left) || (a.x >= right && b.x >= right) || (a.y <= top && b.y <= top) || (a.y >= base && b.y >= base) { return false }
-    if gap_to(r, a) < radius || gap_to(r, b) < radius { return true }
+    r.too_close(a) || r.too_close(b) || crosses_obstacle(r, a, b)
+}
+
+fn Rect.too_close(r: Rect, at: Point) -> bool {
+    let radius = PERSON_RADIUS - EPSILON
+    let x = (r.x - at.x).max(at.x - r.right()).max(0.0)
+    let y = (r.y - at.y).max(at.y - r.bottom()).max(0.0)
+    x * x + y * y < radius * radius
+}
+
+fn crosses_obstacle(r: Rect, a: Point, b: Point) -> bool {
+    let radius = PERSON_RADIUS - EPSILON
     let x = b.x - a.x
     let y = b.y - a.y
     let square = x * x + y * y
@@ -184,18 +195,34 @@ fn crosses_cut(plot: Plot, from: Point, to: Point) -> bool {
     if plot.cut.front { at > c.y + EPSILON } else { at < c.y - EPSILON }
 }
 
+fn Walkway.clear_at(w: Walkway, at: Point) -> bool {
+    let radius = PERSON_RADIUS - EPSILON
+    for r in w.obstacles {
+        if r.x < at.x + radius && r.y < at.y + radius && r.right() > at.x - radius && r.bottom() > at.y - radius && r.too_close(at) { return false }
+    }
+    true
+}
+
 pub fn Walkway.is_clear(w: Walkway, p: Plan, from: Point, to: Point) -> bool {
-    let left = from.x.min(to.x) - PERSON_RADIUS
-    let right = from.x.max(to.x) + PERSON_RADIUS
-    let top = from.y.min(to.y) - PERSON_RADIUS
-    let base = from.y.max(to.y) + PERSON_RADIUS
-    for r in w.obstacles { if r.x < right && r.y < base && r.x + r.w > left && r.y + r.h > top && blocks_step(r, from, to) { return false } }
+    if from == to { w.clear_at(from) } else { w.clear_segment(p, from, to, false) }
+}
+
+fn Walkway.clear_segment(w: Walkway, p: Plan, from: Point, to: Point, clear_ends: bool) -> bool {
+    let radius = PERSON_RADIUS - EPSILON
+    let left = from.x.min(to.x) - radius
+    let right = from.x.max(to.x) + radius
+    let top = from.y.min(to.y) - radius
+    let base = from.y.max(to.y) + radius
+    for r in w.obstacles {
+        if r.x >= right || r.y >= base || r.right() <= left || r.bottom() <= top { continue }
+        if !clear_ends && (r.too_close(from) || r.too_close(to)) { return false }
+        if crosses_obstacle(r, from, to) { return false }
+    }
     !crosses_cut(p.plot, from, to)
 }
 
 pub fn Walkway.is_free(w: Walkway, p: Plan, at: Point) -> bool {
-    if !is_walkable(p.plot, at, w.level) || (w.level > 0 && room_at(p, w.level, at) is .None) { return false }
-    w.is_clear(p, at, at)
+    is_walkable(p.plot, at, w.level) && (w.level == 0 || room_at(p, w.level, at) is .Some(_)) && w.clear_at(at)
 }
 
 pub fn landing(s: Space, run: StairRun, upper: bool) -> Rect {

@@ -1,10 +1,7 @@
 namespace house
 
-@derive(Copy, Eq)
-enum Standing { Unknown, Free, Reached, Barred }
-
 @derive(Copy)
-struct Stop { place: Point, distance: f64 = 1e30, remainder: f64, previous: u64 = 0, state: Standing = .Unknown }
+struct Stop { place: Point, distance: f64 = 1e30, remainder: f64 = 0.0, previous: u64 = 0, reached: bool = false }
 
 fn is_past_corner(plot: Plot, at: Point) -> bool { (at.x < 0.0 || at.x > plot.width) && (at.y < 0.0 || at.y > plot.depth()) }
 
@@ -31,28 +28,38 @@ fn follows_bends(plot: Plot, from: Point, to: Point) -> bool {
     true
 }
 
-fn Walkway.leads(w: Walkway, p: Plan, from: Point, to: Point) -> bool {
-    if !w.is_clear(p, from, to) { return false }
+fn Walkway.leads(w: Walkway, p: Plan, from: Point, to: Point, clear_ends: bool = false) -> bool {
+    if !w.clear_segment(p, from, to, clear_ends) { return false }
     w.level > 0 || p.plot.shape != .Rectangle || (!is_past_corner(p.plot, from) && !is_past_corner(p.plot, to)) || follows_bends(p.plot, from, to)
 }
 
 pub fn Walkway.route(w: Walkway, p: Plan, from: Point, to: Point) -> Option<Vec<Point>> {
     if w.leads(p, from, to) { return .Some([to]) }
-    let direct = w.search(p, from, to, false)
-    if direct is .Some(_) { direct } else { w.search(p, from, to, true) }
+    if !w.clear_at(from) || !w.clear_at(to) { return .None }
+    let reverse = false
+    for rounded in [false, true] {
+        let start = if reverse { to } else { from }
+        let goal = if reverse { from } else { to }
+        let stops: Vec<Stop> = [Stop { place: start, distance: 0.0, reached: true }, Stop { place: goal }]
+        w.each_turn(p, from, to, rounded) { place =>
+            if w.is_free(p, place) { stops.push(Stop { place, remainder: place.distance(goal) }) }
+        }
+        if w.search(p, mut stops, reverse) is .Some(path) { return .Some(path) }
+        if !rounded { reverse = stops.count({ s => s.reached }) * 2 > stops.len() }
+    }
+    .None
 }
 
-fn Walkway.turning_points(w: Walkway, p: Plan, from: Point, to: Point, rounded: bool) -> Vec<Point> {
-    let points: Vec<Point> = []
+fn Walkway.each_turn(w: Walkway, p: Plan, from: Point, to: Point, rounded: bool, visit: |Point| -> () from {}) {
     let plot = p.plot
-    if plot.shape == .Corner { points.push(plot.cut_point(.Land)) }
+    if plot.shape == .Corner { visit(plot.cut_point(.Land)) }
     if w.level == 0 && plot.shape == .Rectangle && (is_past_corner(plot, from) || is_past_corner(plot, to)) {
         for side in SIDES {
             let .Some(approach) = plot.road_approach(side) else { continue }
             let edge = plot.site_edge(side)
             let end = if approach.side == side.next() { edge.length } else { 0.0 }
-            points.push(edge.at(end, -plot.edge(side).road_width * 0.5))
-            if approach.width * 0.5 > PERSON_RADIUS + 0.1 { points.push(edge.at(end, -approach.transition * 0.5 - PERSON_RADIUS - 0.08)) }
+            visit(edge.at(end, -plot.edge(side).road_width * 0.5))
+            if approach.width * 0.5 > PERSON_RADIUS + 0.1 { visit(edge.at(end, -approach.transition * 0.5 - PERSON_RADIUS - 0.08)) }
         }
     }
     let out = PERSON_RADIUS + 0.014
@@ -60,19 +67,28 @@ fn Walkway.turning_points(w: Walkway, p: Plan, from: Point, to: Point, rounded: 
         for corner in [point(-1.0, -1.0), point(1.0, -1.0), point(-1.0, 1.0), point(1.0, 1.0)] {
             let x = if corner.x > 0.0 { r.right() } else { r.x }
             let y = if corner.y > 0.0 { r.bottom() } else { r.y }
-            points.push(point(x + corner.x * out, y + corner.y * out))
+            visit(point(x + corner.x * out, y + corner.y * out))
             if !rounded { continue }
-            points.push(point(x + corner.x * out, y + corner.y * out * 0.27))
-            points.push(point(x + corner.x * out * 0.74, y + corner.y * out * 0.74))
-            points.push(point(x + corner.x * out * 0.27, y + corner.y * out))
+            visit(point(x + corner.x * out, y + corner.y * out * 0.27))
+            visit(point(x + corner.x * out * 0.74, y + corner.y * out * 0.74))
+            visit(point(x + corner.x * out * 0.27, y + corner.y * out))
         }
     }
-    points
 }
 
-fn Walkway.search(w: Walkway, p: Plan, from: Point, to: Point, rounded: bool) -> Option<Vec<Point>> {
-    let stops: Vec<Stop> = [Stop { place: from, distance: 0.0, remainder: from.distance(to), state: .Reached }, Stop { place: to, remainder: 0.0, state: .Free }]
-    for place in w.turning_points(p, from, to, rounded) { stops.push(Stop { place, remainder: place.distance(to) }) }
+fn Walkway.connects(w: Walkway, p: Plan, a: Point, b: Point, reverse: bool) -> bool {
+    if reverse { w.leads(p, b, a, true) } else { w.leads(p, a, b, true) }
+}
+
+fn Stop.may_improve(s: Stop, here: Stop) -> bool {
+    let limit = s.distance - here.distance
+    if limit <= 0.0 { return false }
+    let x = here.place.x - s.place.x
+    let y = here.place.y - s.place.y
+    x * x + y * y <= limit * limit
+}
+
+fn Walkway.search(w: Walkway, p: Plan, mut stops: Vec<Stop>, reverse: bool) -> Option<Vec<Point>> {
     let current: u64 = 0
     while current != 1 {
         let here = stops[current]
@@ -80,15 +96,10 @@ fn Walkway.search(w: Walkway, p: Plan, from: Point, to: Point, rounded: bool) ->
         let estimate: f64 = 1e29
         for i in 1..stops.len() {
             let s = stops[i]
-            if s.state is .Reached | .Barred { continue }
-            let length = here.distance + here.place.distance(s.place)
-            if length < s.distance - EPSILON && length + s.remainder < stops[1].distance {
-                if s.state == .Unknown {
-                    s.state = if w.is_free(p, s.place) { .Free } else { .Barred }
-                    stops[i].state = s.state
-                    if s.state == .Barred { continue }
-                }
-                if w.leads(p, here.place, s.place) {
+            if s.reached { continue }
+            if s.may_improve(here) && w.connects(p, here.place, s.place, reverse) {
+                let length = here.distance + here.place.distance(s.place)
+                if length < s.distance - EPSILON && length + s.remainder < stops[1].distance {
                     s.distance = length
                     stops[i].distance = length
                     stops[i].previous = current
@@ -99,12 +110,14 @@ fn Walkway.search(w: Walkway, p: Plan, from: Point, to: Point, rounded: bool) ->
             nearest = .Some(i)
         }
         current = nearest?
-        stops[current].state = .Reached
+        stops[current].reached = true
     }
     let route: Vec<Point> = []
     while current != 0 {
-        route.push(stops[current].place)
-        current = stops[current].previous
+        let previous = stops[current].previous
+        route.push(stops[if reverse { previous } else { current }].place)
+        current = previous
     }
+    if reverse { route.reverse() }
     .Some(move route)
 }
