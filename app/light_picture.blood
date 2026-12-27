@@ -33,6 +33,8 @@ struct ShownPicture {
 }
 
 const LATE: f64 = 0.5
+const TURN_RESERVE: f32 = 0.6
+const TURN_ACCEPT: f32 = 0.4
 
 struct Awaited { plan: house.Plan, view: PictureView, since: f64 }
 
@@ -139,8 +141,13 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     p.scale = scale
     if view.picture.scope is .Inside { .. } && p.renderer.interactive() {
         if suits && p.drawn && p.is_ready(view) && p.shown.view.horizontal_margin > 0 {
-            let coverage = p.shown.project(next)
-            if p.done && coverage > 0.6 { return }
+            let (projection, coverage) = project_turn(p.shown.view, next, p.shown.image.width, p.shown.image.height)
+            if coverage > 0.0 {
+                if projection is .Some(_) || p.shown.projection is .Some(_) { p.shown.revision += 1 }
+                p.shown.projection = projection
+                p.shown.aim = .Some(next.camera)
+                if p.done && coverage > TURN_RESERVE { return }
+            }
         }
         next.extend()
     }
@@ -180,6 +187,26 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
     p.part = progress.part.to_f64()
     let view = p.view ?? return progress
     if progress.fresh && (!p.steady || p.part >= FIRST_PLAN_PART) {
+        let incoming = p.renderer.picture_view()
+        let turn: Option<canvas.Projection> = .None
+        let aim: Option<light.Camera> = .None
+        if incoming.horizontal_margin > 0 {
+            let target = view.viewport(p.scale)
+            let (width, height) = p.renderer.picture_size()
+            let (projection, coverage) = project_turn(incoming, target, width, height)
+            if !progress.done {
+                if coverage == 0.0 && p.drawn && p.shown.aim is .Some(last) && same_eye(last, target.camera) && same_eye(incoming.camera, target.camera) &&
+                    angular_distance(last, target.camera) < angular_distance(incoming.camera, target.camera) {
+                    return light.Progress { fresh: false, ..progress }
+                }
+                if coverage > TURN_ACCEPT && p.renderer.accept_turn() {
+                    progress.done = true
+                    p.done = true
+                }
+            }
+            turn = projection
+            aim = .Some(if coverage > 0.0 { target.camera } else { incoming.camera })
+        }
         p.count += 1
         p.waits = true
         let renewed = !p.drawn && p.renderer.is_placed()
@@ -191,23 +218,12 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.drawn = p.drawn || renewed
         let held = light.Picture { width: p.shown.image.width, height: p.shown.image.height, pixels: std.mem.take(mut p.shown.image.pixels) }
         p.renderer.exchange_picture(mut held, mut p.shown.display)
-        p.shown.view = p.renderer.picture_view()
+        p.shown.view = incoming
         p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, p.shown.view.camera.perspective)
         p.shown.scope = view.picture.scope
-        let previous = std.mem.take(mut p.shown.aim)
-        p.shown.projection = .None
+        p.shown.aim = aim
+        p.shown.projection = turn
         p.shown.revision = 0
-        if p.shown.view.horizontal_margin > 0 {
-            let target = view.viewport(p.scale)
-            let coverage = p.shown.project(target)
-            if !progress.done && coverage == 0.0 && previous is .Some(last) {
-                let camera = p.shown.view.camera
-                if last.x == target.camera.x && last.y == target.camera.y && last.z == target.camera.z &&
-                    angular_distance(last, target.camera) < angular_distance(camera, target.camera) {
-                    let _ = p.shown.project(light.View { camera: last, ..target })
-                }
-            }
-        }
     }
     p.outdated_since = if p.drawn { .None } else { .Some(p.outdated_since ?? time) }
     p.late = p.outdated_since is .Some(since) && time - since > LATE
@@ -344,29 +360,26 @@ fn projected_column(a: light.Camera, b: light.Camera, x: f32, y: f32, z: f32) ->
     light.vec3(side * a.scale + (a.offset_x - 0.5) * depth, down * a.scale + (a.offset_y - 0.5) * depth, depth)
 }
 
-fn ShownPicture.project(mut p: ShownPicture, target: light.View) -> f32 {
-    let a = p.view.camera
+fn same_eye(a: light.Camera, b: light.Camera) -> bool {
+    a.perspective && b.perspective && a.x == b.x && a.y == b.y && a.z == b.z && a.scale == b.scale
+}
+
+fn project_turn(view: light.View, target: light.View, width: u64, height: u64) -> (Option<canvas.Projection>, f32) {
+    let a = view.camera
     let b = target.camera
-    let dx = p.view.horizontal_margin
-    let dy = p.view.vertical_margin
-    if !a.perspective || !b.perspective || a.x != b.x || a.y != b.y || a.z != b.z || a.scale != b.scale ||
-        target.width + 2 * dx != p.view.width || target.height + 2 * dy != p.view.height ||
-        a.offset_x != b.offset_x + dx.to_f32() || a.offset_y != b.offset_y + dy.to_f32() { return 0.0 }
-    if a.sine == b.sine && a.cosine == b.cosine && a.rise == b.rise && a.run == b.run {
-        if p.projection is .Some(_) { p.projection = .None; p.aim = .None; p.revision += 1 }
-        return 1.0
-    }
-    let by = p.image.width.to_f32() / p.view.width.to_f32()
+    let dx = view.horizontal_margin
+    let dy = view.vertical_margin
+    if !same_eye(a, b) || target.width + 2 * dx != view.width || target.height + 2 * dy != view.height ||
+        a.offset_x != b.offset_x + dx.to_f32() || a.offset_y != b.offset_y + dy.to_f32() { return (.None, 0.0) }
+    if a.sine == b.sine && a.cosine == b.cosine && a.rise == b.rise && a.run == b.run { return (.None, 1.0) }
+    let by = width.to_f32() / view.width.to_f32()
     let source = a.sized(by)
     let projection = canvas.Projection {
         origin: projected_column(source, b, 0.5 - b.offset_x, 0.5 - b.offset_y, b.scale)
         across: projected_column(source, b, 1.0, 0.0, 0.0)
         down: projected_column(source, b, 0.0, 1.0, 0.0)
     }
-    let margin = projection.margin(target.width, target.height, p.image.width, p.image.height)
-    if margin < 1.5 { return 0.0 }
-    p.projection = .Some(projection)
-    p.aim = .Some(b)
-    p.revision += 1
-    margin / (std.num.min(dx, dy).to_f32() * by)
+    let margin = projection.margin(target.width, target.height, width, height)
+    if margin < 1.5 { return (.None, 0.0) }
+    (.Some(projection), margin / (std.num.min(dx, dy).to_f32() * by))
 }

@@ -192,6 +192,16 @@ pub fn Renderer.picture(r: Renderer) -> view Picture { r.front }
 
 pub fn Renderer.picture_view(r: Renderer) -> View { r.front_view }
 
+pub fn Renderer.picture_size(r: Renderer) -> (u64, u64) {
+    if r.chip.finished { (r.front_view.width, r.front_view.height) } else { (r.front.width, r.front.height) }
+}
+
+pub fn Renderer.accept_turn(mut r: Renderer) -> bool {
+    if !r.chip.finished || r.renewed || r.edition != r.shown_edition || r.parts is .Some(_) || !r.is_placed() { return false }
+    r.view = r.shown
+    true
+}
+
 pub struct Display {
     store: Store = Store {}
     count: u64 = 0
