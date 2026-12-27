@@ -192,6 +192,19 @@ pub fn Projection.margin(p: Projection, width: u64, height: u64, source_width: u
     margin
 }
 
+@inline(always) @overflow(wrap)
+fn bilinear(upper_left: u32, upper_right: u32, lower_left: u32, lower_right: u32, x: i64, y: i64) -> u32 {
+    let a = ((x >> 8) & 255).to_u32()
+    let b = ((y >> 8) & 255).to_u32()
+    let diagonal = (a * b + 128) >> 8
+    let horizontal = a - diagonal
+    let vertical = b - diagonal
+    let origin = 256 + diagonal - a - b
+    let low = (upper_left & PAIR) * origin + (upper_right & PAIR) * horizontal + (lower_left & PAIR) * vertical + (lower_right & PAIR) * diagonal
+    let high = (upper_left >> 8 & PAIR) * origin + (upper_right >> 8 & PAIR) * horizontal + (lower_left >> 8 & PAIR) * vertical + (lower_right >> 8 & PAIR) * diagonal
+    ((low + 0x00800080) >> 8 & PAIR) | ((high + 0x00800080) & 0xff00ff00)
+}
+
 @inline @overflow(wrap)
 fn Projection.sample_row(p: Projection, mut to: [u32], from: [u32], width: u64, height: u64, left: f32, row: f32) {
     let start = p.place(left, row)
@@ -207,16 +220,29 @@ fn Projection.sample_row(p: Projection, mut to: [u32], from: [u32], width: u64, 
         let y1 = (after.lane(1) * factor).to_i64()
         let dx = (x1 - x) >> 4
         let dy = (y1 - y) >> 4
-        for i in base..std.num.min(end, to.len()) {
-            let at = std.num.min((y >> 16).to_u64(), height - 2) * width + std.num.min((x >> 16).to_u64(), width - 2)
-            let a = ((x >> 8) & 255).to_u64()
-            let b = ((y >> 8) & 255).to_u64()
-            let corner = (a * b + 128) >> 8
-            let top = lanes(from[at]) * (256 + corner - a - b) + lanes(from[at + 1]) * (a - corner)
-            let bottom = lanes(from[at + width]) * (b - corner) + lanes(from[at + width + 1]) * corner
-            to[i] = packed(top + bottom)
+        let stop = std.num.min(end, to.len())
+        let i = base
+        while i < stop {
+            let column = x >> 16
+            let line = y >> 16
+            if i + 4 <= stop && (x + dx * 3) >> 16 == column + 3 && (y + dy * 3) >> 16 == line &&
+                column >= 0 && line >= 0 && column.to_u64() + 4 < width && line.to_u64() + 1 < height {
+                let at = line.to_u64() * width + column.to_u64()
+                let upper = from[at..at + 5]
+                let lower = from[at + width..at + width + 5]
+                for j in 0..4u64 {
+                    to[i + j] = bilinear(upper[j], upper[j + 1], lower[j], lower[j + 1], x + dx * j.to_i64(), y + dy * j.to_i64())
+                }
+                x += dx * 4
+                y += dy * 4
+                i += 4
+                continue
+            }
+            let at = std.num.min(line.to_u64(), height - 2) * width + std.num.min(column.to_u64(), width - 2)
+            to[i] = bilinear(from[at], from[at + 1], from[at + width], from[at + width + 1], x, y)
             x += dx
             y += dy
+            i += 1
         }
         x = x1
         y = y1
