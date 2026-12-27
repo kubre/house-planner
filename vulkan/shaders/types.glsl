@@ -10,6 +10,7 @@ const uint sampleLight = 10, sampleLightLive = 11, balanceLight = 12, sortLight 
 const uint findGlow = 17, blurGlow = 18, develop = 19, resolve = 20, findContact = 21;
 const bool live = kernel == exposeLive || kernel == refineEdges || kernel == gatherLight || kernel == sampleLightLive || kernel == composeLive;
 
+const uint horizontalBoundary = 0x40000000u, verticalBoundary = 0x80000000u;
 const uint noNormal = 0x80008000, bentBit = 0x80000;
 const uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 const uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;

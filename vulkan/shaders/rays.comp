@@ -599,10 +599,35 @@ void exposeLivePixel(uvec2 at) {
     store(at.y * v.eye.size.x + at.x, x, true);
 }
 
+uint boundaryPosition(uvec2 at, uint i, uint axis) {
+    uint j = i + (axis == 0 ? 1 : v.eye.size.x);
+    float a = farOf(liveWord(2, i)), b = farOf(liveWord(2, j));
+    vec2 pos = vec2(at) + v.jitter;
+    if (a < 0) a = 5000;
+    if (b < 0) b = 5000;
+    float limit = 0.5 * (a + b);
+    float fraction = 0.5, stepSize = 0.25;
+    for (uint k = 0; k < 2; ++k) {
+        pos[axis] = float(at[axis]) + v.jitter[axis] + fraction;
+        Ray r = sight(pos);
+        uint skip = throughShaft(r.from, r.along) ? 0 : shaftFace;
+        bool front = blocked(r.from, r.along, limit, skip | canopyFace | glassFace);
+        fraction += (front == (a < b)) ? stepSize : -stepSize;
+        stepSize *= 0.5;
+    }
+    return uint(fraction * 256);
+}
+
 void refineEdge(uint k) {
     if (k >= v.desk.edges) return;
-    uint i = v.edges.at[k];
+    uint entry = v.edges.at[k], i = entry & ~(horizontalBoundary | verticalBoundary);
     uvec2 at = uvec2(i % v.eye.size.x, i / v.eye.size.x);
+    if (entry != i) {
+        uint x = (entry & horizontalBoundary) != 0 ? boundaryPosition(at, i, 0) : 0;
+        uint y = (entry & verticalBoundary) != 0 ? boundaryPosition(at, i, 1) : 0;
+        v.leans.at[i] = x | (y << 8);
+        return;
+    }
     Pixel x = load(i);
     Moment s = Moment(false, false, 0, vec2(0), vec2(0), vec2(0), vec2(0));
     vec4 sharp = vec4(0), cover = vec4(0), shine = vec4(0), open = vec4(0);

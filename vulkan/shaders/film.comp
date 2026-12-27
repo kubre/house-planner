@@ -30,15 +30,27 @@ bool isEdge(uvec2 at) {
     return false;
 }
 
+uint boundaryMask(uvec2 at) {
+    uint i = at.y * v.eye.size.x + at.x;
+    v.leans.at[i] = 0;
+    float depth = farOf(liveWord(2, i));
+    float tolerance = max(0.02, depth * 0.014);
+    uint mask = 0;
+    if (at.x + 1 < v.eye.size.x && abs(depth - farOf(liveWord(2, i + 1))) > tolerance) mask |= horizontalBoundary;
+    if (at.y + 1 < v.eye.size.y && abs(depth - farOf(liveWord(2, i + v.eye.size.x))) > tolerance) mask |= verticalBoundary;
+    return mask;
+}
+
 void findEdge(uvec2 at) {
     if (gl_LocalInvocationIndex == 0) found = 0;
     barrier();
-    bool edge = isEdge(at);
+    uint mask = t.count != 0 && all(lessThan(at, threads)) ? boundaryMask(at) : 0;
+    bool edge = t.count == 0 ? isEdge(at) : mask != 0;
     uint place = edge ? atomicAdd(found, 1u) : 0;
     barrier();
     if (gl_LocalInvocationIndex == 0) first = found == 0 ? 0 : atomicAdd(v.desk.edges, found);
     barrier();
-    if (edge) v.edges.at[first + place] = at.y * v.eye.size.x + at.x;
+    if (edge) v.edges.at[first + place] = (at.y * v.eye.size.x + at.x) | mask;
 }
 
 void settlePixel(uvec2 at) {
@@ -420,6 +432,7 @@ void resolvePixel(uvec2 at) {
     vec2 center = (vec2(at) + 0.5) * v.by;
     if (t.first != 0 && turnPixel(at, center)) return;
     ivec2 base = ivec2(floor(center - v.jitter)), last = ivec2(v.eye.size) - 1;
+    vec4 corners[4];
     vec4 sum = vec4(0), mean = vec4(0), square = vec4(0), around = vec4(0), low = vec4(1), high = vec4(-1);
     float total = 0, wide = 0, trust = 0, closest = 1e30, far = -1;
     uvec2 leading = uvec2(0);
@@ -428,6 +441,7 @@ void resolvePixel(uvec2 at) {
             uvec2 u = uvec2(clamp(base + ivec2(x, y), ivec2(0), last));
             uint i = u.y * v.eye.size.x + u.x, state = liveWord(2, i);
             vec4 c = split(unpackUnorm4x8(t.from.at[i]));
+            corners[2 * y + x] = c;
             float distant = farOf(state), order = distant < 0 ? 1e20 : distant;
             if (order < closest) {
                 closest = order;
@@ -456,6 +470,28 @@ void resolvePixel(uvec2 at) {
         return;
     }
     sum /= total;
+    if (t.step != 0 && all(greaterThanEqual(base, ivec2(0))) && all(lessThan(base, last))) {
+        uint i = uint(base.y) * v.eye.size.x + uint(base.x);
+        uint start = v.leans.at[i], right = v.leans.at[i + 1] >> 8, bottom = v.leans.at[i + v.eye.size.x] & 255u;
+        if ((start | right | bottom) != 0) {
+            vec2 f = center - v.jitter - vec2(base);
+            vec2 first = vec2(start & 255u, start >> 8) / 256.0, second = vec2(bottom, right) / 256.0;
+            vec2 inside = mix(first, second, f.yx);
+            if (first.x != 0 && second.x != 0) first.x = second.x = inside.x;
+            if (first.y != 0 && second.y != 0) first.y = second.y = inside.y;
+            vec2 a = clamp((f - first) / v.by + 0.5, 0.0, 1.0);
+            vec2 b = clamp((f - second) / v.by + 0.5, 0.0, 1.0);
+            if (first.x == 0) a.x = f.x;
+            if (first.y == 0) a.y = f.y;
+            if (second.x == 0) b.x = f.x;
+            if (second.y == 0) b.y = f.y;
+            vec2 share = mix(a, b, f.yx);
+            vec4 rows = mix(mix(corners[0], corners[1], a.x), mix(corners[2], corners[3], b.x), share.y);
+            vec4 columns = mix(mix(corners[0], corners[2], a.y), mix(corners[1], corners[3], b.y), share.x);
+            sum = (rows + columns) * 0.5;
+            trust = 1.0;
+        }
+    }
     mean *= 0.25;
     vec4 held = mean, spread = sqrt(max(square * 0.25 - mean * mean, 0)) * 1.25 + 0.002;
     float weight = 0;
@@ -474,8 +510,9 @@ void resolvePixel(uvec2 at) {
         }
         if (over > 1.6) held = mean + (held - mean) * 1.6 / over;
     }
-    weight = min(weight, 1.2);
-    vec4 whole = (held * weight + sum * trust) / (weight + trust), c = clamp(joinedAgain(whole), 0, 1), crisp = clamp(whole + (whole - around / wide) * sharpening, min(low, whole), max(high, whole));
+    weight = min(weight, t.step != 0 ? 1.0 : 1.2);
+    float amount = t.step != 0 ? 0.6 : sharpening;
+    vec4 whole = (held * weight + sum * trust) / (weight + trust), c = clamp(joinedAgain(whole), 0, 1), crisp = clamp(whole + (whole - around / wide) * amount, min(low, whole), max(high, whole));
     uint o = at.y * threads.x + at.x;
     v.fresh.at[2 * o] = packUnorm2x16(c.xy);
     v.fresh.at[2 * o + 1] = uint(c.z * 65535 + 0.5) | uint(c.w * 255 + 0.5) << 16 | uint(min((weight + trust) * 16 + 0.5, 255.0)) << 24;

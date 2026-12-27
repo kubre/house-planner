@@ -203,7 +203,7 @@ fn View.same_viewport(a: View, b: View) -> bool {
 }
 
 pub fn View.extend(mut v: View, compact: bool = false) {
-    let divisor = if v.camera.perspective { 64u64 } else { 32u64 }
+    let divisor = if v.camera.perspective { 128u64 } else { 32u64 }
     let across = if compact { divisor } else { 16 }
     let down = if compact { divisor } else { 22 }
     let x = std.num.min((v.width + across - 1) / across * 2, 384)
