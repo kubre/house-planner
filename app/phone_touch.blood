@@ -77,7 +77,7 @@ pub fn App.cancel_touch(mut app: App) {
     app.phone.stick = house.Point {}
 }
 
-fn App.finger_moved(mut app: App, id: u32, at: house.Point) needs { window.Storage, std.sys.Clock } {
+fn App.finger_moved(mut app: App, id: u32, at: house.Point, lifting: bool = false) needs { window.Storage, std.sys.Clock } {
     if app.phone.grasp is .Key { finger, key, repeated } {
         if finger != id { return }
         let next = app.key_at(at)
@@ -95,8 +95,15 @@ fn App.finger_moved(mut app: App, id: u32, at: house.Point) needs { window.Stora
     if other is .Some(i) { return app.pinch(before, at, app.phone.fingers[i].at) }
     match app.phone.grasp {
         .Waiting => {
-            let distance = at.distance(app.phone.start)
-            if distance >= TOUCH_SLOP || (distance >= CAMERA_SLOP && app.can_turn_at(app.phone.start)) { app.begin_slide(at) }
+            let start = app.phone.start
+            let distance = at.distance(start)
+            if distance >= TOUCH_SLOP { return app.begin_slide(at) }
+            if distance < CAMERA_SLOP * 0.5 { return }
+            if distance < CAMERA_SLOP {
+                let forward = (before.x - start.x) * (at.x - before.x) + (before.y - start.y) * (at.y - before.y)
+                if lifting || forward < 0.5 { return }
+            }
+            if app.can_turn_at(start) { app.begin_slide(at) }
         }
         .Dragging => app.drag_to(at)
         .Scrolling(from) => { app.scroll = house.limit(from - (at.y - app.phone.start.y) / app.phone.body_scale, 0.0, app.scroll_limit) }
@@ -234,7 +241,7 @@ fn App.finger_up(mut app: App, id: u32, at: house.Point) needs { window.Storage,
         if app.pointer != .Some(at) { app.finger_moved(id, at) }
         return app.release_key()
     }
-    if app.phone.grasp is .Waiting | .Looking { app.finger_moved(id, at) }
+    if app.phone.grasp is .Waiting | .Looking { app.finger_moved(id, at, true) }
     let index = app.phone.fingers.find_index({ finger => finger.id == id }) ?? return
     let steered = app.phone.fingers[index].steers
     let _ = (try app.phone.fingers.swap_remove(index)).ok()
