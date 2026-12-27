@@ -10,8 +10,10 @@ pub shareable extern service PixelAccess {
     provide { std.Unsafe } { provide { PixelAccess } { PixelAccess.deliver(function.raw(), words) } }
 }
 
+fn pixel_reader() -> u64 needs { PixelAccess } { PixelAccess.reader().raw() }
+
 pub fn read_pixels(address: u64, count: u64, read: ([u32]) -> ()) needs { PixelAccess, std.Unsafe } {
-    PixelAccess.open(PixelAccess.reader().raw(), std.ffi.Ptr.from_raw<u32>(address), std.ffi.CSize.from_u64(count), { words => read(words) })
+    PixelAccess.open(pixel_reader(), std.ffi.Ptr.from_raw<u32>(address), std.ffi.CSize.from_u64(count), { words => read(words) })
 }
 
 @derive(Copy)
