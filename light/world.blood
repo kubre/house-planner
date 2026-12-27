@@ -55,7 +55,7 @@ fn World.flat_colour(w: World, p: Paint) -> simd<f32, 4> {
     }
 }
 
-fn World.of(mut scene: Scene) -> World {
+fn World.of(mut scene: Scene) -> World needs { std.tasks.Tasks } {
     let w = World {
         tones: decoding_table(), rooms: std.mem.take(mut scene.rooms), shafts: std.mem.take(mut scene.shafts), porch: scene.porch, hour: scene.hour, sun: scene.sun
         extent: scene.extent, key: scene.light_key, ground: scene.ground, floor: scene.floor, ceilings: scene.ceilings, overhead: scene.overhead
@@ -65,7 +65,9 @@ fn World.of(mut scene: Scene) -> World {
     w
 }
 
-fn World.dress(mut w: World, mesh: Mesh) {
+const BENDS_PER_BATCH: u64 = 512
+
+fn World.dress(mut w: World, mesh: Mesh) needs { std.tasks.Tasks } {
     let curve = w.still.curves.to_u32()
     let leaf = w.still.leaves.to_u32()
     w.shapes.skins.truncate(w.still.faces)
@@ -74,17 +76,32 @@ fn World.dress(mut w: World, mesh: Mesh) {
     w.shapes.skins.reserve(mesh.faces.len())
     w.shapes.curves.reserve(mesh.curves.len() + mesh.bends.len())
     for c in mesh.curves { w.shapes.curves.push(c.rounding()) }
-    for f in mesh.faces {
+    let first_bend = w.shapes.curves.len()
+    let parallel = mesh.bends.len() >= 2 * BENDS_PER_BATCH && workers() > 1
+    let bent_faces: Vec<u32> = Vec.with_capacity(if parallel { mesh.bends.len() } else { 0 })
+    for i in 0..mesh.faces.len() {
+        let f = mesh.faces[i]
         let shape = f.paint.shape ?? NOTHING
         if shape != NOTHING { shape += if f.paint.finish == .Leaf { leaf } else { curve } }
         if f.paint.bend is .Some(bend) && w.shapes.curves.len().to_u32() < BENT - 1 {
             shape = w.shapes.curves.len().to_u32() | BENT
-            w.shapes.curves.push(f.rounding(mesh.bends[bend.to_u64()]))
+            if parallel {
+                bent_faces.push(i.to_u32())
+                w.shapes.curves.push(Rounding { first: all(0.0), second: all(0.0), third: all(0.0) })
+            } else { w.shapes.curves.push(f.rounding(mesh.bends[bend.to_u64()])) }
         }
         w.shapes.skins.push(Skin {
             normal: f.across.cross(f.up).unit_or(vec3(0.0, 0.0, 1.0)), flat: w.flat_colour(f.paint)
             colour: f.paint.colour, shape, room: f.paint.room ?? NOWHERE, finish: f.paint.finish
         })
+    }
+    if parallel {
+        share(mut w.shapes.curves[first_bend..], BENDS_PER_BATCH) { part, mut curves =>
+            for i in 0..curves.len() {
+                let face = mesh.faces[bent_faces[part * BENDS_PER_BATCH + i].to_u64()]
+                if face.paint.bend is .Some(bend) { curves[i] = face.rounding(mesh.bends[bend.to_u64()]) }
+            }
+        }
     }
     w.shapes.leaves.append_copy(mesh.leaves)
 }
