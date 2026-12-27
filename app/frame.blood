@@ -45,16 +45,11 @@ pub fn App.draw_question(app: App, mut ui: Ui, question: Question) {
     ui.button(house.rect(r.right() - 118.0, r.y + 122.0, 95.0, 38.0), .Confirm, Button { title: prompt.confirm, look: .Solid })
 }
 
-pub fn App.draw(mut app: App, mut ui: Ui) {
-    if !app.previewing() { return app.draw_current(mut ui) }
-    app.swap_preview()
-    app.draw_current(mut ui)
-    app.swap_preview()
+pub fn App.draw_responsive(mut app: App, mut ui: Ui) {
+    if app.touch { app.draw_phone(mut ui) } else { app.draw_desktop(mut ui) }
 }
 
-fn App.draw_current(mut app: App, mut ui: Ui) {
-    ui.canvas.paint(ui.theme.color(BACKGROUND))
-    if app.touch { return app.draw_phone(mut ui) }
+fn App.draw_desktop(mut app: App, mut ui: Ui) {
     if !app.draw_alone(mut ui) {
         app.draw_middle(mut ui)
         let side = app.side_pane()

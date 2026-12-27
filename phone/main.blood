@@ -23,7 +23,7 @@ struct Phone { planner: app.Planner, chip: vulkan.Device }
                 let closed = window.turn_activity<Phone>(activity, { mut p, event, mut w =>
                     p.planner.receive(event, mut w)
                     p.planner.develop(event, mut w)
-                }, { mut p, mut pixels, frame, mut w => p.planner.present(mut pixels, frame, mut w) })
+                }, { mut p, mut pixels, frame, mut w => p.planner.present(mut pixels, frame, mut w, app.App.draw_phone) })
                 if closed is .Some(_) { chip.leave() }
             }
         }

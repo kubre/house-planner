@@ -32,7 +32,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std
 
 fn run() needs { window.Host, window.Storage, std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, light.Graphics } {
     let planner = Planner.opened()
-    window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w); p.develop(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) }) catch {
+    window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w); p.develop(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w, App.draw_desktop) }) catch {
         window.Unavailable { reason } => std.sys.Stdio.eprintln(reason)
     }
     planner.app.close()

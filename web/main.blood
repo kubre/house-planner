@@ -38,7 +38,7 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
                 p.develop(event, mut w)
             }
             for post in p.app.light_posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
-        }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w) })
+        }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w, app.App.draw_responsive) })
     }
 }
 
