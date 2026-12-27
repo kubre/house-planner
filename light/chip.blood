@@ -915,7 +915,8 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
 
 fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.sys.Clock, Graphics } {
     let flight = r.chip.flights[0]
-    let outcome = Graphics.outcome(flight.work, std.num.max(deadline - std.num.min(now, deadline), 1_000_000) / 1_000_000)
+    let wait = if deadline > now { std.num.max((deadline - now) / 1_000_000, 1) } else { 0 }
+    let outcome = Graphics.outcome(flight.work, wait)
     if outcome is .Running { return true }
     let _ = try r.chip.flights.remove(0)
     let .Done { seconds: spent } = outcome else {

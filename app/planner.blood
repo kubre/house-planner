@@ -272,8 +272,13 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if !p.app.previewing() { p.app.request_samples(w.scale * p.app.size) }
     let view = p.app.picture_view()
     if p.app.drag is .Some(drag) && drag.hold.pans_plan() && view is .Some(shown) && p.app.light_picture.is_ready(shown) { return }
+    let released = event is .PointerReleased { .. } | .Touched { phase: .Up, .. } && p.app.light_picture.view is .Some(prior) && prior.turning
     let revision = p.app.light_picture.shown.revision
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
+    if released && !p.app.light_picture.drawn {
+        let image = p.app.light_picture.shown.image
+        if image.width > 0 && image.pixels.is_empty() { w.drawing = false }
+    }
     if p.app.light_picture.shown.revision != revision {
         w.redraw()
         p.camera_start = 0.0
