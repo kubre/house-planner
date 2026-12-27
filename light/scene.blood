@@ -192,4 +192,17 @@ pub struct View {
     pub camera: Camera
     pub width: u64
     pub height: u64
+    pub horizontal_margin: u64 = 0
+    pub vertical_margin: u64 = 0
+}
+
+pub fn View.extend(mut v: View) {
+    let x = std.num.min((v.width + 15) / 16 * 2, 384)
+    let y = std.num.min((v.height + 21) / 22 * 2, 192)
+    v.horizontal_margin = x
+    v.vertical_margin = y
+    v.width += 2 * x
+    v.height += 2 * y
+    v.camera.offset_x += x.to_f32()
+    v.camera.offset_y += y.to_f32()
 }

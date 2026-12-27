@@ -216,9 +216,11 @@ pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture, mut display
 
 pub fn Renderer.is_placed(r: Renderer) -> bool { r.scene is .None && r.coming is .None && r.world.fixed.nodes.len() > 0 }
 
-pub fn Renderer.pick(r: Renderer, x: f32, y: f32) -> Option<Pick> {
+pub fn Renderer.interactive(r: Renderer) -> bool { r.limits.live > 0.0 && !r.is_shared() }
+
+pub fn Renderer.pick(r: Renderer, camera: Camera, x: f32, y: f32) -> Option<Pick> {
     if r.world.fixed.nodes.len() == 0 { return .None }
-    let ray = r.view.camera.ray(x, y)
+    let ray = camera.ray(x, y)
     ray.skip = CANOPY_FACE | CLEAR_FACES | if r.world.through_shaft(ray.origin, ray.direction) { 0 } else { SHAFT_FACE }
     let hit = r.world.nearest(ray)
     if hit.face == NOTHING { return .None }

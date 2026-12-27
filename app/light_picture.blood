@@ -22,6 +22,9 @@ pub fn PictureView.wall_corners(v: PictureView, side: house.Side, line: f64, wal
 struct Modelled { plan: house.Plan, model: model.Model }
 
 struct ShownPicture {
+    projection: Option<canvas.Projection> = .None
+    aim: Option<light.Camera> = .None
+    revision: u64 = 0
     display: light.Display = light.Display {}
     image: canvas.Image = canvas.Image {}
     view: light.View
@@ -96,6 +99,10 @@ pub fn LightPicture.rest_before(mut p: LightPicture, plan: house.Plan, view: Pic
     (since + PICTURE_DELAY - time).max(0.0)
 }
 
+fn PictureView.viewport(view: PictureView, scale: f64) -> light.View {
+    light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }
+}
+
 pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, interactive: bool = false) {
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
     if !(view.picture.scope is .Above { .. }) {
@@ -127,9 +134,17 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     }
     if p.modelled is .Some(m) && m.model.neighbours(m.plan, view.camera, mut p.neighbours) is .Some(mesh) { p.renderer.move_parts(move mesh) }
     p.steady = view.picture.scope is .Above { .. }
-    p.renderer.look(light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }, !p.steady)
+    let next = view.viewport(scale)
     p.view = .Some(view)
     p.scale = scale
+    if view.picture.scope is .Inside { .. } && p.renderer.interactive() {
+        if suits && p.drawn && p.is_ready(view) && p.shown.view.horizontal_margin > 0 {
+            let coverage = p.shown.project(next)
+            if p.done && coverage > 0.6 { return }
+        }
+        next.extend()
+    }
+    p.renderer.look(next, !p.steady)
     p.done = false
     p.part = 0.0
 }
@@ -179,6 +194,20 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
         p.shown.view = p.renderer.picture_view()
         p.shown.image = canvas.Image { width: held.width, height: held.height, pixels: std.mem.take(mut held.pixels) }.numbered(p.count, p.shown.view.camera.perspective)
         p.shown.scope = view.picture.scope
+        let previous = std.mem.take(mut p.shown.aim)
+        p.shown.projection = .None
+        p.shown.revision = 0
+        if p.shown.view.horizontal_margin > 0 {
+            let target = view.viewport(p.scale)
+            let coverage = p.shown.project(target)
+            if !progress.done && coverage == 0.0 && previous is .Some(last) {
+                let camera = p.shown.view.camera
+                if last.x == target.camera.x && last.y == target.camera.y && last.z == target.camera.z &&
+                    angular_distance(last, target.camera) < angular_distance(camera, target.camera) {
+                    let _ = p.shown.project(light.View { camera: last, ..target })
+                }
+            }
+        }
     }
     p.outdated_since = if p.drawn { .None } else { .Some(p.outdated_since ?? time) }
     p.late = p.outdated_since is .Some(since) && time - since > LATE
@@ -205,6 +234,12 @@ fn ShownPicture.area(p: ShownPicture, view: PictureView) -> house.Rect {
     let from = p.view.camera
     let to = view.camera
     let whole = view.area
+    if p.view.horizontal_margin > 0 {
+        if p.projection is .Some(_) { return whole }
+        let across = whole.w * p.view.horizontal_margin.to_f64() / (p.view.width - 2 * p.view.horizontal_margin).to_f64()
+        let down = whole.h * p.view.vertical_margin.to_f64() / (p.view.height - 2 * p.view.vertical_margin).to_f64()
+        return house.rect(whole.x - across, whole.y - down, whole.w + 2.0 * across, whole.h + 2.0 * down)
+    }
     if from.perspective || to.perspective || from.sine != to.sine || from.cosine != to.cosine || from.rise != to.rise || from.run != to.run { return whole }
     if from.x != to.x || from.y != to.y || from.z != to.z { return whole }
     let by = to.scale.to_f64() / from.scale.to_f64()
@@ -234,7 +269,7 @@ fn Ui.draw_shown(mut ui: Ui, p: ShownPicture, view: PictureView) {
     let r = p.area(view)
     ui.canvas.save()
     ui.canvas.clip_rect(view.area.x, view.area.y, view.area.w, view.area.h)
-    ui.canvas.draw_lent(p.image, r.x, r.y, r.w, r.h)
+    ui.canvas.draw_lent(p.image, r.x, r.y, r.w, r.h, 1.0, p.revision)
     ui.canvas.restore()
 }
 
@@ -258,7 +293,7 @@ fn LightPicture.shows(p: LightPicture, scope: model.Scope) -> bool { p.shown.ima
 pub fn LightPicture.pick(p: LightPicture, at: house.Point) -> Option<light.Pick> {
     let view = p.view?
     if !p.renderer.is_placed() || !view.area.contains(at) { return .None }
-    p.renderer.pick(((at.x - view.area.x) * p.scale).to_f32(), ((at.y - view.area.y) * p.scale).to_f32())
+    p.renderer.pick(view.camera.sized(p.scale.to_f32()), ((at.x - view.area.x) * p.scale).to_f32(), ((at.y - view.area.y) * p.scale).to_f32())
 }
 
 pub fn LightPicture.seen(p: LightPicture, at: house.Point) -> Option<model.Seen> {
@@ -292,4 +327,46 @@ pub fn LightPicture.walk_to(p: LightPicture, mut walk: model.Walk, plan: house.P
     let shown = p.modelled?
     let view = p.view?
     (try walk.go(plan, shown.model, view.camera, house.point(at.x - view.area.x, at.y - view.area.y), p.pick(at))).err()
+}
+
+fn angular_distance(a: light.Camera, b: light.Camera) -> f32 {
+    2.0 - a.sine * b.sine - a.cosine * b.cosine - a.rise * b.rise - a.run * b.run
+}
+
+fn projected_column(a: light.Camera, b: light.Camera, x: f32, y: f32, z: f32) -> simd<f32, 4> {
+    let cosine = a.sine * b.sine + a.cosine * b.cosine
+    let sine = b.sine * a.cosine - a.sine * b.cosine
+    let side = x * cosine + (b.run * z + b.rise * y) * sine
+    let inward = (b.run * z + b.rise * y) * cosine - x * sine
+    let up = b.rise * z - y * b.run
+    let depth = inward * a.run + up * a.rise
+    let down = inward * a.rise - up * a.run
+    light.vec3(side * a.scale + (a.offset_x - 0.5) * depth, down * a.scale + (a.offset_y - 0.5) * depth, depth)
+}
+
+fn ShownPicture.project(mut p: ShownPicture, target: light.View) -> f32 {
+    let a = p.view.camera
+    let b = target.camera
+    let dx = p.view.horizontal_margin
+    let dy = p.view.vertical_margin
+    if !a.perspective || !b.perspective || a.x != b.x || a.y != b.y || a.z != b.z || a.scale != b.scale ||
+        target.width + 2 * dx != p.view.width || target.height + 2 * dy != p.view.height ||
+        a.offset_x != b.offset_x + dx.to_f32() || a.offset_y != b.offset_y + dy.to_f32() { return 0.0 }
+    if a.sine == b.sine && a.cosine == b.cosine && a.rise == b.rise && a.run == b.run {
+        if p.projection is .Some(_) { p.projection = .None; p.aim = .None; p.revision += 1 }
+        return 1.0
+    }
+    let by = p.image.width.to_f32() / p.view.width.to_f32()
+    let source = a.sized(by)
+    let projection = canvas.Projection {
+        origin: projected_column(source, b, 0.5 - b.offset_x, 0.5 - b.offset_y, b.scale)
+        across: projected_column(source, b, 1.0, 0.0, 0.0)
+        down: projected_column(source, b, 0.0, 1.0, 0.0)
+    }
+    let margin = projection.margin(target.width, target.height, p.image.width, p.image.height)
+    if margin < 1.5 { return 0.0 }
+    p.projection = .Some(projection)
+    p.aim = .Some(b)
+    p.revision += 1
+    margin / (std.num.min(dx, dy).to_f32() * by)
 }

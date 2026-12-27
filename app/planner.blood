@@ -268,7 +268,12 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if !p.app.previewing() { p.app.request_samples(w.scale * p.app.size) }
     let view = p.app.picture_view()
     if p.app.drag is .Some(drag) && drag.hold.pans_plan() && view is .Some(shown) && p.app.light_picture.is_ready(shown) { return }
+    let revision = p.app.light_picture.shown.revision
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
+    if p.app.light_picture.shown.revision != revision {
+        w.redraw()
+        p.camera_start = 0.0
+    }
     let finished = view is .None || p.app.light_picture.done
     if finished && p.app.samples.is_done() {
         if p.app.walk_view.moving { w.redraw() }
@@ -292,7 +297,8 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
     if view is .None { return }
     let was_late = p.app.light_picture.late
-    let budget = if !p.app.touch { PICTURE_TURN }
+    let budget = if p.app.light_picture.shown.projection is .Some(_) { 1.0 }
+        else if !p.app.touch { PICTURE_TURN }
         else if p.app.screen is .Plan { TOUCH_PLAN_TURN }
         else if p.app.walk_view.moving || p.app.is_looking_around() { TOUCH_PICTURE_TURN }
         else { PICTURE_TURN }
@@ -355,7 +361,9 @@ pub fn Planner.draw(mut p: Planner, width: u64, height: u64, scale: f64, draw_la
 fn LightPicture.read(p: LightPicture, trace: canvas.Image, draw: ([canvas.Bitmap]) -> ()) needs { light.Graphics } {
     p.shown.display.read(p.shown.image.pixels) { pixels =>
         p.before.display.read(p.before.image.pixels) { previous =>
-            draw([p.shown.image.bitmap(pixels), p.before.image.bitmap(previous), trace.bitmap(trace.pixels)])
+            let picture = p.shown.image.bitmap(pixels)
+            picture.projection = p.shown.projection
+            draw([picture, p.before.image.bitmap(previous), trace.bitmap(trace.pixels)])
         }
     }
 }

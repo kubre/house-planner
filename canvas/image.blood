@@ -7,6 +7,7 @@ pub struct Bitmap {
     key: u64
     solid: bool
     pixels: [u32]
+    pub projection: Option<Projection> = .None
 }
 
 pub fn Image.bitmap(i: Image, pixels: [u32]) -> Bitmap from { pixels } {
@@ -163,4 +164,62 @@ fn combine(mut to: [u32], low: [u32], high: [u32]) {
     let a = low[..to.len()]
     let b = high[..to.len()]
     for i in 0..to.len() { to[i] = ((a[i] + 0x00800080) >> 8 & PAIR) | ((b[i] + 0x00800080) & 0xff00ff00) }
+}
+
+@derive(Copy)
+pub struct Projection {
+    pub origin: simd<f32, 4>
+    pub across: simd<f32, 4>
+    pub down: simd<f32, 4>
+}
+
+@inline(always)
+fn Projection.place(p: Projection, x: f32, y: f32) -> simd<f32, 4> {
+    p.origin + p.across * std.simd.f32x4.splat(x) + p.down * std.simd.f32x4.splat(y)
+}
+
+pub fn Projection.margin(p: Projection, width: u64, height: u64, source_width: u64, source_height: u64) -> f32 {
+    let margin: f32 = 1e10
+    for y in [0.0f32, height.to_f32() - 1.0] {
+        for x in [0.0f32, width.to_f32() - 1.0] {
+            let v = p.place(x, y)
+            if v.lane(2) <= 0.0 { return -1.0 }
+            let u = v.lane(0) / v.lane(2)
+            let t = v.lane(1) / v.lane(2)
+            margin = margin.at_most(u).at_most(t).at_most(source_width.to_f32() - 1.0 - u).at_most(source_height.to_f32() - 1.0 - t)
+        }
+    }
+    margin
+}
+
+@inline @overflow(wrap)
+fn Projection.sample_row(p: Projection, mut to: [u32], from: [u32], width: u64, height: u64, left: f32, row: f32) {
+    let start = p.place(left, row)
+    let base = 0u64
+    let unit = 65536.0f32 / start.lane(2)
+    let x = (start.lane(0) * unit).to_i64()
+    let y = (start.lane(1) * unit).to_i64()
+    while base < to.len() {
+        let end = base + 16
+        let after = start + p.across * std.simd.f32x4.splat(end.to_f32())
+        let factor = 65536.0f32 / after.lane(2)
+        let x1 = (after.lane(0) * factor).to_i64()
+        let y1 = (after.lane(1) * factor).to_i64()
+        let dx = (x1 - x) >> 4
+        let dy = (y1 - y) >> 4
+        for i in base..std.num.min(end, to.len()) {
+            let at = std.num.min((y >> 16).to_u64(), height - 2) * width + std.num.min((x >> 16).to_u64(), width - 2)
+            let a = ((x >> 8) & 255).to_u64()
+            let b = ((y >> 8) & 255).to_u64()
+            let corner = (a * b + 128) >> 8
+            let top = lanes(from[at]) * (256 + corner - a - b) + lanes(from[at + 1]) * (a - corner)
+            let bottom = lanes(from[at + width]) * (b - corner) + lanes(from[at + width + 1]) * corner
+            to[i] = packed(top + bottom)
+            x += dx
+            y += dy
+        }
+        x = x1
+        y = y1
+        base = end
+    }
 }

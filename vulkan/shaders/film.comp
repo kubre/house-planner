@@ -216,7 +216,7 @@ const float fixedPoint = 1024, neutrality = 0.5;
 
 void samplePixel(uint k) {
     uint at = k * t.step;
-    Tally y = tallyOf(uvec2(at % v.eye.size.x, at / v.eye.size.x), true, vec3(1), 0);
+    Tally y = tallyOf(uvec2(at % t.count, at / t.count) + (v.eye.size - uvec2(t.count, t.first)) / 2, true, vec3(1), 0);
     vec3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, vec3(0.03)) : y.light;
     v.readings.at[k].light = f16vec4(vec4(y.light, 0));
     v.readings.at[k].bare = f16vec4(vec4(bare, y.solid ? 1 : 0));

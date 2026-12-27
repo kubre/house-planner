@@ -288,13 +288,14 @@ pub fn Canvas.draw_image(mut c: Canvas, image: Image, x: f64, y: f64, w: f64, h:
     let _ = c.mark(.Picture { image: .Kept(c.keep_image(image)), x, y, w, h, opacity }, area, d)
 }
 
-pub fn Canvas.draw_lent(mut c: Canvas, image: Image, x: f64, y: f64, w: f64, h: f64, opacity: f64 = 1.0) {
+pub fn Canvas.draw_lent(mut c: Canvas, image: Image, x: f64, y: f64, w: f64, h: f64, opacity: f64 = 1.0, revision: u64 = 0) {
     let m = c.state.matrix
     let d = Digest { value: 11 }
     d.point(at(x, y))
     d.point(at(w, h))
     d.number(opacity)
     d.word(image.key)
+    if revision != 0 { d.word(revision) }
     let _ = c.mark(.Picture { image: .Lent(image.key), x, y, w, h, opacity }, rounded(m.apply(at(x, y)), m.apply(at(x + w, y + h))), d)
 }
 

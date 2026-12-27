@@ -1782,7 +1782,7 @@ template<bool live> Tally tallyOf(constant View &v, device const Received *film,
 
 template<bool live> [[kernel]] void sampleLight(SCENE, uint k [[thread_position_in_grid]]) {
     uint at = k * t.step;
-    Tally y = tallyOf<live>(v, (device const Received *)t.from, uint2(at % v.eye.size.x, at / v.eye.size.x), true, 1, 0);
+    Tally y = tallyOf<live>(v, (device const Received *)t.from, uint2(at % t.count, at / t.count) + (v.eye.size - uint2(t.count, t.first)) / 2, true, 1, 0);
     float3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, 0.03) : y.light;
     v.readings[k] = {half4(half3(y.light), 0), half4(half3(bare), y.solid ? 1 : 0)};
     if (!y.solid) return;

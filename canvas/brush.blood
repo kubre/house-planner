@@ -363,6 +363,22 @@ fn Brush.draw_image(mut b: Brush, mut destination: [u32], image: Bitmap, from: P
     let left = area.left.to_u64()
     let width = area.width().to_u64()
     let direct = image.solid && alpha == 255 && b.mask == 0
+    if image.projection is .Some(projection) && image.width > 1 && image.height > 1 {
+        let line = if direct { [] } else { b.take_line(width) }
+        let x = (area.left - whole.left).to_f32()
+        for row in area.top..area.bottom {
+            let y = (row - whole.top).to_f32()
+            if direct {
+                let target = b.row(row) + left
+                projection.sample_row(mut destination[target..target + width], image.pixels, image.width, image.height, x, y)
+            } else {
+                projection.sample_row(mut line.slice_mut(0, width), image.pixels, image.width, image.height, x, y)
+                b.put_row(mut destination, row, left, line[..width], alpha)
+            }
+        }
+        if !direct { b.line = line }
+        return
+    }
     if whole.width().to_u64() == image.width && whole.height().to_u64() == image.height && to.x > from.x && to.y > from.y {
         for row in area.top..area.bottom {
             let start = (row - whole.top).to_u64() * image.width + (area.left - whole.left).to_u64()

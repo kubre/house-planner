@@ -1,7 +1,7 @@
 namespace light
 
 const CHIP_PIXELS: f32 = 6_000_000.0
-const INTERIOR_SAMPLES: [u64; 5] = [12, 12, 24, 36, 36]
+const INTERIOR_SAMPLES: [u64; 5] = [12, 24, 36, 60, 72]
 const MODEL_SAMPLES: [u64; 5] = [12, 24, 36, 0, 0]
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
@@ -803,8 +803,9 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let live = r.live
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
-    let contacts: u64 = if r.crisp { 3 } else if live { 1 } else { 6 }
-    let rays: u64 = if r.crisp { 3 } else { 1 }
+    let samples: u64 = if r.shown.horizontal_margin > 0 { 4 } else { 3 }
+    let contacts: u64 = if r.crisp { samples } else if live { 1 } else { 6 }
+    let rays: u64 = if r.crisp { samples } else if r.shown.horizontal_margin > 0 { 2 } else { 1 }
     r.chip.run(work, .FindContact, Step { count: contacts, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, f.wide, f.high)
     r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { count: rays, from: .Some(.NextFilm), to: .Some(.Film) }, f.wide, f.high)
     if live {
@@ -827,12 +828,14 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     r.light_on_chip(work)
     let film = Option<Table>.Some(.Film)
     let f = r.film
-    let count = f.width * f.height
+    let width = if r.shown.horizontal_margin > 0 { f.width - 2 * (r.shown.horizontal_margin * f.width / r.shown.width) } else { f.width }
+    let height = if r.shown.vertical_margin > 0 { f.height - 2 * (r.shown.vertical_margin * f.height / r.shown.height) } else { f.height }
+    let count = width * height
     let step = 1 + count / METERED
     let metered = (count + step - 1) / step
     let night = r.world.hour == .Night
     let meter = Step {
-        step, from: film, change: 1.0, strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
+        step, count: width, first: height, from: film, change: 1.0, strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
         target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if night { 4.0 } else { 1.0 }
     }
     r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)
@@ -877,7 +880,7 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.steady += 1
     let (limit, spare): (f32, f32) = match r.quality {
         .Fast => (0.0085, 0.007)
-        .Balanced => (0.014, 0.012)
+        .Balanced => if r.shown.horizontal_margin > 0 { (0.020, 0.0155) } else { (0.014, 0.012) }
         .Best => (0.021, 0.018)
     }
     if r.step > 1 && seconds > limit && r.chip.took > limit && r.chip.steady > DRAIN {
@@ -901,7 +904,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
         return true
     }
     let seconds = spent.to_f32()
-    if flight.paced { r.fit_step(seconds) }
+    if flight.paced && (r.shown.horizontal_margin == 0 || r.changed < r.developed + 35_000_000) { r.fit_step(seconds) }
     if flight.share > 0.0 { r.chip.cost += (seconds / flight.share - r.chip.cost) * 0.5 }
     if !flight.shows || (r.stale() && !r.live) { return true }
     r.pass = flight.passes
