@@ -1,6 +1,7 @@
 namespace light
 
 const QUIET: u64 = 80_000_000
+const DEVICE_START: u64 = 240_000_000
 const STEADY: f32 = 12.0
 const CHANGED: f32 = 4.0
 const FIRST_LEVELS: u64 = 3
@@ -245,7 +246,8 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
     let done = !busy && !r.live && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes
     let waits = r.chip.event != 0 && !busy && !done && !Graphics.is_complete()
     let quiet = if r.chip.event != 0 { PAUSE } else { QUIET }
-    let pause = if waits { 50.0 } else if busy || done || now >= r.changed + quiet { 0.0 } else { (r.changed + quiet - now).to_f32() * 1e-6 }
+    let pause = if busy || done { 0.0 } else if waits { 50.0 } else if r.starting_device(now) { 6.0 }
+        else if now >= r.changed + quiet { 0.0 } else { (r.changed + quiet - now).to_f32() * 1e-6 }
     Progress { fresh, done, part: if r.live { 0.0 } else { (r.pass.to_f32() / r.limits.passes.to_f32()).at_most(1.0) }, pause }
 }
 
@@ -270,6 +272,7 @@ fn Renderer.stale(r: Renderer) -> bool {
 fn Renderer.advance_step(mut r: Renderer, now: u64, deadline: u64) -> bool needs { std.tasks.Tasks, std.sys.Clock, Graphics } {
     let scene = std.mem.take(mut r.scene)
     if move scene is .Some(found) {
+        if r.quick && r.chip.event == 0 && !r.chip.lost && Graphics.is_possible() && !Graphics.is_begun() { let _ = Graphics.is_ready() }
         let given = move found
         let world = World.of(mut given)
         r.coming = .Some(Coming { world: move world, growth: Growth.over(std.mem.take(mut given.mesh.faces), 0) })
@@ -390,7 +393,11 @@ fn Renderer.carry_on(mut r: Renderer) {
     r.stage = .Grow
 }
 
-fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
+fn Renderer.starting_device(r: Renderer, now: u64) -> bool needs { Graphics } {
+    r.chip.event == 0 && r.live && !r.crisp && r.steady.pictures == 1 && now - r.changed < DEVICE_START && !r.chip.lost && Graphics.is_possible()
+}
+
+fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks, Graphics } {
     let live = r.quick && r.limits.live > 0.0
     if r.stale() {
         let sky = Sky.over(r.world, r.view.camera)
@@ -410,6 +417,7 @@ fn Renderer.begin(mut r: Renderer, now: u64) -> bool needs { std.tasks.Tasks } {
         r.start(false)
         return true
     }
+    if r.starting_device(now) { return false }
     if r.live && r.steady.pictures > 1 && now - r.changed < QUIET {
         return r.bake()
     }
