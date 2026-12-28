@@ -1,16 +1,3 @@
-struct Ray { vec3 from, along; };
-
-Ray sight(vec2 at) {
-    vec2 p = (at - v.eye.offset) / v.eye.scale;
-    float sine = v.eye.sine, cosine = v.eye.cosine, rise = v.eye.rise, run = v.eye.run;
-    if (has(fan)) {
-        float along = run + p.y * rise;
-        return Ray(v.eye.place, normalize(vec3(cosine * p.x + along * sine, sine * p.x - along * cosine, rise - p.y * run)));
-    }
-    float along = p.y * rise + 300 * run;
-    return Ray(v.eye.place + vec3(p.x * cosine + along * sine, along * cosine - p.x * sine, 300 * rise - p.y * run), vec3(-run * sine, -run * cosine, -rise));
-}
-
 struct Pixel { vec4 sharp, cover, soft, gloss, shine, open, place; vec3 normal; uint lean; float beyond; };
 
 uint pixelCount() { return v.eye.size.x * v.eye.size.y; }

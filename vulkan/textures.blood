@@ -50,7 +50,16 @@ fn Machine.create_texture(mut m: Machine, image: light.TextureImage, down: u32) 
     let format = if image.format is .SignedBytes { SIGNED_BYTES } else { SHARED_EXPONENT }
     let levels = image.levels.to_u32()
     let layers = image.layers.to_u32()
-    let t = Texture { image: m.create(m.calls.create_image, m.paper.put<ImageInfo>(ImageInfo { format, width: image.width.to_u32(), height: image.height.to_u32(), levels, layers })) }
+    let t = m.create_image(ImageInfo { format, width: image.width.to_u32(), height: image.height.to_u32(), levels, layers })?
+    t.view = m.create(m.calls.create_view, m.paper.put<ViewInfo>(ViewInfo { image: t.image, format, levels, layers }))
+    t.sampler = m.create(m.calls.create_sampler, m.paper.put<SamplerInfo>(SamplerInfo { down, anisotropic: if m.anisotropic && down == REPEATED { 1 } else { 0 } }))
+    if t.view != 0 && t.sampler != 0 { return .Some(t) }
+    m.destroy_texture(t)
+    .None
+}
+
+fn Machine.create_image(mut m: Machine, info: ImageInfo) -> Option<Texture> needs { Host, std.Unsafe } {
+    let t = Texture { image: m.create(m.calls.create_image, m.paper.put<ImageInfo>(info)) }
     if t.image == 0 { return .None }
     let place = m.paper.put<Requirements>(Requirements {})
     Calls.tell_three(m.calls.image_requirements, m.device, t.image, place)
@@ -60,11 +69,7 @@ fn Machine.create_texture(mut m: Machine, image: light.TextureImage, down: u32) 
         if t.memory != 0 || ((needed.kinds >> i.to_u32()) & 1) == 0 || (kind & LOCAL) == 0 || (kind & SPECIAL) != 0 { continue }
         t.memory = m.create(m.calls.allocate, m.paper.put<AllocationInfo>(AllocationInfo { next: 0, size: needed.size, memory_kind: i.to_u32() }))
     }
-    if t.memory != 0 && Calls.ask_four(m.calls.bind_image, m.device, t.image, t.memory, 0) == 0 {
-        t.view = m.create(m.calls.create_view, m.paper.put<ViewInfo>(ViewInfo { image: t.image, format, levels, layers }))
-        t.sampler = m.create(m.calls.create_sampler, m.paper.put<SamplerInfo>(SamplerInfo { down, anisotropic: if m.anisotropic && down == REPEATED { 1 } else { 0 } }))
-    }
-    if t.view != 0 && t.sampler != 0 { return .Some(t) }
+    if t.memory != 0 && Calls.ask_four(m.calls.bind_image, m.device, t.image, t.memory, 0) == 0 { return .Some(t) }
     m.destroy_texture(t)
     .None
 }

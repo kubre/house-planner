@@ -12,8 +12,9 @@ constant uint noNormal = 0x80008000, bentBit = 0x80000;
 constant uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 constant uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
 constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
+constant uint movingMark = 0x80000000;
 constant float sharedPlane = 0.0005;
-constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096;
+constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096, rasterized = 8192;
 constant uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
 constexpr sampler scanning(address::repeat, filter::linear, mip_filter::linear, max_anisotropy(8));
 constexpr sampler heavens(s_address::repeat, t_address::clamp_to_edge, filter::linear, mip_filter::linear);
@@ -91,9 +92,10 @@ struct View {
     device half *contacts;
     device uint *history, *fresh;
     float2 sunward;
+    device const float4 *corners, *movingCorners;
     texture2d_array<float> scans, skies;
 };
-struct World { constant View &v; primitive_acceleration_structure fixed, moving; intersection_function_table<triangle_data> stops; };
+struct World { constant View &v; primitive_acceleration_structure fixed, moving; intersection_function_table<triangle_data> stops; texture2d<uint> marks; };
 
 inline float luminance(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 inline float3 unitOr(float3 v, float3 other) { float size = dot(v, v); return size > 1e-12 ? v / sqrt(size) : other; }
@@ -132,16 +134,19 @@ struct Hit { float distance; uint face, sampling; };
 
 struct Search { device const uint2 *tags; device const Skin *skins; device const uchar *patterns; uint plain, skip; };
 
-[[intersection(triangle, triangle_data)]] bool stops(uint k [[primitive_id]], uint part [[geometry_id]], float2 at [[barycentric_coord]], float3 along [[direction]], ray_data Search &search [[payload]]) {
-    uint2 tag = search.tags[part * search.plain + k];
-    if (tag.x & search.skip) return false;
-    if (tag.x & tintedFace) return !(search.skip & glassFace) || float(hash(as_type<uint>(at.x + along.x), as_type<uint>(at.y + along.y)) & 0xffff) >= 65536 * luminance(float3(search.skins[tag.x & faceMask].flat));
+inline bool isSolid(uint2 tag, float2 at, float3 along, uint skip, device const Skin *skins, device const uchar *patterns) {
+    if (tag.x & skip) return false;
+    if (tag.x & tintedFace) return !(skip & glassFace) || float(hash(as_type<uint>(at.x + along.x), as_type<uint>(at.y + along.y)) & 0xffff) >= 65536 * luminance(float3(skins[tag.x & faceMask].flat));
     if (!(tag.x & leafFace)) return true;
-    float slope = dot(float3(search.skins[tag.x & faceMask].normal), along);
+    float slope = dot(float3(skins[tag.x & faceMask].normal), along);
     if (slope * slope < 0.07) return false;
     if (tag.y & secondHalf) at = 1 - at;
     uint2 p = min(uint2(at * 192), 191u);
-    return search.patterns[((tag.y & 0xffff) * 192 + p.y) * 192 + p.x] != 0;
+    return patterns[((tag.y & 0xffff) * 192 + p.y) * 192 + p.x] != 0;
+}
+
+[[intersection(triangle, triangle_data)]] bool stops(uint k [[primitive_id]], uint part [[geometry_id]], float2 at [[barycentric_coord]], float3 along [[direction]], ray_data Search &search [[payload]]) {
+    return isSolid(search.tags[part * search.plain + k], at, along, search.skip, search.skins, search.patterns);
 }
 
 inline uint uppermost(constant View &v, device const Overlay *over, uint2 tag, float3 p, float3 along, uint skip) {
@@ -1661,6 +1666,40 @@ inline float3 turnedTo(float3 view, float3 n, float3 other) {
     return facing < 0.02 ? unitOr(n + view * (0.03 - facing), other) : n;
 }
 
+struct Crossing { float distance; float2 at; };
+
+inline uint2 tagOf(constant View &v, uint mark) { return (mark & movingMark ? v.movingTags : v.tags)[(mark & ~movingMark) - 1]; }
+
+inline Crossing crossing(constant View &v, uint mark, Ray r) {
+    device const float4 *list = (mark & movingMark ? v.movingCorners : v.corners) + 3 * ((mark & ~movingMark) - 1);
+    float3 corner = list[0].xyz, across = list[1].xyz - corner, up = list[2].xyz - corner;
+    float3 facing = cross(across, up), away = r.from - corner, turned = cross(away, r.along);
+    float size = -1 / dot(facing, r.along);
+    return {dot(facing, away) * size, float2(dot(up, turned), -dot(across, turned)) * size};
+}
+
+inline bool isInside(Crossing c) { return c.at.x >= 0 && c.at.y >= 0 && c.at.x + c.at.y <= 1 && c.distance >= 0 && c.distance <= 5000; }
+
+inline bool isRasterized(World w, uint2 pixel, Ray r, uint skip, thread Hit &hit) {
+    constant View &v = w.v;
+    if (!(v.flags & rasterized)) return false;
+    uint mark = w.marks.read(pixel).x;
+    if (mark == 0) return true;
+    Crossing c = crossing(v, mark, r);
+    if (!isInside(c)) return false;
+    const int2 beside[] = {int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1)};
+    for (uint k = 0; k < 4; ++k) {
+        uint other = w.marks.read(uint2(clamp(int2(pixel) + beside[k], int2(0), int2(v.eye.size) - 1))).x;
+        if (other == mark || other == 0) continue;
+        Crossing near = crossing(v, other, r);
+        if (isInside(near) && near.distance < c.distance && isSolid(tagOf(v, other), near.at, r.along, skip, v.skins, v.patterns)) return false;
+    }
+    bool part = mark & movingMark;
+    uint2 tag = tagOf(v, mark);
+    hit = {c.distance, uppermost(v, part ? v.movingOverlays : v.overlays, tag, r.from + r.along * c.distance, r.along, skip), (tag.y >> 15) & samplingMask};
+    return true;
+}
+
 template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, float2 shift) {
     constant View &v = w.v;
     Ray r = sight(v, float2(pixel) + shift);
@@ -1669,7 +1708,8 @@ template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, f
     float travelled = 0;
     bool paned = false;
     for (uint bounce = 0; bounce < 6; ++bounce) {
-        Hit hit = live && s.first && bounce == 0 && (v.flags & fan) ? ((device const Hit *)v.places)[pixel.y * v.eye.size.x + pixel.x] : nearest(w, r.from, r.along, 5000, skip | canopyFace);
+        Hit hit = {5000, nothing, 0};
+        if (!live || !s.first || bounce > 0 || !isRasterized(w, pixel, r, skip | canopyFace, hit)) hit = nearest(w, r.from, r.along, 5000, skip | canopyFace);
         if (hit.face == nothing) return backdrop<live>(w, s, x, r.from, r.along, bounce, through, light, skip);
         travelled += hit.distance;
         Skin skin = v.skins[hit.face];
@@ -1750,18 +1790,69 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
     store<false>(v, i, x, fresh);
 }
 
-[[kernel]] void findSurface(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
-    Ray r = sight(v, float2(at) + v.jitter);
-    uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
-    Hit hit = nearest({v, fixed, moving, stops}, r.from, r.along, 5000, skip | canopyFace);
-    ((device Hit *)v.places)[at.y * v.eye.size.x + at.x] = hit;
+constant float nearPlane = 0.01, farthest = 1200, growth = 1.0 / 64;
+
+struct Placed { float4 place [[position]]; uint mark [[flat]]; };
+
+inline float3 seen(constant View &v, float3 corner) {
+    constant Eye &e = v.eye;
+    bool wide = v.flags & fan;
+    float3 q = corner - float3(e.place);
+    float side = wide ? e.sine : -e.sine, along = wide ? q.x * e.sine - q.y * e.cosine : q.x * e.sine + q.y * e.cosine;
+    float x = q.x * e.cosine + q.y * side, y = along * e.rise - q.z * e.run, deep = along * e.run + q.z * e.rise;
+    return float3(x, y, wide ? deep : 300 - deep);
 }
 
-[[kernel]] void exposeLive(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
+inline float2 toward(bool wide, float3 own, float3 other) {
+    float2 way = wide ? other.xy * own.z - own.xy * other.z : other.xy - own.xy;
+    float size = dot(way, way);
+    return size > 0 ? way / sqrt(size) : float2(0);
+}
+
+inline float3 grown(constant View &v, float3 own, float3 next, float3 last) {
+    bool wide = v.flags & fan;
+    float2 a = toward(wide, own, next), b = toward(wide, own, last);
+    float turn = abs(a.x * b.y - a.y * b.x);
+    if (turn == 0) return own;
+    float2 shift = -(a + b) * (growth / (v.eye.scale * max(turn, 0.001)));
+    float3 facing = cross(next - own, last - own);
+    if (!wide) return facing.z == 0 ? own : own + float3(shift, -dot(facing.xy, shift) / facing.z);
+    float level = dot(facing, own), before = 1 / own.z, change = level == 0 ? before : dot(facing.xy, shift) / level;
+    return abs(change) < 0.5 * before ? float3(own.xy * before + shift, 1) / (before + change) : own;
+}
+
+template<bool filtered> [[vertex]] Placed placeCorner(constant View &v [[buffer(0)]], uint index [[vertex_id]], uint part [[instance_id]]) {
+    uint triangle = index / 3, first = triangle * 3;
+    uint mark = (triangle + 1) | (part ? movingMark : 0);
+    if (filtered && ((part ? v.movingTags : v.tags)[triangle].x & canopyFace)) return {float4(0, 0, -1, 1), mark};
+    device const float4 *list = part ? v.movingCorners : v.corners;
+    bool wide = v.flags & fan;
+    float3 own = seen(v, list[index].xyz);
+    if (!wide || own.z > nearPlane) own = grown(v, own, seen(v, list[first + (index + 1) % 3].xyz), seen(v, list[first + (index + 2) % 3].xyz));
+    float2 size = float2(v.eye.size), middle = v.eye.offset + 0.5 - v.jitter;
+    float lift = part ? sharedPlane : 0;
+    float4 place = wide ? float4(2 * (own.xy * v.eye.scale + middle * own.z) / size - own.z, nearPlane * (1 + lift / max(own.z, nearPlane)), own.z)
+        : float4(2 * (own.xy * v.eye.scale + middle) / size - 1, 1 - (own.z - lift) / farthest, 1);
+    place.y = -place.y;
+    return {place, mark};
+}
+template [[host_name("placeCorner")]] [[vertex]] Placed placeCorner<false>(constant View &, uint, uint);
+template [[host_name("placeFilteredCorner")]] [[vertex]] Placed placeCorner<true>(constant View &, uint, uint);
+
+[[fragment]] uint cover(Placed in [[stage_in]]) { return in.mark; }
+
+[[fragment]] uint coverFiltered(Placed in [[stage_in]], constant View &v [[buffer(0)]]) {
+    Ray r = sight(v, floor(in.place.xy) + v.jitter);
+    Crossing c = crossing(v, in.mark, r);
+    if (!isInside(c) || !isSolid(tagOf(v, in.mark), c.at, r.along, canopyFace | (throughShaft(v, r.from, r.along) ? 0 : shaftFace), v.skins, v.patterns)) discard_fragment();
+    return in.mark;
+}
+
+[[kernel]] void exposeLive(SCENE, WORLD, texture2d<uint> marks [[texture(0)]], uint2 at [[thread_position_in_grid]]) {
     uint2 cell = at / v.coarse;
     Moment s = {true, all(at == cell * v.coarse + v.shift), cell.y * v.film.x + cell.x, 0, 0, 0, 0};
     Pixel x = {};
-    look<true>({v, fixed, moving, stops}, s, x, at, v.jitter);
+    look<true>({v, fixed, moving, stops, marks}, s, x, at, v.jitter);
     store<true>(v, at.y * v.eye.size.x + at.x, x, true);
 }
 

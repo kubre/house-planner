@@ -1,0 +1,110 @@
+namespace vulkan
+
+const MARK_WORD: u32 = 98
+const DEPTH_NUMBER: u32 = 126
+const COLOUR_LAYOUT: u32 = 2
+const DEPTH_LAYOUT: u32 = 3
+const PLAIN_IMAGE: u32 = 2
+const VERTEX_STAGE: u32 = 1
+const FRAGMENT_STAGE: u32 = 16
+const DRAWING_STAGES: u32 = 0x700
+const DRAWING_READ: u32 = 0x200
+const DRAWING_WRITE: u32 = 0x500
+
+@derive(Copy)
+struct Marks { colour: Texture = Texture {}, depth: Texture = Texture {}, frame: u64 = 0, width: u64 = 0, height: u64 = 0 }
+
+fn Machine.prepare_raster(mut m: Machine) needs { Host, std.Unsafe } {
+    let corners = m.create_module(CORNERS, CORNERS_SIZE)
+    let coverage = m.create_module(COVERAGE, COVERAGE_SIZE)
+    m.paper.used = 0
+    let attachments = m.paper.put<[Attachment; 2]>([Attachment { format: MARK_WORD, store: 0, to: SAMPLED_LAYOUT }, Attachment { format: DEPTH_NUMBER, store: 1, to: DEPTH_LAYOUT }])
+    let colour_uses = m.paper.put<AttachmentUse>(AttachmentUse { index: 0, layout: COLOUR_LAYOUT })
+    let depth = m.paper.put<AttachmentUse>(AttachmentUse { index: 1, layout: DEPTH_LAYOUT })
+    let outside: u32 = 0xffff_ffff
+    let order_list = m.paper.put<[SubpassOrder; 2]>([
+        SubpassOrder { from: outside, to: 0, from_stages: DRAWING_STAGES | COMPUTING.to_u32(), to_stages: DRAWING_STAGES, before: DRAWING_WRITE, after: DRAWING_READ | DRAWING_WRITE }
+        SubpassOrder { from: 0, to: outside, from_stages: DRAWING_STAGES, to_stages: COMPUTING.to_u32(), before: DRAWING_WRITE, after: SHADER_READ }
+    ])
+    m.target = m.create(m.calls.create_target, m.paper.put<TargetInfo>(TargetInfo { attachments, subpass: m.paper.put<Subpass>(Subpass { colour_uses, depth }), order_list }))
+    if corners != 0 && coverage != 0 && m.target != 0 {
+        for i in 0..2u64 { m.drawings[i] = m.create_drawing(corners, coverage, i.to_u32()) }
+    }
+    Calls.tell_three(m.calls.destroy_module, m.device, corners, 0)
+    Calls.tell_three(m.calls.destroy_module, m.device, coverage, 0)
+}
+
+fn Machine.create_drawing(mut m: Machine, corners: u64, coverage: u64, filtered: u32) -> u64 needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let entries = m.paper.put<ConstantEntry>(ConstantEntry { id: 0, offset: 0 })
+    let constants = m.paper.put<Constants>(Constants { count: 1, entries, size: 4, words: m.paper.put<u32>(filtered) })
+    let name = m.paper.text(b"main\0")
+    let blended: [u32; 8] = [0, 0, 0, 0, 0, 0, 0, 1]
+    let info = DrawingInfo {
+        stages: m.paper.put<[StageInfo; 2]>([StageInfo { stage: VERTEX_STAGE, module: corners, name, constants }, StageInfo { stage: FRAGMENT_STAGE, module: coverage, name, constants }])
+        vertices: m.paper.put<VertexInfo>(VertexInfo {}), assembly: m.paper.put<AssemblyInfo>(AssemblyInfo {}), viewport: m.paper.put<ViewportInfo>(ViewportInfo {})
+        raster: m.paper.put<RasterInfo>(RasterInfo {}), samples: m.paper.put<SampleInfo>(SampleInfo {}), depth: m.paper.put<DepthInfo>(DepthInfo {})
+        blend: m.paper.put<BlendInfo>(BlendInfo { attachments: m.paper.put<[u32; 8]>(blended) }), dynamic: m.paper.put<DynamicInfo>(DynamicInfo { states: m.paper.put<[u32; 2]>([0, 1]) })
+        layout: m.layout, target: m.target
+    }
+    let out = m.paper.put<u64>(0)
+    if Calls.ask_six(m.calls.create_drawings, m.device, m.cache.handle, 1, m.paper.put<DrawingInfo>(info), 0, out) != 0 { return 0 }
+    read<u64>(out)
+}
+
+fn Machine.create_attachment(mut m: Machine, format: u32, usage: u32, aspect: u32, width: u64, height: u64) -> Texture needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let .Some(t) = m.create_image(ImageInfo { format, usage, width: width.to_u32(), height: height.to_u32(), levels: 1, layers: 1 }) else { return Texture {} }
+    t.view = m.create(m.calls.create_view, m.paper.put<ViewInfo>(ViewInfo { image: t.image, shape: 1, format, aspect, levels: 1, layers: 1 }))
+    t
+}
+
+fn Machine.destroy_marks(m: Machine, s: Marks) needs { Host, std.Unsafe } {
+    Calls.tell_three(m.calls.destroy_frame, m.device, s.frame, 0)
+    m.destroy_texture(s.colour)
+    m.destroy_texture(s.depth)
+}
+
+fn Machine.reserve_marks(mut m: Machine, width: u64, height: u64) -> bool needs { Host, std.Unsafe } {
+    if m.lost || m.drawings[0] == 0 || m.drawings[1] == 0 { return false }
+    let before = m.marks
+    if before.frame != 0 && before.width >= width && before.height >= height { return true }
+    let s = Marks { width: std.num.max(width, before.width), height: std.num.max(height, before.height) }
+    s.colour = m.create_attachment(MARK_WORD, 0x14, 1, s.width, s.height)
+    s.depth = m.create_attachment(DEPTH_NUMBER, 0x20, 2, s.width, s.height)
+    if s.colour.view != 0 && s.depth.view != 0 {
+        let views = m.paper.put<[u64; 2]>([s.colour.view, s.depth.view])
+        s.frame = m.create(m.calls.create_frame, m.paper.put<FrameInfo>(FrameInfo { target: m.target, views, width: s.width.to_u32(), height: s.height.to_u32() }))
+    }
+    if s.frame == 0 {
+        m.destroy_marks(s)
+        return false
+    }
+    m.retired.push(Retired { item: .Marked(before), order: m.order + 1 })
+    m.marks = s
+    true
+}
+
+fn Machine.rasterize(mut m: Machine, work: u64, view: [u32], width: u64, height: u64, still: light.Solid, moving: light.Solid) needs { Host, std.Unsafe } {
+    m.bind(work, 2, still.structure)
+    if moving.count > 0 { m.bind(work, 3, moving.structure) }
+    m.give(work, 0, view)
+    let .Some(r) = m.recorder(work) else { return }
+    if r.broken { return }
+    m.items[work - FIRST_HANDLE] = .Commands(Recorder { bound: true, ..r })
+    m.paper.used = 0
+    let start = DrawingStart { target: m.target, frame: m.marks.frame, width: width.to_u32(), height: height.to_u32(), clear_values: m.paper.room(32) }
+    Calls.tell_three(m.calls.begin_drawing, r.commands, m.paper.put<DrawingStart>(start), 0)
+    Calls.tell_four(m.calls.set_viewport, r.commands, 0, 1, m.paper.put<[f32; 6]>([0.0, 0.0, width.to_f32(), height.to_f32(), 0.0, 1.0]))
+    Calls.tell_four(m.calls.set_scissor, r.commands, 0, 1, m.paper.put<[u32; 4]>([0, 0, width.to_u32(), height.to_u32()]))
+    Calls.tell_eight(m.calls.give, r.commands, 0, m.layout, 0, 1, m.paper.put<u64>(r.set), 3, m.paper.put<[u32; 3]>(r.offsets))
+    for part in 0..2u64 {
+        Calls.tell_three(m.calls.choose, r.commands, 0, m.drawings[part])
+        for i in 0..2u64 {
+            let s = if i == 0 { still } else { moving }
+            let count = if part == 0 { s.opaque } else { s.count - s.opaque }
+            if count > 0 { Calls.tell_five(m.calls.draw, r.commands, 3 * count, 1, if part == 0 { 0 } else { 3 * s.opaque }, i) }
+        }
+    }
+    Calls.tell_one(m.calls.end_drawing, r.commands)
+}

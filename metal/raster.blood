@@ -1,0 +1,117 @@
+namespace metal
+
+const DRAWINGS: u64 = 2
+const DEPTH_STATE: u64 = 2
+const MARKS: u64 = 3
+const DEPTHS: u64 = 4
+const MARKS_WIDTH: u64 = 5
+const MARKS_HEIGHT: u64 = 6
+const LIBRARY: u64 = 7
+const RASTER_WORDS: u64 = 8
+const MARK_WORD: u64 = 53
+const DEPTH_NUMBER: u64 = 252
+const MARK_USES: u64 = 5
+const DEPTH_USES: u64 = 4
+const PRIVATE: u64 = 2
+const MEMORYLESS: u64 = 3
+const CLEARED: u64 = 2
+const KEPT: u64 = 1
+const NEARER: u64 = 4
+const TRIANGLES: u64 = 3
+const BOTH_STAGES: u64 = 3
+
+fn Device.raster_place(d: Device, index: u64) -> u64 { d.texture_place(2 * TEXTURES + index) }
+
+fn Device.raster_word(d: Device, index: u64) -> u64 needs { Objects } { Objects.word(d.raster_place(index)) }
+
+fn Device.prepare_raster(d: Device) needs { Objects } {
+    let library = d.raster_word(LIBRARY)
+    let problem: [u64; 1] = [0]
+    for i in 0..DRAWINGS {
+        let descriptor = Objects.ask(Objects.class(c"MTLRenderPipelineDescriptor"), c"new")
+        let _ = Objects.ask_for(descriptor, c"setVertexFunction:", Objects.ask_for(library, c"newFunctionWithName:", Objects.text(light.DRAWING_NAMES[2 * i])))
+        let _ = Objects.ask_for(descriptor, c"setFragmentFunction:", Objects.ask_for(library, c"newFunctionWithName:", Objects.text(light.DRAWING_NAMES[2 * i + 1])))
+        let _ = Objects.ask_for(Objects.first_colour(descriptor), c"setPixelFormat:", MARK_WORD)
+        let _ = Objects.ask_for(descriptor, c"setDepthAttachmentPixelFormat:", DEPTH_NUMBER)
+        Objects.set_word(d.raster_place(i), Objects.send_library(d.device, Objects.selector(c"newRenderPipelineStateWithDescriptor:error:"), descriptor, 0, mut problem))
+        let _ = Objects.ask(descriptor, c"release")
+    }
+    let nearer = Objects.ask(Objects.class(c"MTLDepthStencilDescriptor"), c"new")
+    let _ = Objects.ask_for(nearer, c"setDepthCompareFunction:", NEARER)
+    let _ = Objects.ask_for(nearer, c"setDepthWriteEnabled:", 1)
+    Objects.set_word(d.raster_place(DEPTH_STATE), Objects.ask_for(d.device, c"newDepthStencilStateWithDescriptor:", nearer))
+    let _ = Objects.ask(nearer, c"release")
+}
+
+fn Objects.first_colour(descriptor: u64) -> u64 needs { Objects } { Objects.ask_for(Objects.ask(descriptor, c"colorAttachments"), c"objectAtIndexedSubscript:", 0) }
+
+fn Device.create_attachment(d: Device, format: u64, uses: u64, storage: u64, width: u64, height: u64) -> u64 needs { Objects } {
+    let descriptor = Objects.ask(Objects.class(c"MTLTextureDescriptor"), c"new")
+    let _ = Objects.ask_for(descriptor, c"setPixelFormat:", format)
+    let _ = Objects.ask_for(descriptor, c"setWidth:", width)
+    let _ = Objects.ask_for(descriptor, c"setHeight:", height)
+    let _ = Objects.ask_for(descriptor, c"setUsage:", uses)
+    let _ = Objects.ask_for(descriptor, c"setStorageMode:", storage)
+    let texture = Objects.ask_for(d.device, c"newTextureWithDescriptor:", descriptor)
+    let _ = Objects.ask(descriptor, c"release")
+    texture
+}
+
+fn Device.reserve_marks(d: Device, width: u64, height: u64) -> bool needs { Objects } {
+    for i in 0..DEPTH_STATE + 1 { if d.raster_word(i) == 0 { return false } }
+    let wide = d.raster_word(MARKS_WIDTH)
+    let high = d.raster_word(MARKS_HEIGHT)
+    if wide >= width && high >= height && d.raster_word(MARKS) != 0 && d.raster_word(DEPTHS) != 0 { return true }
+    let pool = Objects.open_pool()
+    wide = std.num.max(wide, width)
+    high = std.num.max(high, height)
+    let _ = Objects.ask(d.raster_word(MARKS), c"release")
+    let _ = Objects.ask(d.raster_word(DEPTHS), c"release")
+    Objects.set_word(d.raster_place(MARKS), d.create_attachment(MARK_WORD, MARK_USES, PRIVATE, wide, high))
+    Objects.set_word(d.raster_place(DEPTHS), d.create_attachment(DEPTH_NUMBER, DEPTH_USES, MEMORYLESS, wide, high))
+    Objects.set_word(d.raster_place(MARKS_WIDTH), wide)
+    Objects.set_word(d.raster_place(MARKS_HEIGHT), high)
+    Objects.close_pool(pool)
+    d.raster_word(MARKS) != 0 && d.raster_word(DEPTHS) != 0
+}
+
+fn close_encoder(mut work: light.Work) needs { Objects } {
+    if work.encoder == 0 { return }
+    let _ = Objects.ask(work.encoder, c"endEncoding")
+    let _ = Objects.ask(work.encoder, c"release")
+    work.encoder = 0
+}
+
+fn Device.rasterize(d: Device, mut work: light.Work, used: [u64], view: [u32], width: u64, height: u64, solids: [light.Solid; 2]) needs { Objects } {
+    let pool = Objects.open_pool()
+    close_encoder(mut work)
+    let descriptor = Objects.ask(Objects.class(c"MTLRenderPassDescriptor"), c"renderPassDescriptor")
+    let colour = Objects.first_colour(descriptor)
+    let _ = Objects.ask_for(colour, c"setTexture:", d.raster_word(MARKS))
+    let _ = Objects.ask_for(colour, c"setLoadAction:", CLEARED)
+    let _ = Objects.ask_for(colour, c"setStoreAction:", KEPT)
+    let depth = Objects.ask(descriptor, c"depthAttachment")
+    let _ = Objects.ask_for(depth, c"setTexture:", d.raster_word(DEPTHS))
+    let _ = Objects.ask_for(depth, c"setLoadAction:", CLEARED)
+    let _ = Objects.ask_for(depth, c"setStoreAction:", 0)
+    Objects.send_number(depth, Objects.selector(c"setClearDepth:"), 0.0)
+    let _ = Objects.ask_for(descriptor, c"setRenderTargetWidth:", width)
+    let _ = Objects.ask_for(descriptor, c"setRenderTargetHeight:", height)
+    let encoder = Objects.ask_for(work.commands, c"renderCommandEncoderWithDescriptor:", descriptor)
+    Objects.send_staged(encoder, Objects.selector(c"useResources:count:usage:stages:"), used, used.len(), 1, BOTH_STAGES)
+    let _ = Objects.ask_for(encoder, c"setDepthStencilState:", d.raster_word(DEPTH_STATE))
+    Objects.send_viewport(encoder, Objects.selector(c"setViewport:"), Viewport { width: width.to_f64(), height: height.to_f64() })
+    Objects.send_words(encoder, Objects.selector(c"setVertexBytes:length:atIndex:"), view, 4 * view.len(), 0)
+    Objects.send_words(encoder, Objects.selector(c"setFragmentBytes:length:atIndex:"), view, 4 * view.len(), 0)
+    for part in 0..DRAWINGS {
+        let _ = Objects.ask_for(encoder, c"setRenderPipelineState:", d.raster_word(part))
+        for i in 0..solids.len() {
+            let s = solids[i]
+            let first = if part == 0 { 0 } else { 3 * s.opaque }
+            let count = if part == 0 { s.opaque } else { s.count - s.opaque }
+            if count > 0 { Objects.send_drawing(encoder, Objects.selector(c"drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:"), TRIANGLES, first, 3 * count, 1, i) }
+        }
+    }
+    let _ = Objects.ask(encoder, c"endEncoding")
+    Objects.close_pool(pool)
+}

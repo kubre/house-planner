@@ -26,15 +26,17 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average, FindSurface
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const KERNEL_NAMES: [str; 29] = [
+pub const DRAWING_NAMES: [str; 4] = ["placeCorner", "cover", "placeFilteredCorner", "coverFiltered"]
+
+pub const KERNEL_NAMES: [str; 28] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
     "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact",
-    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "average", "findSurface"
+    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "average"
 ]
 
 @derive(Copy, Eq, std.Enum)
@@ -44,9 +46,6 @@ enum Table {
 }
 
 const VIEWED_TABLES: u64 = 28
-
-@derive(Copy)
-struct Solid { structure: u64 = 0, opaque: u64 = 0, count: u64 = 0 }
 
 @derive(Copy)
 struct Flight {
@@ -65,6 +64,7 @@ struct Chip {
     stores: [Store; 35] = [Store {}; 35]
     finished: bool = false
     resolved: Option<View> = .None
+    rasterized: bool = false
     retired: Vec<u64> = []
     still: Solid = Solid {}
     moving: Solid = Solid {}
@@ -510,8 +510,8 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     p.eye(r.camera, r.film.width, r.film.height)
     p.eye(r.past.camera, r.past.width, r.past.height)
     let textures = Graphics.textures()
-    let flags: [bool; 13] = [
-        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed(), textures[0] != 0
+    let flags: [bool; 14] = [
+        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed(), textures[0] != 0, c.rasterized
     ]
     let bits: u64 = 0
     for i in 0..flags.len() { if flags[i] { bits |= 1u64 << i.to_u32() } }
@@ -544,6 +544,8 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     let level = (sky.sun.x() * sky.sun.x() + sky.sun.y() * sky.sun.y()).sqrt()
     p.number(if level > 0.0 { sky.sun.x() / level } else { 1.0 })
     p.number(if level > 0.0 { sky.sun.y() / level } else { 0.0 })
+    p.address(c.store(.Corners).address)
+    p.address(c.store(.MovingCorners).address)
     for texture in textures { p.address(texture) }
     p.data
 }
@@ -552,9 +554,11 @@ fn Renderer.resolved(r: Renderer) -> View { if r.chip.resolved is .Some(view) { 
 
 fn Renderer.open_work(r: Renderer, mut work: Work, lit: bool) needs { Graphics } {
     let used: Vec<u64> = []
-    for s in r.chip.stores[..Table.Picture.index() + 1] { if s.handle != 0 { used.push(s.handle) } }
+    for s in r.chip.stores { if s.handle != 0 { used.push(s.handle) } }
+    let view = r.chip_view(lit)
+    if r.chip.rasterized { Graphics.rasterize(mut work, used, view, r.film.width, r.film.height, r.chip.still, r.chip.moving) }
     Graphics.open(mut work, used)
-    Graphics.give(work, 0, r.chip_view(lit))
+    Graphics.give(work, 0, view)
     Graphics.bind(work, 2, r.chip.still.structure)
     if r.chip.moving.count > 0 { Graphics.bind(work, 3, r.chip.moving.structure) }
 }
@@ -608,6 +612,7 @@ fn Chip.share_storage(mut c: Chip, table: Table, address: u64) needs { Graphics 
 fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past, focuses: bool) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
+    c.rasterized = f.coarse > 1 && Graphics.reserve_marks(f.width, f.height)
     if f.coarse > 1 {
         let normal_offset = count * 20 + std.num.max(spread * 16, (count + 1) / 2 * 4)
         let plane_bytes = (normal_offset + count * 4 + 15) / 16 * 16
@@ -735,7 +740,6 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
     if work.commands == 0 { return r.leave_chip() }
     let batch = 0u64
     let shows = false
-    let opened = false
     while batch < 4 {
         let index = first_index + batch
         if index > AVERAGED_PICTURES { break }
@@ -752,12 +756,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
             Graphics.release(work.commands)
             return r.leave_chip()
         }
-        if !opened {
-            r.open_work(mut work, true)
-            opened = true
-        } else {
-            Graphics.give(work, 0, r.chip_view(true))
-        }
+        r.open_work(mut work, true)
         shows = (index & (index - 1)) == 0
         r.expose_live(work, false)
         r.develop_on_chip(work, false, shows)
@@ -882,7 +881,6 @@ fn Renderer.direct_picture(r: Renderer) -> bool { r.film.width == r.shown.width 
 
 fn Renderer.expose_live(r: Renderer, work: Work, trace_boundaries: bool) needs { Graphics } {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
-    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, Step {}, r.film.width, r.film.height) }
     r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
     if r.chip.averaged > 1 { return }
     let details_only = !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed()

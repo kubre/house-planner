@@ -19,5 +19,7 @@ pub fn main() needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     let text = "namespace vulkan\n"
     push_module(mut text, "RAYS", paths[0])?
     push_module(mut text, "FILM", paths[1])?
-    std.sys.Fs.write_atomic(paths[2], std.bytes.of_str(text))?
+    push_module(mut text, "CORNERS", paths[2])?
+    push_module(mut text, "COVERAGE", paths[3])?
+    std.sys.Fs.write_atomic(paths[4], std.bytes.of_str(text))?
 }

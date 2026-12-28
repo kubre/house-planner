@@ -10,6 +10,10 @@ struct Region { x: u64 = 0, y: u64 = 0, z: u64 = 0, width: u64, height: u64, dep
 
 @derive(Copy)
 @repr(C)
+struct Viewport { x: f64 = 0.0, y: f64 = 0.0, width: f64, height: f64, near: f64 = 0.0, far: f64 = 1.0 }
+
+@derive(Copy)
+@repr(C)
 struct StructureSizes { structure: u64, scratch: u64, refit: u64 }
 
 pub shareable extern service Objects {
@@ -27,6 +31,10 @@ fn send_pipeline(object: u64, selector: u64, descriptor: u64, options: u64, refl
     fn send_text(object: u64, selector: u64, bytes: [u8], encoding: u64) -> u64 = "objc_msgSend"
     fn send_words(object: u64, selector: u64, @ptr words: [u32], size: u64, index: u64) = "objc_msgSend"
     fn send_list(object: u64, selector: u64, @ptr objects: [u64], count: u64, usage: u64) = "objc_msgSend"
+    fn send_staged(object: u64, selector: u64, @ptr objects: [u64], count: u64, usage: u64, stages: u64) = "objc_msgSend"
+    fn send_number(object: u64, selector: u64, value: f64) = "objc_msgSend"
+    fn send_viewport(object: u64, selector: u64, move area: Viewport) = "objc_msgSend"
+    fn send_drawing(object: u64, selector: u64, shape: u64, first: u64, count: u64, instances: u64, base: u64) = "objc_msgSend"
     fn send_texels(object: u64, selector: u64, move area: Region, level: u64, slice: u64, @ptr bytes: [u8], row: u64, image: u64) = "objc_msgSend"
     fn send_sizes(object: u64, selector: u64, move grid: Size, move group: Size) = "objc_msgSend"
     fn send_counted(object: u64, selector: u64, counts: u64, offset: u64, move group: Size) = "objc_msgSend"

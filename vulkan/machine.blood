@@ -48,10 +48,11 @@ struct Recorder {
     offsets: [u32; 3] = [0; 3]
     order: u64 = 0
     broken: bool = false
+    bound: bool = false
 }
 
 @derive(Copy)
-enum Item { Vacant, Store(Buffer), Structure(Solid), Commands(Recorder) }
+enum Item { Vacant, Store(Buffer), Structure(Solid), Commands(Recorder), Marked(Marks) }
 
 @derive(Copy)
 struct Retired { item: Item, order: u64 }
@@ -85,6 +86,10 @@ struct Machine {
     textured: bool = false
     textures: [Texture; 2] = [Texture {}; 2]
     trial: Trial = Trial {}
+    draws: bool = false
+    target: u64 = 0
+    drawings: [u64; 2] = [0; 2]
+    marks: Marks = Marks {}
 }
 
 fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
@@ -95,6 +100,9 @@ fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
         for old in std.mem.take(mut m.retired) { m.destroy(old.item) }
         for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
         m.destroy_textures()
+        m.destroy_marks(m.marks)
+        for drawing in m.drawings { Calls.tell_three(m.calls.destroy_pipeline, m.device, drawing, 0) }
+        Calls.tell_three(m.calls.destroy_target, m.device, m.target, 0)
         for kernel in 0..KERNELS { Calls.tell_three(m.calls.destroy_pipeline, m.device, read<u64>(m.programs + 8 * kernel), 0) }
         Calls.tell_three(m.calls.destroy_cache, m.device, m.cache.handle, 0)
         Calls.tell_three(m.calls.destroy_layout, m.device, m.layout, 0)
@@ -133,6 +141,7 @@ fn Machine.destroy(m: Machine, item: Item) needs { Host, std.Unsafe } {
     match item {
         .Vacant => {}
         .Store(b) => m.destroy_buffer(b)
+        .Marked(s) => m.destroy_marks(s)
         .Structure(s) => {
             m.destroy_level(s.lower)
             m.destroy_level(s.upper)
@@ -233,8 +242,8 @@ fn Machine.new_recorder(mut m: Machine) -> Option<Recorder> needs { Host, std.Un
     let r = Recorder { arena }
     r.pool = m.create(m.calls.create_pool, m.paper.put<CommandPoolInfo>(CommandPoolInfo { family: m.family }))
     r.queries = m.create(m.calls.create_queries, m.paper.put<QueryPoolInfo>(QueryPoolInfo {}))
-    let pool_sizes = m.paper.put<[PoolSize; 3]>([PoolSize { descriptor: CHANGING_WORDS, count: 3 }, PoolSize { descriptor: STRUCTURE, count: 2 }, PoolSize { descriptor: SAMPLED, count: 2 }])
-    r.set_pool = m.create(m.calls.create_set_pool, m.paper.put<SetPoolInfo>(SetPoolInfo { sizes: 3, pool_sizes }))
+    let pool_sizes = m.paper.put<[PoolSize; 4]>([PoolSize { descriptor: CHANGING_WORDS, count: 3 }, PoolSize { descriptor: STRUCTURE, count: 2 }, PoolSize { descriptor: SAMPLED, count: 2 }, PoolSize { descriptor: PLAIN_IMAGE, count: 1 }])
+    r.set_pool = m.create(m.calls.create_set_pool, m.paper.put<SetPoolInfo>(SetPoolInfo { sizes: 4, pool_sizes }))
     if r.pool != 0 && r.queries != 0 && r.set_pool != 0 {
         let out = m.paper.put<u64>(0)
         let layouts = m.paper.put<u64>(m.set_layout)
@@ -276,7 +285,7 @@ fn Machine.start(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
     if next is .None { next = m.new_recorder() }
     let .Some(kept) = next else { return 0 }
     m.paper.used = 0
-    let r = Recorder { used: 0, order: 0, broken: false, ..kept }
+    let r = Recorder { used: 0, order: 0, broken: false, bound: false, ..kept }
     let ready = Calls.ask_three(m.calls.reset_pool, m.device, r.pool, 0) == 0 && Calls.ask_two(m.calls.begin, r.commands, m.paper.put<BeginInfo>(BeginInfo {})) == 0
     if !ready {
         m.destroy(.Commands(r))
@@ -374,12 +383,14 @@ fn Machine.build(mut m: Machine, work: u64, shape: light.Shape) -> u64 needs { H
 fn Machine.bind(mut m: Machine, work: u64, index: u64, structure: u64) needs { Host, std.Unsafe } {
     let .Some(r) = m.recorder(work) else { return }
     let .Structure(solid) = m.item(structure) else { return }
+    if r.bound { return }
     m.paper.used = 0
     let list = m.paper.put<StructureList>(StructureList { structures: m.paper.put<u64>(solid.upper.structure) })
     let still = SetWrite { next: list, set: r.set, binding: 2, descriptor: STRUCTURE }
     let moving = SetWrite { binding: 3, ..still }
-    let writes = m.paper.put<[SetWrite; 2]>([moving, still])
-    Calls.tell_five(m.calls.write_sets, m.device, if index == 2 { 2 } else { 1 }, writes, 0, 0)
+    let marks = m.paper.put<ImageUse>(ImageUse { view: if m.marks.frame != 0 { m.marks.colour.view } else { m.textures[0].view } })
+    let writes = m.paper.put<[SetWrite; 3]>([moving, still, SetWrite { set: r.set, binding: 7, descriptor: PLAIN_IMAGE, images: marks }])
+    Calls.tell_five(m.calls.write_sets, m.device, if index == 2 { 3 } else { 1 }, writes, 0, 0)
 }
 
 fn Machine.give(mut m: Machine, work: u64, index: u64, words: [u32]) needs { Host } {
@@ -393,7 +404,8 @@ fn Machine.give(mut m: Machine, work: u64, index: u64, words: [u32]) needs { Hos
     m.items[work - FIRST_HANDLE] = .Commands(r)
 }
 
-fn Machine.choose_kernel(mut m: Machine, r: Recorder, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
+fn Machine.choose_kernel(mut m: Machine, work: u64, r: Recorder, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
+    m.items[work - FIRST_HANDLE] = .Commands(Recorder { bound: true, ..r })
     m.paper.used = 0
     Calls.tell_three(m.calls.choose, r.commands, 1, read<u64>(m.programs + 8 * kernel))
     let sets = m.paper.put<u64>(r.set)
@@ -405,7 +417,7 @@ fn Machine.settle(mut m: Machine, r: Recorder) needs { Host, std.Unsafe } { m.fe
 
 fn Machine.run(mut m: Machine, work: u64, kernel: u64, width: u64, height: u64) needs { Host, std.Unsafe } {
     let .Some(r) = m.recorder(work) else { return }
-    m.choose_kernel(r, kernel, width, height)
+    m.choose_kernel(work, r, kernel, width, height)
     let (across, down) = workgroup_size(kernel)
     let x = (width + across.to_u64() - 1) / across.to_u64()
     let y = (height + down.to_u64() - 1) / down.to_u64()
@@ -416,7 +428,7 @@ fn Machine.run(mut m: Machine, work: u64, kernel: u64, width: u64, height: u64) 
 fn Machine.run_counted(mut m: Machine, work: u64, kernel: u64, counts: u64, offset: u64) needs { Host, std.Unsafe } {
     let .Some(r) = m.recorder(work) else { return }
     let .Store(b) = m.item(counts) else { return }
-    m.choose_kernel(r, kernel, 0xffff_ffff, 1)
+    m.choose_kernel(work, r, kernel, 0xffff_ffff, 1)
     Calls.tell_three(m.calls.dispatch_counted, r.commands, b.handle, offset)
     m.settle(r)
 }

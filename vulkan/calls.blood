@@ -50,6 +50,7 @@ pub shareable extern service Calls {
     @indirect fn ask_six(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64) -> i32
     @indirect fn ask_eight(function: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> i32
     @indirect fn place(function: u64, a: u64, b: u64) -> u64
+    @indirect fn tell_one(function: u64, a: u64)
     @indirect fn tell_two(function: u64, a: u64, b: u64)
     @indirect fn tell_three(function: u64, a: u64, b: u64, c: u64)
     @indirect fn tell_four(function: u64, a: u64, b: u64, c: u64, d: u64)
@@ -153,6 +154,16 @@ struct DeviceCalls {
     create_sampler: u64 = 0
     destroy_sampler: u64 = 0
     copy_to_image: u64 = 0
+    create_target: u64 = 0
+    destroy_target: u64 = 0
+    create_frame: u64 = 0
+    destroy_frame: u64 = 0
+    create_drawings: u64 = 0
+    begin_drawing: u64 = 0
+    end_drawing: u64 = 0
+    set_viewport: u64 = 0
+    set_scissor: u64 = 0
+    draw: u64 = 0
 }
 
 fn DeviceCalls.load(find: u64, device: u64) -> DeviceCalls needs { Host, std.Unsafe } {
@@ -220,6 +231,16 @@ fn DeviceCalls.load(find: u64, device: u64) -> DeviceCalls needs { Host, std.Uns
         create_sampler: Calls.find(find, device, c"vkCreateSampler")
         destroy_sampler: Calls.find(find, device, c"vkDestroySampler")
         copy_to_image: Calls.find(find, device, c"vkCmdCopyBufferToImage")
+        create_target: Calls.find(find, device, c"vkCreateRenderPass")
+        destroy_target: Calls.find(find, device, c"vkDestroyRenderPass")
+        create_frame: Calls.find(find, device, c"vkCreateFramebuffer")
+        destroy_frame: Calls.find(find, device, c"vkDestroyFramebuffer")
+        create_drawings: Calls.find(find, device, c"vkCreateGraphicsPipelines")
+        begin_drawing: Calls.find(find, device, c"vkCmdBeginRenderPass")
+        end_drawing: Calls.find(find, device, c"vkCmdEndRenderPass")
+        set_viewport: Calls.find(find, device, c"vkCmdSetViewport")
+        set_scissor: Calls.find(find, device, c"vkCmdSetScissor")
+        draw: Calls.find(find, device, c"vkCmdDraw")
     }
 }
 

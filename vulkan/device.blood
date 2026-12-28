@@ -23,7 +23,7 @@ const ANISOTROPY: u64 = 92
 const STRUCTURES: [u8; 30] = b"VK_KHR_acceleration_structure\0"
 const RAY_QUERIES: [u8; 17] = b"VK_KHR_ray_query\0"
 const DEFERRED: [u8; 32] = b"VK_KHR_deferred_host_operations\0"
-const VIEW_SIZE: u64 = 568
+const VIEW_SIZE: u64 = 584
 const TASK_SIZE: u64 = 48
 const PASSES_SIZE: u64 = 768
 const CHANGING_WORDS: u32 = 8
@@ -121,6 +121,7 @@ fn open_machine(block: u64) -> u64 {
             let able = paper.base != 0 && m.paper.base != 0 && m.programs != 0 && m.trial.is_allowed() && m.prepare(d, path)
             let workshop = Workshop { owner: d, device: m.device, calls: m.calls, layout: m.layout, cache: m.cache, programs: m.programs, rays: m.rays, film: m.film, paper }
             if able { workshop.begin() }
+            if able && m.draws { m.prepare_raster() }
             let ready = able && m.load_textures(std.hot.with_box<str, str>(d.word(TEXTURES), { text => text.clone() }))
             let whole = able && workshop.finish_moving() && ready
             let machine = std.hot.box_new_shared<Machine>(move m)
@@ -230,7 +231,7 @@ fn Compilation.compile(c: Compilation, kernel: u64, mut paper: Paper) needs { Ho
 }
 
 @derive(Copy)
-struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0, anisotropic: bool = false }
+struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0, anisotropic: bool = false, draws: bool = false }
 
 fn Machine.prepare(mut m: Machine, d: Device, cache: str) -> bool needs { Host, std.sys.Fs, std.Unsafe } {
     let find = find_entry()
@@ -276,12 +277,15 @@ fn Machine.examine(mut m: Machine, chip: u64) -> Chip needs { Host, std.Unsafe }
     let count = m.paper.put<u32>(16)
     let families = m.paper.room(24 * 16)
     Calls.tell_three(m.asks.queues, chip, count, families)
+    let chosen = none
     for i in 0..read<u32>(count).to_u64() {
         let bits = read<u32>(families + 24 * i + 8)
-        if (read<u32>(families + 24 * i) & 2) == 0 || bits == 0 { continue }
-        return Chip { device: chip, family: i.to_u32(), stamp_bits: bits, rank: if sort == 2 { 3 } else if sort == 1 { 2 } else { 1 }, anisotropic: read<u32>(features.head + ANISOTROPY) != 0 }
+        let abilities = read<u32>(families + 24 * i)
+        let draws = (abilities & 1) != 0
+        if (abilities & 2) == 0 || bits == 0 || (chosen.rank > 0 && (chosen.draws || !draws)) { continue }
+        chosen = Chip { draws, device: chip, family: i.to_u32(), stamp_bits: bits, rank: if sort == 2 { 3 } else if sort == 1 { 2 } else { 1 }, anisotropic: read<u32>(features.head + ANISOTROPY) != 0 }
     }
-    none
+    chosen
 }
 
 fn Machine.extends(m: Machine, chip: u64) -> bool needs { Host, std.Unsafe } {
@@ -333,6 +337,7 @@ fn Machine.create_device(mut m: Machine, chip: Chip) -> bool needs { Host, std.U
     m.device = read<u64>(out)
     m.calls = DeviceCalls.load(m.asks.find, m.device)
     m.family = chip.family
+    m.draws = chip.draws
     Calls.tell_four(m.calls.get_queue, m.device, chip.family.to_u64(), 0, out)
     m.queue = read<u64>(out)
     let structures = m.paper.feature(1000150014, 0, 64)
@@ -364,11 +369,11 @@ fn Machine.create_module(mut m: Machine, packed: [u8], size: u64) -> u64 needs {
 
 fn Machine.lay_out(mut m: Machine) -> bool needs { Host, std.Unsafe } {
     m.paper.used = 0
-    let bindings = m.paper.put<[Binding; 7]>([
-        Binding { index: 0, descriptor: CHANGING_WORDS }, Binding { index: 1, descriptor: CHANGING_WORDS }, Binding { index: 2, descriptor: STRUCTURE }, Binding { index: 3, descriptor: STRUCTURE }
-        Binding { index: 4, descriptor: CHANGING_WORDS }, Binding { index: 5, descriptor: SAMPLED }, Binding { index: 6, descriptor: SAMPLED }
+    let bindings = m.paper.put<[Binding; 8]>([
+        Binding { index: 0, descriptor: CHANGING_WORDS, stages: COMPUTE_STAGE | VERTEX_STAGE | FRAGMENT_STAGE }, Binding { index: 1, descriptor: CHANGING_WORDS }, Binding { index: 2, descriptor: STRUCTURE }, Binding { index: 3, descriptor: STRUCTURE }
+        Binding { index: 4, descriptor: CHANGING_WORDS }, Binding { index: 5, descriptor: SAMPLED }, Binding { index: 6, descriptor: SAMPLED }, Binding { index: 7, descriptor: PLAIN_IMAGE }
     ])
-    m.set_layout = m.create(m.calls.create_set_layout, m.paper.put<SetLayoutInfo>(SetLayoutInfo { count: 7, bindings }))
+    m.set_layout = m.create(m.calls.create_set_layout, m.paper.put<SetLayoutInfo>(SetLayoutInfo { count: 8, bindings }))
     let set_layouts = m.paper.put<u64>(m.set_layout)
     let constant_ranges = m.paper.put<ConstantRange>(ConstantRange { size: 8 })
     m.layout = m.create(m.calls.create_layout, m.paper.put<LayoutInfo>(LayoutInfo { set_layouts, constant_ranges }))

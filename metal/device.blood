@@ -13,7 +13,7 @@ const TEXTURES: u64 = 2
 const ARRAY_TEXTURE: u64 = 3
 const SIGNED_BYTES: u64 = 72
 const SHARED_EXPONENT: u64 = 93
-const TRACING: [u64; 8] = [0, 1, 2, 5, 6, 22, 24, 28]
+const TRACING: [u64; 7] = [0, 1, 2, 5, 6, 22, 24]
 const WIDE_GROUP: [u64; 5] = [15, 16, 19, 20, 27]
 
 fn is_tracing(kernel: u64) -> bool { TRACING.any({ k => k == kernel }) }
@@ -38,7 +38,7 @@ pub fn Device.open(source: str, names: [str], filter: str, textures: str) -> Dev
         && Objects.agrees(device, Objects.selector(c"supportsRaytracing"))
     let d = Device {}
     if suits {
-        let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len() + 2 * TEXTURES), 0)
+        let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len() + 2 * TEXTURES + RASTER_WORDS), 0)
         let queue = Objects.ask(device, c"newCommandQueue")
         let descriptor = Objects.ask(Objects.class(c"MTLResidencySetDescriptor"), c"new")
         let residency = if descriptor != 0 && Objects.agrees_on(device, Objects.selector(c"respondsToSelector:"), Objects.selector(c"newResidencySetWithDescriptor:error:")) { Objects.ask_two(device, c"newResidencySetWithDescriptor:error:", descriptor, 0) } else { 0 }
@@ -66,8 +66,9 @@ fn Compilation.run(task: Compilation) needs { Host, std.sys.Fs } {
         Objects.set_word(d.programs + 8, d.count)
         Objects.set_word(d.programs + 16, Objects.ask_for(library, c"newFunctionWithName:", task.filter))
         for i in 0..d.count { Objects.set_word(d.pipeline(i), Objects.ask_for(library, c"newFunctionWithName:", task.names[i])) }
+        Objects.set_word(d.raster_place(LIBRARY), library)
         if d.holds(HEADER + d.count) {
-            Objects.run_each(d.count, Objects.shared_queue(USER_INITIATED, 0), d.programs, Compilers.kernel().raw())
+            Objects.run_each(d.count + 1, Objects.shared_queue(USER_INITIATED, 0), d.programs, Compilers.kernel().raw())
             if d.holds(HEADER + 2 * d.count) { let _ = Objects.ask_for(d.compiled, c"setSignaledValue:", 1) }
         }
     }
@@ -117,6 +118,11 @@ fn Device.holds(d: Device, count: u64) -> bool needs { Objects } {
 @target(os: "macos") @c_fn("metal_compile_kernel")
 fn compile_kernel(programs: u64, index: u64) needs { Host } {
     let pool = Objects.open_pool()
+    let d = Device { device: Objects.word(programs), programs, count: Objects.word(programs + 8) }
+    if index == d.count {
+        d.prepare_raster()
+        return Objects.close_pool(pool)
+    }
     let problem: [u64; 1] = [0]
     let place = programs + 8 * (HEADER + index)
     let tracing = is_tracing(index)
@@ -237,12 +243,18 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
         structure
     }
 
+    fn reserve_marks(width: u64, height: u64) -> bool { d.reserve_marks(width, height) }
+
+    fn rasterize(mut work: light.Work, used: [u64], view: [u32], width: u64, height: u64, still: light.Solid, moving: light.Solid) { d.rasterize(mut work, used, view, width, height, [still, moving]) }
+
     fn open(mut work: light.Work, used: [u64]) {
+        close_encoder(mut work)
         let pool = Objects.open_pool()
         work.encoder = Objects.ask(Objects.ask(work.commands, c"computeCommandEncoder"), c"retain")
         Objects.close_pool(pool)
         Objects.send_list(work.encoder, Objects.selector(c"useResources:count:usage:"), used, used.len(), 3)
         if d.has_textures() { Objects.send_list(work.encoder, Objects.selector(c"useResources:count:usage:"), [Objects.word(d.texture_place(0)), Objects.word(d.texture_place(1))], TEXTURES, 1) }
+        let _ = Objects.ask_two(work.encoder, c"setTexture:atIndex:", d.raster_word(MARKS), 0)
     }
 
     fn bind(work: light.Work, index: u64, structure: u64) { let _ = Objects.ask_two(work.encoder, c"setAccelerationStructure:atBufferIndex:", structure, index) }
@@ -261,10 +273,8 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
     }
 
     fn submit(work: light.Work) {
-        if work.encoder != 0 {
-            let _ = Objects.ask(work.encoder, c"endEncoding")
-            let _ = Objects.ask(work.encoder, c"release")
-        }
+        let ending = work
+        close_encoder(mut ending)
         let _ = Objects.ask_two(work.commands, c"encodeSignalEvent:value:", work.event, work.order)
         let _ = Objects.ask(work.commands, c"commit")
     }

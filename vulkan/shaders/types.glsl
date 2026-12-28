@@ -2,6 +2,9 @@
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_shader_16bit_storage : require
 
+#ifdef RASTER
+layout(constant_id = 0) const bool filtered = false;
+#else
 layout(constant_id = 0) const uint kernel = 0;
 layout(local_size_x_id = 1, local_size_y_id = 2) in;
 
@@ -9,6 +12,7 @@ const uint bake = 0, expose = 1, exposeLive = 2, findEdges = 3, countEdges = 4, 
 const uint sampleLight = 10, sampleLightLive = 11, balanceLight = 12, sortLight = 13, exposeLight = 14, compose = 15, composeLive = 16;
 const uint findGlow = 17, blurGlow = 18, develop = 19, resolve = 20, findContact = 21, findHaze = 22, blurHaze = 23, drawDust = 24, findFocus = 25, blurFocus = 26, average = 27;
 const bool live = kernel == exposeLive || kernel == refineEdges || kernel == gatherLight || kernel == sampleLightLive || kernel == composeLive;
+#endif
 
 const uint samplingMask = 3u << 13, plateSample = 3u << 13;
 const uint horizontalTrim = 0x04000000u, verticalTrim = 0x08000000u, plateBoundary = 0x20000000u;
@@ -17,8 +21,9 @@ const uint noNormal = 0x80008000, bentBit = 0x80000;
 const uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 const uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
 const uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
+const uint movingMark = 0x80000000;
 const float sharedPlane = 0.0005;
-const uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096;
+const uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096, rasterized = 8192;
 const uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
 const float inversePi = 0.31830989, circle = 6.2831853;
 
@@ -53,6 +58,7 @@ layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Le
 layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Rooms { Room at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Sources { Source at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Shafts { vec4 at[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Corners { vec4 at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 16) readonly buffer Grids { Grid at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 16) buffer Rows { vec4 at[]; };
 layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Places { vec3 at[]; };
@@ -103,6 +109,7 @@ layout(set = 0, binding = 0, scalar) uniform View {
     Veils contacts;
     Words history, fresh;
     vec2 sunward;
+    Corners corners, movingCorners;
 } v;
 
 layout(set = 0, binding = 5) uniform sampler2DArray scans;

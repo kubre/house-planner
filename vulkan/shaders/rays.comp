@@ -1,7 +1,9 @@
 #version 460
 #extension GL_EXT_ray_query : require
+#extension GL_EXT_samplerless_texture_functions : require
 #include "types.glsl"
 #include "math.glsl"
+#include "sight.glsl"
 #include "trace.glsl"
 #include "surface.glsl"
 #include "light.glsl"
@@ -9,21 +11,12 @@
 #include "contact.glsl"
 
 layout(set = 0, binding = 4, scalar) uniform Passes { Pass passes[16]; };
+layout(set = 0, binding = 7) uniform utexture2D marks;
 
 bool withinHome(vec3 p, float margin) {
     for (uint i = 0; i < v.rooms; ++i) {
         Room r = v.roomRows.at[i];
         if (r.enclosed != 0 && p.x > r.x - margin && p.y > r.y - margin && p.x < r.x + r.width + margin && p.y < r.y + r.depth + margin && p.z > r.base - margin && p.z < r.base + r.height) return true;
-    }
-    return false;
-}
-
-bool throughShaft(vec3 from, vec3 along) {
-    if (v.shafts == 0 || along.z >= 0) return false;
-    vec3 p = from + along * ((v.floor - from.z) / along.z);
-    for (uint i = 0; i < v.shafts; ++i) {
-        vec4 s = v.shaftRows.at[i];
-        if (p.x > s.x && p.y > s.y && p.x < s.x + s.z && p.y < s.y + s.w) return true;
     }
     return false;
 }
@@ -546,6 +539,24 @@ vec3 turnedTo(vec3 view, vec3 n, vec3 other) {
     return facing < 0.02 ? unitOr(n + view * (0.03 - facing), other) : n;
 }
 
+bool isRasterized(uvec2 pixel, Ray r, uint skip, inout Hit hit) {
+    if (kernel != exposeLive || !has(rasterized)) return false;
+    uint mark = texelFetch(marks, ivec2(pixel), 0).x;
+    if (mark == 0) return true;
+    Crossing c = crossing(mark, r);
+    if (!isInside(c)) return false;
+    const ivec2 beside[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+    for (uint k = 0; k < 4; ++k) {
+        uint other = texelFetch(marks, clamp(ivec2(pixel) + beside[k], ivec2(0), ivec2(v.eye.size) - 1), 0).x;
+        if (other == mark || other == 0) continue;
+        Crossing near = crossing(other, r);
+        if (isInside(near) && near.distance < c.distance && stops(tagOf(other), near.at, r.along, skip)) return false;
+    }
+    uvec2 tag = tagOf(mark);
+    hit = Hit(c.distance, uppermost((mark & movingMark) != 0 ? v.movingOverlays : v.overlays, tag, r.from + r.along * c.distance, r.along, skip), (tag.y >> 15) & samplingMask);
+    return true;
+}
+
 void look(Moment s, inout Pixel x, uvec2 pixel, vec2 shift) {
     Ray r = sight(vec2(pixel) + shift);
     uint skip = throughShaft(r.from, r.along) ? 0 : shaftFace;
@@ -553,7 +564,8 @@ void look(Moment s, inout Pixel x, uvec2 pixel, vec2 shift) {
     float travelled = 0;
     bool paned = false;
     for (uint bounce = 0; bounce < 6; ++bounce) {
-        Hit hit = nearest(r.from, r.along, 5000, skip | canopyFace);
+        Hit hit = Hit(5000, nothing, 0);
+        if (bounce > 0 || !isRasterized(pixel, r, skip | canopyFace, hit)) hit = nearest(r.from, r.along, 5000, skip | canopyFace);
         if (hit.face == nothing) {
             backdrop(s, x, r.from, r.along, bounce, through, light, skip);
             return;

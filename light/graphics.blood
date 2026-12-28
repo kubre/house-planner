@@ -42,6 +42,13 @@ pub struct Shape {
 }
 
 @derive(Copy)
+pub struct Solid {
+    pub structure: u64 = 0
+    pub opaque: u64 = 0
+    pub count: u64 = 0
+}
+
+@derive(Copy)
 pub enum Storage { Private, Written, Read }
 
 @derive(Copy)
@@ -63,6 +70,8 @@ pub service Graphics {
     fn read_words(contents: u64, mut words: [u32])
     fn begin(event: u64, order: u64) -> Work
     fn build(work: Work, shape: Shape) -> u64
+    fn reserve_marks(width: u64, height: u64) -> bool
+    fn rasterize(mut work: Work, used: [u64], view: [u32], width: u64, height: u64, still: Solid, moving: Solid)
     fn open(mut work: Work, used: [u64])
     fn bind(work: Work, index: u64, structure: u64)
     fn give(work: Work, index: u64, words: [u32])
@@ -88,6 +97,8 @@ pub layer Graphics.Absent: Graphics {
     fn read_words(_contents: u64, mut _words: [u32]) {}
     fn begin(_event: u64, _order: u64) -> Work { Work {} }
     fn build(_work: Work, _shape: Shape) -> u64 { 0 }
+    fn reserve_marks(_width: u64, _height: u64) -> bool { false }
+    fn rasterize(mut _work: Work, _used: [u64], _view: [u32], _width: u64, _height: u64, _still: Solid, _moving: Solid) {}
     fn open(mut _work: Work, _used: [u64]) {}
     fn bind(_work: Work, _index: u64, _structure: u64) {}
     fn give(_work: Work, _index: u64, _words: [u32]) {}

@@ -36,6 +36,12 @@ pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, st
 
     fn build(work: light.Work, shape: light.Shape) -> u64 { std.hot.with_box_mut<Machine, u64>(d.word(MACHINE), { mut m => m.build(work.commands, shape) }) }
 
+    fn reserve_marks(width: u64, height: u64) -> bool { std.hot.with_box_mut<Machine, bool>(d.word(MACHINE), { mut m => m.reserve_marks(width, height) }) }
+
+    fn rasterize(mut work: light.Work, _used: [u64], view: [u32], width: u64, height: u64, still: light.Solid, moving: light.Solid) {
+        std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.rasterize(work.commands, view, width, height, still, moving) })
+    }
+
     fn open(mut _work: light.Work, _used: [u64]) {}
 
     fn bind(work: light.Work, index: u64, structure: u64) { std.hot.with_box_mut<Machine, ()>(d.word(MACHINE), { mut m => m.bind(work.commands, index, structure) }) }

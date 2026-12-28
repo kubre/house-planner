@@ -1,6 +1,7 @@
 #version 460
 #include "types.glsl"
 #include "math.glsl"
+#include "sight.glsl"
 #include "light.glsl"
 #include "picture.glsl"
 #include "contact.glsl"
