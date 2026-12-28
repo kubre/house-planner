@@ -23,8 +23,7 @@ float openingFast(float rise, float side, float cosLean, float sinLean) {
     return (cosLean * (2 - 2 * rise * rise) + sinLean * (2 * side * nearAcos(rise) - across)) * 0.25;
 }
 
-float contactAt(uvec2 cell, bool quick) {
-    uint i = pixelOf(cell);
+float contactAt(uint i, uvec2 cell, bool quick, uint slices) {
     vec4 place = seenPlace(i, quick);
     if (place.w <= 0) return 1;
     Eye e = v.eye;
@@ -38,8 +37,8 @@ float contactAt(uvec2 cell, bool quick) {
     vec2 center = vec2(i % e.size.x, i / e.size.x) + (has(detailed) ? 0.5 : 0.0);
     vec2 bounds = vec2(e.size);
     float invReach = 1.0 / (0.7 * contactReach);
-    float angleStep = 2 * halfTurn / t.count;
-    for (uint slice = 0; slice < t.count; ++slice) {
+    float angleStep = 2 * halfTurn / slices;
+    for (uint slice = 0; slice < slices; ++slice) {
         float angle = (slice + turn) * angleStep;
         vec2 way = vec2(cos(angle), sin(angle));
         vec3 along = right * way.x + down * way.y;
@@ -65,8 +64,10 @@ float contactAt(uvec2 cell, bool quick) {
             sum += size * openingFast(clamp(highest, -1.0, 1.0), float(side), cosLean, sinLean);
         }
     }
-    return mix(1, unit(sum / t.count), fade);
+    return mix(1, unit(sum / slices), fade);
 }
+
+float contactAt(uvec2 cell, bool quick) { return contactAt(pixelOf(cell), cell, quick, t.count); }
 
 float contactNear(uvec2 cell, Words from, bool quick) {
     uint i = pixelOf(cell);

@@ -173,6 +173,10 @@ fn App.walk_key(mut app: App, key: window.Key) needs { window.Storage, std.sys.C
 
 fn App.hold_key(mut app: App, position: window.Key, down: bool) {
     if position == .Character(' ') { app.space_held = down && app.entry is .None }
+    if position == .Command {
+        app.command_held = down && app.entry is .None
+        return
+    }
     if !down { return app.walk_view.keys.retain { key => key != position } }
     if app.screen is .Walk && !app.walk_view.keys.contains(position) { app.walk_view.keys.push(position) }
 }

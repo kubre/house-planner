@@ -85,7 +85,7 @@ struct Taps { vec4 sum; float square, total, mean, tolerance; };
 
 Taps started(vec4 c, bool first, float doubt) {
     float mean = luminance(c.xyz), spread = first ? mean * doubt * 12 : c.w * (2 + doubt * 12);
-    return Taps(c * 4, mean * mean * 4, 4, mean, 1 / (spread + mean * 0.006 + 1e-5));
+    return Taps(c * 4, mean * mean * 4, 4, mean, 1 / (spread + mean * (t.first != 0 ? 0.3 / v.coarse : 0.006) + 1e-5));
 }
 
 void add(inout Taps taps, vec4 c, float away, float share) {
@@ -104,10 +104,21 @@ vec4 finished(Taps taps, bool first, float doubt) {
     return c;
 }
 
-float spreadNear(uvec2 at, Film from) {
+vec2 spreadAt(Film from, uint i, vec3 n) { return vec2(dot(n, unpackedNormal(v.guides.at[i].normal)) > 0.9 ? float(from.at[i].soft.w) : 0.0, from.at[i].gloss.w); }
+
+vec2 spreadNear(uvec2 at, Film from, vec3 n) {
     uvec2 low = max(at, uvec2(t.step)) - t.step, high = min(at + t.step, uvec2(v.film) - 1);
     uint row = at.y * v.film.x;
-    return (float(from.at[row + low.x].gloss.w) + float(from.at[row + high.x].gloss.w) + float(from.at[low.y * v.film.x + at.x].gloss.w) + float(from.at[high.y * v.film.x + at.x].gloss.w)) * 0.25;
+    return (spreadAt(from, row + low.x, n) + spreadAt(from, row + high.x, n) + spreadAt(from, low.y * v.film.x + at.x, n) + spreadAt(from, high.y * v.film.x + at.x, n)) * 0.25;
+}
+
+vec2 cellsAlong(vec3 p, vec3 way) {
+    Eye e = v.eye;
+    vec3 away = p - e.place;
+    float along = away.x * e.sine - away.y * e.cosine, moved = way.x * e.sine - way.y * e.cosine;
+    vec2 seen = vec2(away.x * e.cosine + away.y * e.sine, along * e.rise - away.z * e.run), turned = vec2(way.x * e.cosine + way.y * e.sine, moved * e.rise - way.z * e.run);
+    vec2 step = turned * (along * e.run + away.z * e.rise) - seen * (moved * e.run + way.z * e.rise);
+    return step / max(length(step), 1e-6);
 }
 
 void smoothPixel(uvec2 at) {
@@ -117,13 +128,17 @@ void smoothPixel(uvec2 at) {
     vec3 n = unpackedNormal(g.normal), p = g.place;
     bool first = t.step == 1, glossy = g.reach > 0;
     float reach = 1 / (abs(g.reach) * t.step + 0.004), doubt = abs(g.doubt);
-    Taps soft = started(vec4(from.at[o].soft), first, doubt), gloss = soft;
-    if (glossy) {
-        vec4 c = vec4(from.at[o].gloss);
-        if (!first) c.w = max(c.w, spreadNear(at, from));
-        gloss = started(c, first, doubt);
+    vec4 matte = vec4(from.at[o].soft), shine = vec4(from.at[o].gloss);
+    bool rough = t.first != 0 && v.coarse > 2;
+    if (!first && (glossy || rough)) {
+        vec2 near = spreadNear(at, from, n);
+        if (rough) matte.w = max(matte.w, near.x);
+        shine.w = max(shine.w, near.y);
     }
+    Taps soft = started(matte, first, doubt), gloss = soft;
+    if (glossy) gloss = started(shine, first, doubt);
     if (first) gloss.tolerance = 0;
+    float matched = 0;
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
             ivec2 u = ivec2(at) + ivec2(x, y) * int(t.step);
@@ -136,11 +151,26 @@ void smoothPixel(uvec2 at) {
             turn *= turn;
             turn *= turn;
             float share = turn * turn * (x == 0 || y == 0 ? 2 : 1);
+            if (away < 1) matched += share;
             add(soft, vec4(from.at[k].soft), away, share);
             if (glossy) add(gloss, vec4(from.at[k].gloss), away, share);
         }
     }
-    vec4 matte = finished(soft, first, doubt);
+    if (matched < 7 && v.coarse > 1 && has(fan) && g.doubt > 0) {
+        vec3 level = abs(n.z) > 0.9 ? vec3(1, 0, 0) : normalize(vec3(n.y, -n.x, 0));
+        vec2 ways[2] = vec2[](cellsAlong(p, level), cellsAlong(p, cross(n, level)));
+        for (int k = 0; k < 16; ++k) {
+            int far = (k & 7) - 4;
+            ivec2 u = ivec2(round(vec2(at) + ways[k >> 3] * float((far < 0 ? far : far + 1) * int(t.step))));
+            if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(v.film)))) continue;
+            uint c = uint(u.y) * v.film.x + uint(u.x);
+            float away = abs(dot(n, v.guides.at[c].place - p)) * reach * t.step;
+            if (away > 1 || dot(n, unpackedNormal(v.guides.at[c].normal)) < 0.97) continue;
+            add(soft, vec4(from.at[c].soft), away, 2);
+            if (glossy) add(gloss, vec4(from.at[c].gloss), away, 2);
+        }
+    }
+    matte = finished(soft, first, doubt);
     to.at[o].soft = f16vec4(matte);
     to.at[o].gloss = f16vec4(glossy ? finished(gloss, first, doubt) : matte);
 }
@@ -155,6 +185,15 @@ void keepPixel(uvec2 at) {
 }
 
 struct Light { vec3 soft, gloss; };
+
+vec3 unsampled(uvec2 at, vec3 place, vec3 n) { return stored(place, n, nowhere) * contactAt(at.y * v.eye.size.x + at.x, at, live, 4); }
+
+float facingShare(float turn) {
+    turn *= turn;
+    turn *= turn;
+    turn *= turn;
+    return turn * turn;
+}
 
 Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
     Film film = Film(t.from);
@@ -175,7 +214,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
             Guide g = v.guides.at[c];
             float turn = dot(unpackedNormal(g.normal), n), rest = 2.01 - abs(dot(g.place - place.xyz, n)) / (abs(g.reach) + 0.004);
             if (turn < 0.5 || rest <= 0) continue;
-            weight *= turn * turn * turn * turn * rest;
+            weight *= facingShare(turn) * rest;
         }
         soft += vec4(film.at[c].soft).xyz * weight;
         gloss += vec4(film.at[c].gloss).xyz * weight;
@@ -184,7 +223,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
     }
     const float support = 1.93, detailWidth = 0.077;
     bool close = has(fan) ? place.w * v.coarse < v.eye.scale * detailWidth : has(detailed);
-    if (live && total < support && place.w > 0 && close && (v.coarse > 2 || has(detailed))) {
+    if (live && total < support && place.w > 0 && close && !open) {
         float proximity = has(fan) ? 1 - smoothstep(0.039, detailWidth, place.w * v.coarse / v.eye.scale) : 1.0;
         float missing = proximity * clamp((support - total) * 1.3, 0.0, 1.0);
         bool uncovered = total == 0;
@@ -215,7 +254,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
                     }
                     continue;
                 }
-                weight *= turn * turn * turn * turn;
+                weight *= facingShare(turn);
                 soft += vec4(film.at[c].soft).xyz * weight;
                 gloss += vec4(film.at[c].gloss).xyz * weight;
                 contact += grounded(float(v.contacts.at[c])) * weight;
@@ -229,7 +268,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
             total = contact = 1;
         }
         if (uncovered && total > 0 && proximity < 1) {
-            vec3 base = stored(place.xyz, n, nowhere);
+            vec3 base = unsampled(at, place.xyz, n);
             soft = mix(base, soft * (contact / (total * total)), proximity);
             gloss = mix(base, gloss / total, proximity);
             total = contact = 1;
@@ -237,7 +276,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
     }
     if (total > 0) return Light(soft * (contact / (total * total)), gloss / total);
     if (place.w < 0) return Light(vec3(1), vec3(0));
-    vec3 light = stored(place.xyz, n, nowhere);
+    vec3 light = unsampled(at, place.xyz, n);
     return Light(light, light);
 }
 
@@ -578,12 +617,12 @@ bool turnPixel(uvec2 at, vec2 center) {
     vec4 mean = (p + q + r + s) * 0.25;
     vec4 contrast = abs(p - q) + abs(p - r) + abs(s - q) + abs(s - r);
     vec2 delta = min(f, 1 - f);
-    float trust = exp(-10 * dot(delta, delta));
-    vec2 factor = 1 / (1 + exp(10 * (1 - 2 * f)));
+    float edge = unit(max(contrast.x, max(contrast.y, contrast.z)) * 6), trust = mix(0.4, exp(-10 * dot(delta, delta)), edge);
+    vec2 factor = mix(f, 1 / (1 + exp(10 * (1 - 2 * f))), edge);
     vec4 current = mix(mix(p, q, factor.x), mix(r, s, factor.x), factor.y);
-    float strength = mix(0.32, 3.0, unit(max(contrast.x, max(contrast.y, contrast.z)) * 6));
+    float strength = mix(0.1, 3.0, edge);
     vec4 whole = mix(past, current, trust / (trust + strength));
-    vec4 crisp = clamp(whole + (whole - mean) * 0.6, min(min(p, q), min(r, min(s, whole))), max(max(p, q), max(r, max(s, whole))));
+    vec4 crisp = clamp(whole + (whole - mean) * 0.6 * edge, min(min(p, q), min(r, min(s, whole))), max(max(p, q), max(r, max(s, whole))));
     uint i = at.y * threads.x + at.x;
     v.fresh.at[2 * i] = packUnorm2x16(whole.xy);
     v.fresh.at[2 * i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;

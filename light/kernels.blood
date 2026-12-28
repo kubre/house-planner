@@ -47,7 +47,7 @@ struct Desk {
     float exposure, focus, spare[3];
 };
 struct Pass { uint2 points[4]; float2 shift; uint tick, spare; };
-struct Task { uint count, step, first, origin; float change, strength, target, unlit; device half4 *from, *to; };
+struct Task { uint count, step, first, spare; float change, strength, target, unlit; device half4 *from, *to; };
 struct View {
     Eye eye, past;
     packed_float3 sun; uint flags;
@@ -1175,8 +1175,7 @@ inline float openingFast(float rise, float side, float cosLean, float sinLean) {
     return (cosLean * (2 - 2 * rise * rise) + sinLean * (2 * side * nearAcos(rise) - across)) * 0.25;
 }
 
-template<bool live> float contactAt(constant View &v, constant Task &t, uint2 cell) {
-    uint i = pixelOf(v, cell);
+template<bool live> float contactAt(constant View &v, constant Task &t, uint i, uint2 cell, uint slices) {
     float4 place = placeOf<live>(v, i);
     if (place.w <= 0) return 1;
     constant Eye &e = v.eye;
@@ -1190,8 +1189,8 @@ template<bool live> float contactAt(constant View &v, constant Task &t, uint2 ce
     float2 center = float2(i % e.size.x, i / e.size.x) + ((v.flags & detailed) ? 0.5 : 0.0);
     float2 bounds = float2(e.size);
     float invReach = 1.0 / (0.7 * contactReach);
-    float angleStep = 2 * halfTurn / t.count;
-    for (uint slice = 0; slice < t.count; ++slice) {
+    float angleStep = 2 * halfTurn / slices;
+    for (uint slice = 0; slice < slices; ++slice) {
         float angle = (slice + turn) * angleStep;
         float ca, sa = sincos(angle, ca);
         float2 way = float2(ca, sa);
@@ -1218,7 +1217,7 @@ template<bool live> float contactAt(constant View &v, constant Task &t, uint2 ce
             sum += size * openingFast(clamp(highest, -1.0, 1.0), float(side), cosLean, sinLean);
         }
     }
-    return mix(1.0, saturate(sum / t.count), fade);
+    return mix(1.0, saturate(sum / slices), fade);
 }
 
 template<bool live> float contactNear(constant View &v, device const half *from, uint2 cell) {
@@ -1318,7 +1317,7 @@ template<bool live> Memory remembered(constant View &v, float3 place, float3 see
     float4 sum = 0, gloss = 0;
     for (uint k = 0; k < 4; ++k) {
         uint2 u = at + uint2(k & 1, k >> 1);
-        if (any(u == 0) || any(u > e.size)) continue;
+        if (any(u < 3) || any(u + 2 > e.size)) continue;
         Trail t = v.trails[(u.y - 1) * e.size.x + u.x - 1];
         if (t.light.w < 0 || dot(unpacked(t.normal), n) < 0.9 || abs(dot(float3(t.place) - place, n)) > cell) continue;
         float share = (k & 1 ? part.x : 1 - part.x) * (k >> 1 ? part.y : 1 - part.y);
@@ -1603,16 +1602,14 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
     store<false>(v, i, x, fresh);
 }
 
-[[kernel]] void findSurface(SCENE, WORLD, uint2 id [[thread_position_in_grid]]) {
-    uint2 at = id + uint2(t.origin & 0xffff, t.origin >> 16);
+[[kernel]] void findSurface(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
     Ray r = sight(v, float2(at) + v.jitter);
     uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
     Hit hit = nearest({v, fixed, moving, stops}, r.from, r.along, 5000, skip | canopyFace);
     ((device Hit *)v.places)[at.y * v.eye.size.x + at.x] = hit;
 }
 
-[[kernel]] void exposeLive(SCENE, WORLD, uint2 id [[thread_position_in_grid]]) {
-    uint2 at = id + uint2(t.origin & 0xffff, t.origin >> 16);
+[[kernel]] void exposeLive(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
     uint2 cell = at / v.coarse;
     Moment s = {true, all(at == cell * v.coarse + v.shift), cell.y * v.film.x + cell.x, 0, 0, 0, 0};
     Pixel x = {};
@@ -1658,11 +1655,12 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
         Ray ray = sight(v, float2(u) + v.jitter);
         float before = expect<true>(w, a, ray.from + ray.along * x.place.w, glossy, true, s.gather, soft, gloss);
         if (before > 0) contact = mix(before, contact, 0.2);
-        for (uint sampleIndex = 0; sampleIndex < t.count; ++sampleIndex) {
+        uint turns = before > 0 ? t.count : max(t.count, uint(v.most * v.coarse * 0.25));
+        for (uint sampleIndex = 0; sampleIndex < turns; ++sampleIndex) {
             if (sampleIndex > 0) {
-                s.gather = fract(s.gather + float2(0.754878, 0.56984));
-                s.pick = fract(s.pick + float2(0.618034, 0.4375));
-                s.light = fract(s.light + float2(0.41421, 0.73205));
+                s.gather = fract(s.gather + float2(0.898654, 0.807578));
+                s.pick = fract(s.pick + float2(0.725732, 0.652181));
+                s.light = fract(s.light + float2(0.586084, 0.526686));
             }
             gather(w, s, a, glossy, mirror.x, fresh, gloss);
         }
@@ -1814,7 +1812,7 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
 }
 
 [[kernel]] void findContact(SCENE, uint2 at [[thread_position_in_grid]]) {
-    ((device half *)t.to)[at.y * v.film.x + at.x] = t.first ? contactAt<true>(v, t, at) : contactAt<false>(v, t, at);
+    ((device half *)t.to)[at.y * v.film.x + at.x] = t.first ? contactAt<true>(v, t, pixelOf(v, at), at, t.count) : contactAt<false>(v, t, pixelOf(v, at), at, t.count);
 }
 
 [[kernel]] void settle(SCENE, uint2 at [[thread_position_in_grid]]) {
@@ -1837,13 +1835,13 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
 struct Taps {
     float4 sum;
     float square, total, mean, tolerance;
-    void start(float4 c, bool first, float doubt) {
+    void start(float4 c, bool first, float doubt, float least) {
         mean = luminance(c.xyz);
         float spread = first ? mean * doubt * 12 : c.w * (2 + doubt * 12);
         sum = c * 4;
         square = mean * mean * 4;
         total = 4;
-        tolerance = 1 / (spread + mean * 0.006 + 1e-5);
+        tolerance = 1 / (spread + mean * least + 1e-5);
     }
     void add(float4 c, float away, float share) {
         float other = luminance(c.xyz), apart = (other - mean) * tolerance, fade = 1 + (away + apart * apart) * 0.25;
@@ -1861,10 +1859,20 @@ struct Taps {
     }
 };
 
-static float spreadNear(constant View &v, constant Task &t, uint2 at, device const Received *from) {
+inline float2 spreadAt(constant View &v, device const Received *from, uint i, float3 n) { return float2(dot(n, unpacked(v.guides[i].normal)) > 0.9 ? float(from[i].soft.w) : 0.0f, from[i].gloss.w); }
+
+static float2 spreadNear(constant View &v, constant Task &t, uint2 at, device const Received *from, float3 n) {
     uint2 low = max(at, uint2(t.step)) - t.step, high = min(at + t.step, uint2(v.film) - 1);
     uint row = at.y * v.film.x;
-    return (float(from[row + low.x].gloss.w) + float(from[row + high.x].gloss.w) + float(from[low.y * v.film.x + at.x].gloss.w) + float(from[high.y * v.film.x + at.x].gloss.w)) * 0.25;
+    return (spreadAt(v, from, row + low.x, n) + spreadAt(v, from, row + high.x, n) + spreadAt(v, from, low.y * v.film.x + at.x, n) + spreadAt(v, from, high.y * v.film.x + at.x, n)) * 0.25;
+}
+
+inline float2 cellsAlong(constant Eye &e, float3 p, float3 way) {
+    float3 away = p - float3(e.place);
+    float along = away.x * e.sine - away.y * e.cosine, moved = way.x * e.sine - way.y * e.cosine;
+    float2 seen = float2(away.x * e.cosine + away.y * e.sine, along * e.rise - away.z * e.run), turned = float2(way.x * e.cosine + way.y * e.sine, moved * e.rise - way.z * e.run);
+    float2 step = turned * (along * e.run + away.z * e.rise) - seen * (moved * e.run + way.z * e.rise);
+    return step / max(length(step), 1e-6);
 }
 
 [[kernel]] void smoothLight(SCENE, uint2 at [[thread_position_in_grid]]) {
@@ -1874,14 +1882,19 @@ static float spreadNear(constant View &v, constant Task &t, uint2 at, device con
     float3 n = unpacked(g.normal), p = g.place;
     bool first = t.step == 1, glossy = g.reach > 0;
     float reach = 1 / (abs(g.reach) * t.step + 0.004), doubt = abs(g.doubt);
-    Taps soft, gloss;
-    soft.start(float4(from[o].soft), first, doubt);
-    if (glossy) {
-        float4 c = float4(from[o].gloss);
-        if (!first) c.w = max(c.w, spreadNear(v, t, at, from));
-        gloss.start(c, first, doubt);
+    float least = t.first != 0 ? 0.3 / v.coarse : 0.006;
+    float4 matte = float4(from[o].soft), shine = float4(from[o].gloss);
+    bool rough = t.first != 0 && v.coarse > 2;
+    if (!first && (glossy || rough)) {
+        float2 near = spreadNear(v, t, at, from, n);
+        if (rough) matte.w = max(matte.w, near.x);
+        shine.w = max(shine.w, near.y);
     }
+    Taps soft, gloss;
+    soft.start(matte, first, doubt, least);
+    if (glossy) gloss.start(shine, first, doubt, least);
     if (first) gloss.tolerance = 0;
+    float matched = 0;
     for (int y = -1; y <= 1; ++y) {
         for (int x = -1; x <= 1; ++x) {
             int2 u = int2(at) + int2(x, y) * int(t.step);
@@ -1894,8 +1907,23 @@ static float spreadNear(constant View &v, constant Task &t, uint2 at, device con
             turn *= turn;
             turn *= turn;
             float share = turn * turn * (x == 0 || y == 0 ? 2 : 1);
+            if (away < 1) matched += share;
             soft.add(float4(from[k].soft), away, share);
             if (glossy) gloss.add(float4(from[k].gloss), away, share);
+        }
+    }
+    if (matched < 7 && v.coarse > 1 && (v.flags & fan) && g.doubt > 0) {
+        float3 level = abs(n.z) > 0.9 ? float3(1, 0, 0) : normalize(float3(n.y, -n.x, 0));
+        float2 ways[2] = {cellsAlong(v.eye, p, level), cellsAlong(v.eye, p, cross(n, level))};
+        for (int k = 0; k < 16; ++k) {
+            int far = (k & 7) - 4;
+            int2 u = int2(round(float2(at) + ways[k >> 3] * float((far < 0 ? far : far + 1) * int(t.step))));
+            if (any(u < 0) || any(u >= int2(v.film))) continue;
+            uint c = uint(u.y) * v.film.x + uint(u.x);
+            float away = abs(dot(n, float3(v.guides[c].place) - p)) * reach * t.step;
+            if (away > 1 || dot(n, unpacked(v.guides[c].normal)) < 0.97) continue;
+            soft.add(float4(from[c].soft), away, 2);
+            if (glossy) gloss.add(float4(from[c].gloss), away, 2);
         }
     }
     Received out;
@@ -1913,7 +1941,18 @@ static float spreadNear(constant View &v, constant Task &t, uint2 at, device con
 
 struct Light { float3 soft, gloss; };
 
-template<bool live> inline Light nearby(constant View &v, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
+template<bool live> float3 unsampled(constant View &v, constant Task &t, uint2 at, float3 place, float3 n) {
+    return stored(v, place, n, nowhere) * contactAt<live>(v, t, at.y * v.eye.size.x + at.x, at, 4);
+}
+
+inline float facingShare(float turn) {
+    turn *= turn;
+    turn *= turn;
+    turn *= turn;
+    return turn * turn;
+}
+
+template<bool live> inline Light nearby(constant View &v, constant Task &t, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
     if (v.coarse == 1) {
         uint c = at.y * v.film.x + at.x;
         return {float3(film[c].soft.xyz) * grounded(float(v.contacts[c])), float3(film[c].gloss.xyz)};
@@ -1931,7 +1970,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
             Guide g = v.guides[c];
             float turn = dot(unpacked(g.normal), n), rest = 2.01 - abs(dot(float3(g.place) - place.xyz, n)) / (abs(g.reach) + 0.004);
             if (turn < 0.5 || rest <= 0) continue;
-            weight *= turn * turn * turn * turn * rest;
+            weight *= facingShare(turn) * rest;
         }
         soft += float3(film[c].soft.xyz) * weight;
         gloss += float3(film[c].gloss.xyz) * weight;
@@ -1940,7 +1979,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
     }
     const float support = 1.93, detailWidth = 0.077;
     bool close = (v.flags & fan) ? place.w * v.coarse < v.eye.scale * detailWidth : (v.flags & detailed) != 0;
-    if (live && total < support && place.w > 0 && close && (v.coarse > 2 || (v.flags & detailed))) {
+    if (live && total < support && place.w > 0 && close && !open) {
         float proximity = (v.flags & fan) ? 1 - smooth(0.039, detailWidth, place.w * v.coarse / v.eye.scale) : 1.0;
         float missing = proximity * clamp((support - total) * 1.3, 0.0, 1.0);
         bool uncovered = total == 0;
@@ -1971,7 +2010,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
                     }
                     continue;
                 }
-                weight *= turn * turn * turn * turn;
+                weight *= facingShare(turn);
                 soft += float3(film[c].soft.xyz) * weight;
                 gloss += float3(film[c].gloss.xyz) * weight;
                 contact += grounded(float(v.contacts[c])) * weight;
@@ -1985,7 +2024,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
             total = contact = 1;
         }
         if (uncovered && total > 0 && proximity < 1) {
-            float3 base = stored(v, place.xyz, n, nowhere);
+            float3 base = unsampled<live>(v, t, at, place.xyz, n);
             soft = mix(base, soft * (contact / (total * total)), proximity);
             gloss = mix(base, gloss / total, proximity);
             total = contact = 1;
@@ -1993,11 +2032,11 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
     }
     if (total > 0) return {soft * (contact / (total * total)), gloss / total};
     if (place.w < 0) return {float3(1), float3(0)};
-    float3 light = stored(v, place.xyz, n, nowhere);
+    float3 light = unsampled<live>(v, t, at, place.xyz, n);
     return {light, light};
 }
 
-template<bool live> Light leaning(constant View &v, device const Received *film, uint2 at, uint lean, float solid, float3 albedo, float3 shine) {
+template<bool live> Light leaning(constant View &v, constant Task &t, device const Received *film, uint2 at, uint lean, float solid, float3 albedo, float3 shine) {
     Light sum = {0, 0};
     float total = 0, weighted = 0, other = 0;
     for (uint k = 0; k < 5; ++k) {
@@ -2012,7 +2051,7 @@ template<bool live> Light leaning(constant View &v, device const Received *film,
         uint i = u.y * v.eye.size.x + u.x;
         float4 place = placeOf<live>(v, i);
         if (place.w <= 0) continue;
-        Light light = nearby<live>(v, film, u, place, unpacked(v.normals[i]), true);
+        Light light = nearby<live>(v, t, film, u, place, unpacked(v.normals[i]), true);
         float weight = share * rangeWeight(v.desk->exposure * luminance(albedo * light.soft + shine * light.gloss));
         sum.soft += light.soft * weight;
         sum.gloss += light.gloss * weight;
@@ -2028,27 +2067,27 @@ struct Tally { float3 light, albedo, sky; float cover, shade; bool solid; };
 
 constant float neutrality = 0.19;
 
-template<bool live> Tally tallyOf(constant View &v, device const Received *film, uint2 at, bool every, float3 gain, float calm) {
+template<bool live> Tally tallyOf(constant View &v, constant Task &t, device const Received *film, uint2 at, bool every, float3 gain, float calm) {
     Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
     float count = max(x.sharp.w, 1e-3), part = x.cover.w;
     bool edge = every || (live && x.sharp.w > 1);
-    if (part == 0) return {0, 0, 0, 0, live && (v.flags & fan) ? x.open.w / count : nearby<live>(v, film, at, x.place, x.normal, edge).soft.x, false};
+    if (part == 0) return {0, 0, 0, 0, live && (v.flags & fan) ? x.open.w / count : nearby<live>(v, t, film, at, x.place, x.normal, edge).soft.x, false};
     float3 albedo = x.cover.xyz / part, shine = x.shine.xyz / part;
     Light e = {0, 0};
-    if (x.place.w > 0) e = x.lean == 0 ? nearby<live>(v, film, at, x.place, x.normal, edge) : leaning<live>(v, film, at, x.lean, part, albedo, shine);
+    if (x.place.w > 0) e = x.lean == 0 ? nearby<live>(v, t, film, at, x.place, x.normal, edge) : leaning<live>(v, t, film, at, x.lean, part, albedo, shine);
     else if (luminance(albedo + shine) != 0) {
         if (x.soft.w > 0) {
             e.soft = averaged(x.soft);
             e.gloss = x.gloss.w > 0 ? averaged(x.gloss) : e.soft;
-        } else e = leaning<live>(v, film, at, 0x01010101, 0, albedo, shine);
+        } else e = leaning<live>(v, t, film, at, 0x01010101, 0, albedo, shine);
     }
-    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby<live>(v, film, at, x.place, x.normal, edge).soft.x;
+    float shade = part >= count ? 1 : live || x.place.w > 0 ? x.open.w / (count - part) : nearby<live>(v, t, film, at, x.place, x.normal, edge).soft.x;
     return {x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0};
 }
 
 template<bool live> [[kernel]] void sampleLight(SCENE, uint k [[thread_position_in_grid]]) {
     uint at = k * t.step;
-    Tally y = tallyOf<live>(v, (device const Received *)t.from, uint2(at % t.count, at / t.count) + (v.eye.size - uint2(t.count, t.first)) / 2, true, 1, 0);
+    Tally y = tallyOf<live>(v, t, (device const Received *)t.from, uint2(at % t.count, at / t.count) + (v.eye.size - uint2(t.count, t.first)) / 2, true, 1, 0);
     float3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, 0.03) : y.light;
     v.readings[k] = {half4(half3(y.light), 0), half4(half3(bare), y.solid ? 1 : 0)};
     float3 c = y.solid ? bare / (luminance(bare) + 0.02) : float3(0);
@@ -2264,7 +2303,7 @@ inline float3 graded(constant Task &t, float3 c) {
 }
 
 template<bool live> [[kernel]] void compose(SCENE, uint2 at [[thread_position_in_grid]]) {
-    Tally y = tallyOf<live>(v, (device const Received *)t.from, at, false, v.desk->balance, neutrality);
+    Tally y = tallyOf<live>(v, t, (device const Received *)t.from, at, false, v.desk->balance, neutrality);
     uint i = at.y * v.eye.size.x + at.x;
     float3 light = y.sky + y.light;
     if (t.first) light += hazeAt(v, t.to, at, sightedFar<live>(v, i)) * float3(v.desk->balance);
@@ -2421,12 +2460,12 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     float4 mean = (p + q + r + s) * 0.25;
     float4 contrast = abs(p - q) + abs(p - r) + abs(s - q) + abs(s - r);
     float2 delta = min(f, 1 - f);
-    float trust = exp(-10 * dot(delta, delta));
-    float2 factor = 1 / (1 + exp(10 * (1 - 2 * f)));
+    float edge = saturate(max(contrast.x, max(contrast.y, contrast.z)) * 6), trust = mix(0.4f, exp(-10 * dot(delta, delta)), edge);
+    float2 factor = mix(f, 1 / (1 + exp(10 * (1 - 2 * f))), edge);
     float4 current = mix(mix(p, q, factor.x), mix(r, s, factor.x), factor.y);
-    float strength = mix(0.32, 3.0, saturate(max(contrast.x, max(contrast.y, contrast.z)) * 6));
+    float strength = mix(0.1, 3.0, edge);
     float4 whole = mix(past, current, trust / (trust + strength));
-    float4 crisp = clamp(whole + (whole - mean) * 0.6, min(min(p, q), min(r, min(s, whole))), max(max(p, q), max(r, max(s, whole))));
+    float4 crisp = clamp(whole + (whole - mean) * 0.6 * edge, min(min(p, q), min(r, min(s, whole))), max(max(p, q), max(r, max(s, whole))));
     uint i = at.y * size.x + at.x;
     v.fresh[2 * i] = pack_float_to_unorm2x16(whole.xy);
     v.fresh[2 * i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;

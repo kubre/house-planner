@@ -342,7 +342,7 @@ Memory remembered(vec3 place, vec3 seen, vec3 n) {
     vec4 sum = vec4(0), gloss = vec4(0);
     for (uint k = 0; k < 4; ++k) {
         uvec2 u = at + uvec2(k & 1, k >> 1);
-        if (any(equal(u, uvec2(0))) || any(greaterThan(u, v.past.size))) continue;
+        if (any(lessThan(u, uvec2(3))) || any(greaterThan(u + 2, v.past.size))) continue;
         uint i = (u.y - 1) * v.past.size.x + u.x - 1;
         vec4 light = vec4(v.trails.at[i].light);
         if (light.w < 0 || dot(unpackedNormal(v.trails.at[i].normal), n) < 0.9 || abs(dot(v.trails.at[i].place - place, n)) > cell) continue;
@@ -757,11 +757,12 @@ void gatherCell(uvec2 at) {
         Ray ray = sight(vec2(u) + v.jitter);
         float before = expect(a, ray.from + ray.along * x.place.w, glossy, true, s.gather, soft, gloss);
         if (before > 0) contact = mix(before, contact, 0.2);
-        for (uint k = 0; k < t.count; ++k) {
+        uint turns = before > 0 ? t.count : max(t.count, uint(v.most * v.coarse * 0.25));
+        for (uint k = 0; k < turns; ++k) {
             if (k > 0) {
-                s.gather = fract(s.gather + vec2(0.754878, 0.56984));
-                s.pick = fract(s.pick + vec2(0.618034, 0.4375));
-                s.light = fract(s.light + vec2(0.41421, 0.73205));
+                s.gather = fract(s.gather + vec2(0.898654, 0.807578));
+                s.pick = fract(s.pick + vec2(0.725732, 0.652181));
+                s.light = fract(s.light + vec2(0.586084, 0.526686));
             }
             gather(s, a, glossy, mirror.x, fresh, gloss);
         }
@@ -859,7 +860,7 @@ void main() {
     if (any(greaterThanEqual(at, threads))) return;
     if (kernel == bake) bakeProbe(at.x);
     if (kernel == expose) exposePixel(at);
-    if (kernel == exposeLive) exposeLivePixel(at + uvec2(t.origin & 0xffff, t.origin >> 16));
+    if (kernel == exposeLive) exposeLivePixel(at);
     if (kernel == gatherLight) gatherCell(at);
     if (kernel == findHaze) findHazeCell(at);
     if (kernel == drawDust) drawDustCell(at.x);

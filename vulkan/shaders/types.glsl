@@ -105,7 +105,7 @@ layout(set = 0, binding = 0, scalar) uniform View {
 } v;
 
 layout(set = 0, binding = 1, scalar) uniform Task {
-    uint count, step, first, origin;
+    uint count, step, first, spare;
     float change, strength, target, unlit;
     Words from, to;
 } t;

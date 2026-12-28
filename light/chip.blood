@@ -559,7 +559,6 @@ struct Step {
     count: u64 = 0
     step: u64 = 0
     first: u64 = 0
-    origin: u64 = 0
     change: f32 = 0.0
     strength: f32 = 0.0
     target: f32 = 0.0
@@ -570,7 +569,7 @@ struct Step {
 
 fn Chip.run(c: Chip, work: Work, kernel: Kernel, s: Step, width: u64, height: u64 = 1) needs { Graphics } {
     let p = Packer {}
-    for value in [s.count, s.step, s.first, s.origin] { p.count(value) }
+    for value in [s.count, s.step, s.first, 0] { p.count(value) }
     for value in [s.change, s.strength, s.target, s.unlit] { p.number(value) }
     p.address(if s.from is .Some(t) { c.store(t).address } else { 0 })
     p.address(if s.to is .Some(t) { c.store(t).address } else { 0 })
@@ -878,12 +877,8 @@ fn Renderer.direct_picture(r: Renderer) -> bool { r.film.width == r.shown.width 
 
 fn Renderer.expose_live(r: Renderer, work: Work, trace_boundaries: bool) needs { Graphics } {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
-    let inside = r.chip.averaged > 2 && r.direct_picture()
-    let x = if inside { r.shown.horizontal_margin } else { 0 }
-    let y = if inside { r.shown.vertical_margin } else { 0 }
-    let inner = Step { origin: x | (y << 16) }
-    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, inner, r.film.width - 2 * x, r.film.height - 2 * y) }
-    r.chip.run(work, .ExposeLive, inner, r.film.width - 2 * x, r.film.height - 2 * y)
+    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, Step {}, r.film.width, r.film.height) }
+    r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
     if r.chip.averaged > 1 { return }
     let details_only = !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed()
     if details_only && !r.camera.perspective { return }
@@ -934,7 +929,7 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
     let samples: u64 = if r.shown.supports_turn() { 4 } else { 3 }
-    let contacts: u64 = if r.chip.averaged > 1 { 1 } else if r.crisp { samples } else if live { 1 } else { 6 }
+    let contacts: u64 = if r.chip.averaged > 1 { 1 } else if r.crisp { samples } else if live && f.coarse < 4 { 1 } else if live { 4 } else { 6 }
     let rays: u64 = if r.chip.averaged > 1 { if r.shown.supports_turn() { 2 } else { 1 } } else if r.crisp { samples } else if r.shown.supports_turn() { 2 } else { 1 }
     r.chip.run(work, .FindContact, Step { count: contacts, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, f.wide, f.high)
     r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { count: rays, from: .Some(.NextFilm), to: .Some(.Film) }, f.wide, f.high)
@@ -947,8 +942,9 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
         r.kept = true
         r.kept_edition = r.shown_edition
     }
+    let moving: u64 = if live && !r.crisp { 1 } else { 0 }
     for level in 0..levels {
-        r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
+        r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), first: moving, from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
         r.chip.exchange(.Film, .NextFilm)
     }
 }

@@ -115,6 +115,7 @@ pub struct Drag {
     pub onto: Option<i32> = .None
     pub refusal: Option<Refusal> = .None
     pub corner: Option<house.Point> = .None
+    pub navigating: bool = false
 }
 
 @derive(Copy, Eq)
@@ -260,6 +261,7 @@ pub struct App {
     pub touch: bool = false
     pub phone: PhoneView = PhoneView {}
     pub space_held: bool = false
+    pub command_held: bool = false
     pub time: f64 = 0.0
     pub pointer: Option<house.Point> = .None
     pub hovering: Option<Action> = .None

@@ -1,13 +1,14 @@
 namespace app
 
 fn App.begin(mut app: App, hold: Hold, at: house.Point) {
-    app.drag = .Some(Drag { hold, start: at, view: app.view(), before: app.design.plan.clone(), floor: app.design.floor })
+    app.drag = .Some(Drag { hold, start: at, view: app.view(), before: app.design.plan.clone(), floor: app.design.floor, navigating: app.space_held || app.command_held })
 }
 
 pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bool) needs { window.Storage, std.sys.Clock } {
     app.pointer = .Some(at)
     if app.drag is .Some(_) { return }
     if app.pans_plan(at) { return app.begin(.Pan(app.design.camera.offset), at) }
+    if app.navigates_viewport(at) { return app.press_screen(at, if app.space_held { .Middle } else { button }, twice) }
     let target = app.target_at(at)
     if target is .Some(t) && t.action is .Window(action) { return app.window_request = .Some(action) }
     if target is .Some(t) && t.action is .Entry(_) { return app.act(t.action) }
@@ -33,6 +34,15 @@ pub fn App.press(mut app: App, at: house.Point, button: window.Button, twice: bo
 }
 
 fn App.pans_plan(app: App, at: house.Point) -> bool { app.space_held && app.is_idle() && app.shows_plan() && app.plan_area().contains(at) }
+
+fn App.navigates_viewport(app: App, at: house.Point) -> bool {
+    if !(app.space_held || app.command_held) || !app.is_idle() || app.entry is .Some(_) { return false }
+    match app.screen {
+        .Interior(_) => app.design_frame().contains(at)
+        .Walk => app.walk_area().contains(at)
+        _ => app.shows_model() && app.plan_area().contains(at)
+    }
+}
 
 fn App.press_target(mut app: App, target: Target, at: house.Point) needs { window.Storage, std.sys.Clock } {
     let hold = app.hold_for(target, at) ?? return app.act(target.action)

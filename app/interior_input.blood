@@ -47,6 +47,11 @@ pub fn App.press_design(mut app: App, at: house.Point, button: window.Button) {
     let room = app.designed_room() ?? return
     if app.interior_view.look != .Plan { return app.press_room_model(at, button) }
     if !app.design_frame().contains(at) { return }
+    let navigating = button != .Left || app.space_held || app.command_held
+    if navigating {
+        let offset = app.interior_view.camera.offset
+        return app.begin(.Interior(.Pan(offset)), at)
+    }
     if app.interior_view.panel == .Electrical { return app.press_device(room, at) }
     let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
     if !editing && room.kind != .Stairs && piece_at(app.design.plan, room, app.view().to_plan(at)) is .Some(item) {
@@ -88,8 +93,8 @@ pub fn App.pull_interior(mut app: App, mut drag: Drag, held: InteriorHold, at: h
 pub fn App.drop_interior(mut app: App, drag: Drag, held: InteriorHold, at: house.Point, move shown: house.Plan) {
     match held {
         .Device(e) => if drag.moved && app.screen is .Interior(id) { let _ = app.save_device(shown, id, e.id) }
-        .Pan(_) => if !drag.moved { app.click_design(at) }
-        .Orbit(_) | .Look(_) => if !drag.moved { app.click_room_model(at) }
+        .Pan(_) => if !drag.moved && !drag.navigating { app.click_design(at) }
+        .Orbit(_) | .Look(_) => if !drag.moved && !drag.navigating { app.click_room_model(at) }
         .Shift(_) => {}
         .PressOpening { opening, .. } => app.show_opening(opening)
         .MoveOpening { .. } => app.drop_opening(drag, shown)

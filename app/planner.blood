@@ -106,7 +106,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .Wheel { x, y, up, .. } => app.wheel(house.point(x, y), up)
         .Pinched { x, y, factor } => if app.is_idle() && app.plan_area().contains(house.point(x, y)) { app.zoom_at(house.point(x, y), factor) }
         .KeyPressed { key, position, command, shift, repeat } => {
-            if !command { app.hold_key(position, true) }
+            if !command || position == .Command { app.hold_key(position, true) }
             if command && key == .Character('q') { return w.close() }
             if command && key == .Character('v') { return if app.entry is .Some(_) { w.paste() } }
             if command && (key == .Character('c') || key == .Character('x')) && app.entry is .Some(entry) && entry.anchor != entry.caret {
@@ -119,6 +119,7 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
         .FocusChanged(_) => {
             app.walk_view.keys.clear()
             app.space_held = false
+            app.command_held = false
             app.selecting_text = false
             if app.touch { app.cancel_touch() }
         }

@@ -228,14 +228,15 @@ fn App.draw_proposed_doorway(app: App, mut ui: Ui, room: house.Space, view: Pict
 fn App.press_room_model(mut app: App, at: house.Point, button: window.Button) {
     let room = app.designed_room() ?? return
     if !app.design_frame().contains(at) { return }
-    let grip: Option<ModelGrip> = if button == .Left { app.model_grip(at) } else { .None }
+    let navigating = button != .Left || app.space_held || app.command_held
+    let grip: Option<ModelGrip> = if !navigating { app.model_grip(at) } else { .None }
     app.model_view.grip = .None
     if grip is .Some(.Opening(opening)) { return app.begin_opening_pull(opening, at) }
     if app.interior_view.look == .Inside { return app.begin(.Interior(.Look(at)), at) }
     let orbit = app.room_model.orbit
     if button != .Left { return app.begin(.Interior(.Shift(orbit)), at) }
     let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
-    if !editing && app.interior_view.look == .Model && app.light_picture.seen(at) is .Some(seen) && seen.subject is .Fitting { room: id, index } && id == room.id {
+    if !navigating && !editing && app.interior_view.look == .Model && app.light_picture.seen(at) is .Some(seen) && seen.subject is .Fitting { room: id, index } && id == room.id {
         if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[index].article.is_movable_fixture() {
             app.pick_piece(room, index)
             return app.begin(.Interior(.MovePiece { item: index, corner: .None }), at)

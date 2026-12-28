@@ -200,7 +200,8 @@ pub fn App.point_model(mut app: App, at: house.Point) {
 fn App.press_model(mut app: App, at: house.Point, button: window.Button) {
     if !app.plan_area().contains(at) { return }
     let orbit = app.model_view.orbit
-    let grip: Option<ModelGrip> = if button == .Left { app.model_grip(at) } else { .None }
+    let navigating = button != .Left || app.space_held || app.command_held
+    let grip: Option<ModelGrip> = if !navigating { app.model_grip(at) } else { .None }
     app.model_view.grip = .None
     if grip is .Some(.Opening(opening)) { return app.begin_opening_pull(opening, at) }
     if grip is .Some(.Wall(wall)) && app.wall_pull(wall) is .Some(pull) { return app.begin(.Model(.PullWall(pull)), at) }
@@ -228,7 +229,7 @@ fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point
 fn App.drop_model(mut app: App, drag: Drag, hold: ModelHold, at: house.Point, move shown: house.Plan) {
     match hold {
         .Pan(_) => {}
-        _ if !drag.moved => if app.screen is .Interior(_) { app.click_room_model(at) } else { app.click_model(at) }
+        _ if !drag.moved && !drag.navigating => if app.screen is .Interior(_) { app.click_room_model(at) } else { app.click_model(at) }
         .Orbit(_) => {}
         .PullWall(_) => app.drop_wall(drag, shown)
         .PullOpening(grip) => app.drop_grip(drag, grip, shown)
