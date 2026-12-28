@@ -81,6 +81,9 @@ struct Machine {
     spare: Vec<Recorder> = []
     retired: Vec<Retired> = []
     lost: bool = false
+    anisotropic: bool = false
+    textured: bool = false
+    textures: [Texture; 2] = [Texture {}; 2]
     trial: Trial = Trial {}
 }
 
@@ -91,6 +94,7 @@ fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
         for item in std.mem.take(mut m.items) { m.destroy(item) }
         for old in std.mem.take(mut m.retired) { m.destroy(old.item) }
         for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
+        m.destroy_textures()
         for kernel in 0..KERNELS { Calls.tell_three(m.calls.destroy_pipeline, m.device, read<u64>(m.programs + 8 * kernel), 0) }
         Calls.tell_three(m.calls.destroy_cache, m.device, m.cache.handle, 0)
         Calls.tell_three(m.calls.destroy_layout, m.device, m.layout, 0)
@@ -102,6 +106,12 @@ fn Machine.close(mut m: Machine) needs { Host, std.Unsafe } {
     System.free(m.programs)
     System.free(m.paper.base)
     m = Machine {}
+}
+
+fn Machine.destroy_textures(mut m: Machine) needs { Host, std.Unsafe } {
+    for r in std.mem.take(mut m.spare) { m.destroy(.Commands(r)) }
+    for t in m.textures { m.destroy_texture(t) }
+    m.textures = [Texture {}; 2]
 }
 
 fn Machine.keep(mut m: Machine, item: Item) -> u64 {
@@ -223,8 +233,8 @@ fn Machine.new_recorder(mut m: Machine) -> Option<Recorder> needs { Host, std.Un
     let r = Recorder { arena }
     r.pool = m.create(m.calls.create_pool, m.paper.put<CommandPoolInfo>(CommandPoolInfo { family: m.family }))
     r.queries = m.create(m.calls.create_queries, m.paper.put<QueryPoolInfo>(QueryPoolInfo {}))
-    let pool_sizes = m.paper.put<[PoolSize; 2]>([PoolSize { descriptor: CHANGING_WORDS, count: 3 }, PoolSize { descriptor: STRUCTURE, count: 2 }])
-    r.set_pool = m.create(m.calls.create_set_pool, m.paper.put<SetPoolInfo>(SetPoolInfo { sizes: 2, pool_sizes }))
+    let pool_sizes = m.paper.put<[PoolSize; 3]>([PoolSize { descriptor: CHANGING_WORDS, count: 3 }, PoolSize { descriptor: STRUCTURE, count: 2 }, PoolSize { descriptor: SAMPLED, count: 2 }])
+    r.set_pool = m.create(m.calls.create_set_pool, m.paper.put<SetPoolInfo>(SetPoolInfo { sizes: 3, pool_sizes }))
     if r.pool != 0 && r.queries != 0 && r.set_pool != 0 {
         let out = m.paper.put<u64>(0)
         let layouts = m.paper.put<u64>(m.set_layout)
@@ -237,11 +247,13 @@ fn Machine.new_recorder(mut m: Machine) -> Option<Recorder> needs { Host, std.Un
         return .None
     }
     let ranges = m.paper.put<[BufferRange; 3]>([BufferRange { buffer: arena.handle, size: VIEW_SIZE }, BufferRange { buffer: arena.handle, size: TASK_SIZE }, BufferRange { buffer: arena.handle, size: PASSES_SIZE }])
-    let writes = m.paper.put<[SetWrite; 3]>([
+    let images = m.paper.put<[ImageUse; 2]>([ImageUse { sampler: m.textures[0].sampler, view: m.textures[0].view }, ImageUse { sampler: m.textures[1].sampler, view: m.textures[1].view }])
+    let writes = m.paper.put<[SetWrite; 5]>([
         SetWrite { set: r.set, binding: 0, descriptor: CHANGING_WORDS, buffers: ranges }, SetWrite { set: r.set, binding: 1, descriptor: CHANGING_WORDS, buffers: ranges + 24 }
-        SetWrite { set: r.set, binding: 4, descriptor: CHANGING_WORDS, buffers: ranges + 48 }
+        SetWrite { set: r.set, binding: 4, descriptor: CHANGING_WORDS, buffers: ranges + 48 }, SetWrite { set: r.set, binding: 5, descriptor: SAMPLED, images }
+        SetWrite { set: r.set, binding: 6, descriptor: SAMPLED, images: images + 24 }
     ])
-    Calls.tell_five(m.calls.write_sets, m.device, 3, writes, 0, 0)
+    Calls.tell_five(m.calls.write_sets, m.device, 5, writes, 0, 0)
     .Some(r)
 }
 
@@ -254,6 +266,10 @@ fn Machine.fence(mut m: Machine, r: Recorder, from: u64, to: u64, before: u32, a
 fn Machine.begin(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
     m.owner.set_word(DRAWN, 1)
     m.trial.resume()
+    m.start()
+}
+
+fn Machine.start(mut m: Machine) -> u64 needs { Host, std.Unsafe } {
     if m.lost { return 0 }
     m.sweep()
     let next = (try m.spare.pop()).ok()

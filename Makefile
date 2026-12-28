@@ -45,7 +45,7 @@ desktop: all build/in.kubre.houseplanner.png
 linux: build/house-planner build/in.kubre.houseplanner.png
 	sh linux/package.sh build/house-planner build/in.kubre.houseplanner.png build/linux
 
-mac: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/HousePlanner.icns
+mac: $(BUNDLE)/MacOS/HousePlanner $(BUNDLE)/Info.plist $(BUNDLE)/Resources/HousePlanner.icns $(BUNDLE)/Resources/assets/textures.pack
 
 $(BUNDLE)/MacOS/HousePlanner: $(SOURCES)
 	mkdir -p $(BUNDLE)/MacOS
@@ -59,6 +59,10 @@ $(BUNDLE)/Info.plist: Info.plist
 $(BUNDLE)/Resources/HousePlanner.icns: build/icons
 	mkdir -p $(BUNDLE)/Resources
 	build/icons mac "$@"
+
+$(BUNDLE)/Resources/assets/textures.pack: assets/textures.pack
+	mkdir -p $(BUNDLE)/Resources/assets
+	cp assets/textures.pack "$@"
 
 run-mac: mac
 	rsync -rltpc "build/House Planner Sim.app" mac:Documents/house-planner/

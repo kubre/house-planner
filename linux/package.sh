@@ -8,6 +8,7 @@ work=$(mktemp -d "$output/work.XXXXXX")
 tree="$work/tree"
 install -D -m 755 "$program" "$tree/usr/bin/house-planner"
 install -D -m 644 "$icon" "$tree/usr/share/icons/hicolor/256x256/apps/in.kubre.houseplanner.png"
+install -D -m 644 assets/textures.pack "$tree/usr/share/house-planner/textures.pack"
 mkdir -p "$tree/usr/share/applications" "$work/control"
 printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=House Planner Sim' 'Comment=Plan a house and walk through it' \
     'Exec=house-planner' 'Icon=in.kubre.houseplanner' 'StartupWMClass=in.kubre.houseplanner' \

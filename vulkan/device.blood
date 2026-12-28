@@ -19,10 +19,11 @@ const TRACING: [u64; 7] = [0, 1, 2, 5, 6, 22, 24]
 const LINEAR: [u64; 10] = [0, 4, 5, 10, 11, 12, 13, 14, 24, 25]
 const GROUP: u32 = 8
 const PROPERTIES_SIZE: u64 = 840
+const ANISOTROPY: u64 = 92
 const STRUCTURES: [u8; 30] = b"VK_KHR_acceleration_structure\0"
 const RAY_QUERIES: [u8; 17] = b"VK_KHR_ray_query\0"
 const DEFERRED: [u8; 32] = b"VK_KHR_deferred_host_operations\0"
-const VIEW_SIZE: u64 = 544
+const VIEW_SIZE: u64 = 568
 const TASK_SIZE: u64 = 48
 const PASSES_SIZE: u64 = 768
 const CHANGING_WORDS: u32 = 8
@@ -41,12 +42,14 @@ const OPENED: u64 = 2
 const CACHE: u64 = 3
 const BEGUN: u64 = 12
 const DRAWN: u64 = 13
+const TEXTURES: u64 = 14
 
-pub fn Device.open(cache: str = "") -> Device needs { Host, std.Unsafe, std.sys.Fs } {
+pub fn Device.open(cache: str = "", textures: str = "") -> Device needs { Host, std.Unsafe, std.sys.Fs } {
     let block = System.zeroed(1, BLOCK)
     if block == 0 { return Device {} }
     let d = Device { block }
     d.set_word(CACHE, std.hot.box_new_shared<str>(cache.clone()))
+    d.set_word(TEXTURES, std.hot.box_new_shared<str>(textures.clone()))
     if !d.prepare_signals() {
         d.discard()
         return Device {}
@@ -85,6 +88,7 @@ fn Device.discard(d: Device) needs { Host, std.Unsafe } {
         machine.close()
     }
     let _ = std.hot.box_into_inner<str>(d.word(CACHE))
+    let _ = std.hot.box_into_inner<str>(d.word(TEXTURES))
     d.close_signals()
     System.free(d.block)
 }
@@ -117,7 +121,8 @@ fn open_machine(block: u64) -> u64 {
             let able = paper.base != 0 && m.paper.base != 0 && m.programs != 0 && m.trial.is_allowed() && m.prepare(d, path)
             let workshop = Workshop { owner: d, device: m.device, calls: m.calls, layout: m.layout, cache: m.cache, programs: m.programs, rays: m.rays, film: m.film, paper }
             if able { workshop.begin() }
-            let whole = able && workshop.finish_moving()
+            let ready = able && m.load_textures(std.hot.with_box<str, str>(d.word(TEXTURES), { text => text.clone() }))
+            let whole = able && workshop.finish_moving() && ready
             let machine = std.hot.box_new_shared<Machine>(move m)
             if whole {
                 d.set_word(MACHINE, machine)
@@ -225,7 +230,7 @@ fn Compilation.compile(c: Compilation, kernel: u64, mut paper: Paper) needs { Ho
 }
 
 @derive(Copy)
-struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0 }
+struct Chip { device: u64 = 0, family: u32 = 0, stamp_bits: u32 = 0, rank: u64 = 0, anisotropic: bool = false }
 
 fn Machine.prepare(mut m: Machine, d: Device, cache: str) -> bool needs { Host, std.sys.Fs, std.Unsafe } {
     let find = find_entry()
@@ -274,7 +279,7 @@ fn Machine.examine(mut m: Machine, chip: u64) -> Chip needs { Host, std.Unsafe }
     for i in 0..read<u32>(count).to_u64() {
         let bits = read<u32>(families + 24 * i + 8)
         if (read<u32>(families + 24 * i) & 2) == 0 || bits == 0 { continue }
-        return Chip { device: chip, family: i.to_u32(), stamp_bits: bits, rank: if sort == 2 { 3 } else if sort == 1 { 2 } else { 1 } }
+        return Chip { device: chip, family: i.to_u32(), stamp_bits: bits, rank: if sort == 2 { 3 } else if sort == 1 { 2 } else { 1 }, anisotropic: read<u32>(features.head + ANISOTROPY) != 0 }
     }
     none
 }
@@ -316,6 +321,8 @@ fn Machine.create_device(mut m: Machine, chip: Chip) -> bool needs { Host, std.U
     m.paper.used = 0
     let features = m.paper.features()
     for place in features.needed { std.ffi.MutPtr.from_raw<u32>(place).write(1) }
+    if chip.anisotropic { std.ffi.MutPtr.from_raw<u32>(features.head + ANISOTROPY).write(1) }
+    m.anisotropic = chip.anisotropic
     let priority = m.paper.put<f32>(1.0)
     let queue_infos = m.paper.put<QueueInfo>(QueueInfo { family: chip.family, priorities: priority })
     let names: [u64; 3] = [m.paper.text(STRUCTURES), m.paper.text(RAY_QUERIES), m.paper.text(DEFERRED)]
@@ -357,11 +364,11 @@ fn Machine.create_module(mut m: Machine, packed: [u8], size: u64) -> u64 needs {
 
 fn Machine.lay_out(mut m: Machine) -> bool needs { Host, std.Unsafe } {
     m.paper.used = 0
-    let bindings = m.paper.put<[Binding; 5]>([
+    let bindings = m.paper.put<[Binding; 7]>([
         Binding { index: 0, descriptor: CHANGING_WORDS }, Binding { index: 1, descriptor: CHANGING_WORDS }, Binding { index: 2, descriptor: STRUCTURE }, Binding { index: 3, descriptor: STRUCTURE }
-        Binding { index: 4, descriptor: CHANGING_WORDS }
+        Binding { index: 4, descriptor: CHANGING_WORDS }, Binding { index: 5, descriptor: SAMPLED }, Binding { index: 6, descriptor: SAMPLED }
     ])
-    m.set_layout = m.create(m.calls.create_set_layout, m.paper.put<SetLayoutInfo>(SetLayoutInfo { count: 5, bindings }))
+    m.set_layout = m.create(m.calls.create_set_layout, m.paper.put<SetLayoutInfo>(SetLayoutInfo { count: 7, bindings }))
     let set_layouts = m.paper.put<u64>(m.set_layout)
     let constant_ranges = m.paper.put<ConstantRange>(ConstantRange { size: 8 })
     m.layout = m.create(m.calls.create_layout, m.paper.put<LayoutInfo>(LayoutInfo { set_layouts, constant_ranges }))

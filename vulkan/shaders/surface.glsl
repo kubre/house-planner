@@ -57,7 +57,7 @@ vec4 grain(vec3 across, vec3 along, float width) {
 
 vec2 floorCorner(uint room) { return vec2(v.roomRows.at[room].x, v.roomRows.at[room].y) - vec2(v.roomRows.at[room].floorStart & 0xffff, v.roomRows.at[room].floorStart >> 16) / 512; }
 
-vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float footprint, float width) {
+vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float footprint, float width, bool real) {
     vec3 along = x + y;
     vec4 h = vec4(0);
     switch (f) {
@@ -81,7 +81,7 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
             return vec4(rough * 0.014 - joint * 0.02, rough.x * 0.3 - joint.x * 0.35);
         }
         case Oak: {
-            h = grain(x, y, width);
+            if (!real) h = grain(x, y, width);
             if (!floored) return h;
             vec3 board = floor((x - corner.x) / 0.75), turn = board - floor(board / 3) * 3;
             vec3 joint = max(seam(x - corner.x - 0.014, 0.75, 0.014, 0.012, footprint), seam(y - corner.y - 1.012 - turn * 2.6, 8.3, 0.012, 0.012, footprint));
@@ -162,12 +162,14 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
             return vec4(fine * 0.0011, fine.x * 0.24 + broad * 0.24);
         }
         case Stone: {
+            if (real) break;
             float fw = shown(38, footprint);
             vec3 fine = fw > 0 ? (noise(along * 38, (y + z) * 38) - 0.5) * fw : vec3(0);
             h = vec4((layered(along * 4, (y + z) * 4, 2) - 0.375) * 0.004 + fine * 0.0022, fine.x * 0.08);
             break;
         }
         case Granite: {
+            if (real) break;
             float gw = shown(70, footprint);
             if (gw > 0) h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * gw);
             break;
@@ -181,6 +183,7 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
             break;
         }
         case Terracotta: {
+            if (real) break;
             float fw = shown(68, footprint);
             vec3 fine = fw > 0 ? (layered(along * 34, (y + z) * 34, 2) - 0.375) * fw : vec3(0);
             h = vec4((noise(along * 6, (y + z) * 6) - 0.5) * 0.007 + fine * 0.0034, fine.x * 0.16);
@@ -248,17 +251,17 @@ float lacqueredPores(vec3 p, float width) {
 
 struct Raised { vec3 normal, plain; float hollow; bool raised; };
 
-Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint, float width, uint direction) {
+Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint, float width, uint direction, bool real) {
     Raised r = Raised(n, n, 1, false);
     bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows.at[room].base + 0.1;
-    if (footprint > 0.25 || !isRaised(f, floored)) return r;
+    if (footprint > 0.25 || !isRaised(f, floored) || (real && (f == Fabric || f == Timber || f == Carpet || f == Plaster || f == Grass))) return r;
     Basis b = basis(n);
     vec2 corner = floored ? floorCorner(room) : vec2(0);
     float size = max(footprint, 0.0025);
     vec3 a = b.across * size, c = b.up * size;
     if (direction != 0u) a = grainCoordinates(a, direction), c = grainCoordinates(c, direction);
     else if (f == Shingles) a = laid(a, n), c = laid(c, n);
-    vec4 height = relief(f, p.x + vec3(0, a.x, c.x), p.y + vec3(0, a.y, c.y), p.z + vec3(0, a.z, c.z), floored, corner, footprint, width);
+    vec4 height = relief(f, p.x + vec3(0, a.x, c.x), p.y + vec3(0, a.y, c.y), p.z + vec3(0, a.z, c.z), floored, corner, footprint, width, real);
     vec2 slope = clamp((height.yz - height.x) / size, -0.8, 0.8);
     r.normal = normalize(n - b.across * slope.x - b.up * slope.y);
     r.hollow = clamp(1 + height.w, 0.45, 1.2);
@@ -279,19 +282,26 @@ float tileTone(vec2 p, vec2 corner, float size, int spread) {
     return int(hash(whole(at.x), whole(at.y)) & uint(spread * 2 - 1)) - spread;
 }
 
-float herringboneTone(float x, float y) {
+struct Block { float across, along, edge; uint seed; bool lies; };
+
+Block blockAt(float x, float y) {
     float u = (x + y) * 1.8130943, w = (y - x) * 1.8130943;
     int i = whole(u), j = whole(w), k = (i - j) - 10 * int(floor(float(i - j) * 0.1));
     k = clamp(k, 0, 9);
     bool lies = k < 5;
     int start = lies ? i - k : j + k - 9;
     float across = lies ? w - j : u - i, along = (lies ? u : w) - start;
-    float edge = min(min(across, 1 - across), min(along, 5 - along));
-    if (edge < 0.014) return -42;
-    uint seed = hash(start, lies ? j * 2 : i * 2 + 1);
-    float shift = float((seed >> 8) & 255);
-    vec2 grain = noise(across * vec2(3, 24) + shift, along * vec2(0.34, 0.43)) - 0.5;
-    return (int(seed & 15) - 7) * 1.7 + grain.x * 12 + grain.y * 15 - unit(1 - edge * 22) * 9;
+    return Block(across, along, min(min(across, 1 - across), min(along, 5 - along)), hash(start, lies ? j * 2 : i * 2 + 1), lies);
+}
+
+float herringboneTone(float x, float y, bool real) {
+    Block k = blockAt(x, y);
+    if (k.edge < 0.014) return -42;
+    float tone = (int(k.seed & 15) - 7) * 1.7 - unit(1 - k.edge * 22) * 9;
+    if (real) return tone;
+    float shift = float((k.seed >> 8) & 255);
+    vec2 grain = noise(k.across * vec2(3, 24) + shift, k.along * vec2(0.34, 0.43)) - 0.5;
+    return tone + grain.x * 12 + grain.y * 15;
 }
 
 vec3 cementColour(vec2 p, float footprint) {
@@ -302,7 +312,8 @@ vec3 cementColour(vec2 p, float footprint) {
     return mix(mix(vec3(0.71, 0.66, 0.56), vec3(0.05, 0.112, 0.14), ink), vec3(0.38, 0.118, 0.065), accent);
 }
 
-float variation(uint f, vec3 p, bool roomed, vec2 corner, float width) {
+float variation(uint f, vec3 p, bool roomed, vec2 corner, float width, bool real) {
+    if (real && (f == Grass || f == Porcelain)) return 0;
     float x = p.x, y = p.y, z = p.z;
     switch (f) {
         case Grass: case Road: {
@@ -319,6 +330,7 @@ float variation(uint f, vec3 p, bool roomed, vec2 corner, float width) {
                 offset = int(seed & 15) - 7;
                 across += float((seed >> 11) & 255) * 0.063;
             }
+            if (real) return offset;
             vec2 wide = noise(across * vec2(1.3, 7.8), along * vec2(0.53, 0.86));
             float grain = across + 0.065 * wide.x + 0.012 * wide.y;
             vec2 fine = noise(grain * vec2(24, 91), along * vec2(0.73, 1.3));
@@ -376,12 +388,12 @@ float variation(uint f, vec3 p, bool roomed, vec2 corner, float width) {
         case Porcelain: return cloud(p.xy, vec4(0.7, 2.6, 0, 0), vec4(9, 5, 0, 0));
         case Concrete: return cloud(p.xy, vec4(0.45, 1.9, 8, 0), vec4(17, 13, 6, 0));
         case Kota: return tileTone(p.xy, corner, 1.8372703, 8) + cloud(p.xy, vec4(0.8, 3.1, 11, 0), vec4(18, 11, 5, 0));
-        case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + cloud(p.xy, vec4(4.6, 17, 0, 0), vec4(18, 9, 0, 0));
+        case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + (real ? 0 : cloud(p.xy, vec4(4.6, 17, 0, 0), vec4(18, 9, 0, 0)));
         case Granite: {
             uint speck = hash(whole((x + z) * 110), whole((y + z) * 110)) & 7;
             return (speck == 0 ? 44 : speck < 3 ? -24 : speck == 3 ? 18 : 0) + cloud(p.xy + z, vec4(2.4, 15, 0, 0), vec4(10, 26, 0, 0));
         }
-        case Herringbone: return herringboneTone(x, y);
+        case Herringbone: return herringboneTone(x, y, real);
         case Stone: case Chip: {
             int a = int((x + z) * 71), b = int((y + z) * 71);
             uint speck = hash(a / 4, b / 4);
@@ -476,6 +488,86 @@ Surface leafSurface(Skin skin, vec3 p, vec3 n) {
     return Surface(n, n, leaf.blossom != 0 ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * vec3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), vec3(0), 1, 0, 1, LeafBody, false);
 }
 
+struct Scan { float layer; vec2 size; float lean, tone, rough; };
+
+Scan scanOf(uint f) {
+    if (!has(scanned)) return Scan(-1, vec2(1), 0, 0, 0);
+    switch (f) {
+        case Oak: case Timber: case Herringbone: return Scan(0, vec2(2.3, 4.6), 0.05, 0.2, 0.25);
+        case Varnish: return Scan(0, vec2(2.3, 4.6), 0.01, 0.17, 0.3);
+        case Marble: return Scan(1, vec2(5.2), 0, 0.07, 0.4);
+        case Porcelain: return Scan(1, vec2(5.2), 0, 0.09, 0.3);
+        case Fabric: case Linen: return Scan(2, vec2(0.984), 0.3, 0.2, 0);
+        case Knit: return Scan(2, vec2(1.7), 0.4, 0.24, 0);
+        case Carpet: return Scan(3, vec2(5.58), 0.42, 0.25, 0);
+        case Plaster: return Scan(4, vec2(6.56), 0.03, 0, 0);
+        case JadeTile: case ClayTile: case NavyTile: return Scan(5, vec2(3.3), 0, 0.03, 0.4);
+        case Terracotta: case Stone: case Granite: return Scan(5, vec2(3.3), 0.05, 0.1, 0.25);
+        case Grass: return Scan(6, vec2(4.6), 0.45, 0.75, 0);
+        default: return Scan(-1, vec2(1), 0, 0, 0);
+    }
+}
+
+struct Placing { vec2 at, across, up; };
+
+vec2 dealt(uint seed) { return vec2(seed & 255u, (seed >> 8) & 255u) * 0.0231; }
+
+vec3 timbered(vec3 p, vec3 n, uint direction) {
+    if (direction == 0u) return n.z * n.z > 0.5 ? vec3(p.x, p.z, p.y) : vec3(p.x + p.y, 0, p.z);
+    vec3 laid = grainCoordinates(p, direction);
+    return vec3(laid.x, p.z, laid.z);
+}
+
+Placing placed(uint f, vec3 p, vec3 a, vec3 c, vec3 n, uint direction, bool floored, vec2 corner) {
+    float side = tileSide(f);
+    switch (f) {
+        case Herringbone: {
+            Block k = blockAt(p.x, p.y);
+            vec2 lie = k.lies ? vec2(0.70710678) : vec2(-0.70710678, 0.70710678), cross = vec2(-lie.y, lie.x);
+            return Placing(vec2(k.across, k.along) * 0.39 + dealt(k.seed), vec2(dot(a.xy, cross), dot(a.xy, lie)), vec2(dot(c.xy, cross), dot(c.xy, lie)));
+        }
+        case Oak: {
+            if (!floored) break;
+            vec2 at = p.xy - corner;
+            float board = floor((at.x - 0.014) / 0.75), turn = board - floor(board / 3) * 3;
+            return Placing(at + dealt(hash(whole(board), whole((at.y - 1.012 - turn * 2.6) / 8.3))), a.xy, c.xy);
+        }
+        case Timber: case Varnish: {
+            float end = timbered(n, n, direction).z;
+            p = timbered(p, n, direction), a = timbered(a, n, direction), c = timbered(c, n, direction);
+            if (end * end > 0.5) return Placing(p.xy, a.xy, c.xy);
+            return Placing(vec2(p.x + p.y, p.z), vec2(a.x + a.y, a.z), vec2(c.x + c.y, c.z));
+        }
+        case JadeTile: case ClayTile: case NavyTile: return Placing(vec2(p.x + p.y, p.z), vec2(a.x + a.y, a.z), vec2(c.x + c.y, c.z));
+        default: break;
+    }
+    vec3 level = abs(n);
+    if (level.z >= max(level.x, level.y)) {
+        vec2 cell = floored && side > 0 ? floor((p.xy - corner) / side) : vec2(0);
+        return Placing(p.xy + dealt(hash(whole(cell.x), whole(cell.y))), a.xy, c.xy);
+    }
+    return level.x > level.y ? Placing(p.yz, a.yz, c.yz) : Placing(p.xz, a.xz, c.xz);
+}
+
+Placing crossed(vec3 p, vec3 a, vec3 c, vec3 n, out float share) {
+    vec3 level = abs(n);
+    float third = min(level.x, min(level.y, level.z)), most = max(level.x, max(level.y, level.z)), next = level.x + level.y + level.z - most - third;
+    share = 0.5 * eased(0.6, 1.0, next / most);
+    if (next == level.z) return Placing(p.xy, a.xy, c.xy);
+    return next == level.x ? Placing(p.yz, a.yz, c.yz) : Placing(p.xz, a.xz, c.xz);
+}
+
+vec4 scannedAt(Scan k, Placing at, vec3 n, vec3 view, float footprint) {
+    Basis b = basis(n);
+    vec2 seen = vec2(dot(b.across, view), dot(b.up, view));
+    float size = length(seen);
+    vec2 far = size > 1e-4 ? seen / size : vec2(1, 0), near = vec2(-far.y, far.x) * footprint;
+    far *= footprint / max(dot(n, view), 0.05);
+    return textureGrad(scans, vec3(at.at / k.size, k.layer), (at.across * far.x + at.up * far.y) / k.size, (at.across * near.x + at.up * near.y) / k.size);
+}
+
+float banded(float rough, float usual) { return usual < 0.105 ? clamp(rough, 0.04, 0.1) : usual <= 0.4 ? clamp(rough, 0.11, 0.395) : clamp(rough, 0.405, 1.0); }
+
 Surface surfaceOf(Skin skin, vec3 p, vec3 n, vec3 view, float footprint) {
     uint finish = skin.paint >> 24, direction = finish >= 64u ? finish : 0u;
     uint f = finish;
@@ -484,11 +576,13 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, vec3 view, float footprint) {
     vec3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(skin, p, n);
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
+    Scan scan = scanOf(f);
+    bool real = scan.layer >= 0;
     float width = pattern == Oak || pattern == Timber || pattern == Slat ? grainWidth(pattern, n, view, has(detailed) ? footprint * 0.5 : footprint, direction) : footprint;
     float polish = 1;
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
-        int change = int(variation(pattern, point, room != nowhere, corner, width) * min(0.05 / footprint, 1.0));
+        int change = int(variation(pattern, point, room != nowhere, corner, width, real) * min(0.05 / footprint, 1.0));
         if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
@@ -503,12 +597,33 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, vec3 view, float footprint) {
         float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));
         s.colour = mix(s.colour, vec3(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    Raised r = raisedAt(f == Varnish ? Varnish : pattern, point, n, room, footprint, width, direction);
+    Raised r = raisedAt(f == Varnish ? Varnish : pattern, point, n, room, footprint, width, direction, real);
     s.normal = r.normal;
     s.plain = r.plain;
     s.hollow = r.hollow;
     s.raised = r.raised;
-    if (f == Varnish) s.colour *= lacqueredPores(point, width);
+    vec4 grain = vec4(0);
+    if (real) {
+        Basis b = basis(n);
+        bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows.at[room].base + 0.1;
+        Placing at = placed(f, p, b.across, b.up, n, direction, floored, floored ? floorCorner(room) : vec2(0));
+        grain = scannedAt(scan, at, n, view, has(detailed) ? footprint * 0.5 : footprint);
+        vec2 lean = scan.lean * vec2(dot(grain.xy, at.across), dot(grain.xy, at.up));
+        if (scan.layer == 2) {
+            float share;
+            Placing other = crossed(p, b.across, b.up, n, share);
+            if (share > 0) {
+                vec4 more = scannedAt(scan, other, n, view, has(detailed) ? footprint * 0.5 : footprint);
+                lean = mix(lean, scan.lean * vec2(dot(more.xy, other.across), dot(more.xy, other.up)), share);
+                grain = mix(grain, more, share);
+            }
+        }
+        s.normal = normalize(r.normal + b.across * lean.x + b.up * lean.y);
+        vec3 turned = s.normal - r.plain;
+        s.raised = footprint < 0.25 && dot(turned, turned) > 4e-5;
+        s.colour *= 1 + (scan.layer == 0 ? vec3(0.85, 1, 1.25) : vec3(1)) * (scan.tone * grain.z);
+        grain.w *= scan.rough;
+    } else if (f == Varnish) s.colour *= lacqueredPores(point, width);
     bool dark = has(night);
     switch (f) {
         case Lamp: s.glow = skin.tone * vec3(1, 0.82, 0.6) * ((room == nowhere ? 1 : v.roomRows.at[room].gain) * (dark ? 2.6 : 4.2)); break;
@@ -532,6 +647,10 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, vec3 view, float footprint) {
             vec2 g = glossOf(f);
             s.shine = g.x * polish * min(r.hollow, 1.0);
             s.rough = f == Oak || f == Timber ? clamp(g.y + (1 - r.hollow) * 0.3, 0.3, 0.39) : g.y;
+            if (real) {
+                s.rough = banded(s.rough * (1 + grain.w), g.y);
+                s.shine *= 1 - 0.6 * grain.w;
+            }
         }
     }
     return s;

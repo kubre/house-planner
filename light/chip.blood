@@ -501,7 +501,7 @@ fn Chip.begin(mut c: Chip) -> Work needs { Graphics } {
     Graphics.begin(c.event, c.order)
 }
 
-fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
+fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     let c = r.chip
     let w = r.world
     let own = r.shot.sky
@@ -509,8 +509,9 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
     let p = Packer {}
     p.eye(r.camera, r.film.width, r.film.height)
     p.eye(r.past.camera, r.past.width, r.past.height)
-    let flags: [bool; 12] = [
-        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed()
+    let textures = Graphics.textures()
+    let flags: [bool; 13] = [
+        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed(), textures[0] != 0
     ]
     let bits: u64 = 0
     for i in 0..flags.len() { if flags[i] { bits |= 1u64 << i.to_u32() } }
@@ -540,6 +541,10 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
     p.number(r.camera.scale / r.shown.camera.scale)
     p.number(if r.chip.resolved is .Some(_) && r.chip.averaged < 2 { HELD_PICTURES } else { 0.0 })
     for i in 0..VIEWED_TABLES { p.address(c.stores[i].address) }
+    let level = (sky.sun.x() * sky.sun.x() + sky.sun.y() * sky.sun.y()).sqrt()
+    p.number(if level > 0.0 { sky.sun.x() / level } else { 1.0 })
+    p.number(if level > 0.0 { sky.sun.y() / level } else { 0.0 })
+    for texture in textures { p.address(texture) }
     p.data
 }
 

@@ -53,6 +53,7 @@ pub service Graphics {
     fn is_ready() -> bool
     fn is_complete() -> bool
     fn event() -> u64
+    fn textures() -> [u64; 2]
     fn reserve(size: u64, storage: Storage) -> Store
     fn release(handle: u64)
     fn write_rows(contents: u64, rows: [simd<f32, 4>])
@@ -77,6 +78,7 @@ pub layer Graphics.Absent: Graphics {
     fn is_ready() -> bool { false }
     fn is_complete() -> bool { false }
     fn event() -> u64 { 0 }
+    fn textures() -> [u64; 2] { [0; 2] }
     fn reserve(_size: u64, _storage: Storage) -> Store { Store {} }
     fn release(_handle: u64) {}
     fn write_rows(_contents: u64, _rows: [simd<f32, 4>]) {}

@@ -141,3 +141,36 @@ struct BuildSizes { kind: u32 = 1000150020, next: u64 = 0, structure: u64 = 0, r
 
 @derive(Copy) @repr(C)
 struct BuildRange { count: u32, offset: u32 = 0, first: u32 = 0, transform: u32 = 0 }
+
+@derive(Copy) @repr(C)
+struct ImageInfo {
+    kind: u32 = 14, next: u64 = 0, flags: u32 = 0, shape: u32 = 1, format: u32, width: u32, height: u32, depth: u32 = 1, levels: u32, layers: u32
+    samples: u32 = 1, tiling: u32 = 0, usage: u32 = 6, sharing: u32 = 0, families: u32 = 0, family_indices: u64 = 0, layout: u32 = 0
+}
+
+@derive(Copy) @repr(C)
+struct ViewInfo {
+    kind: u32 = 15, next: u64 = 0, flags: u32 = 0, image: u64, shape: u32 = 5, format: u32, swizzle: [u32; 4] = [0; 4]
+    aspect: u32 = 1, first_level: u32 = 0, levels: u32, first_layer: u32 = 0, layers: u32
+}
+
+@derive(Copy) @repr(C)
+struct SamplerInfo {
+    kind: u32 = 31, next: u64 = 0, flags: u32 = 0, magnified: u32 = 1, minified: u32 = 1, levels: u32 = 1, across: u32 = 0, down: u32, deep: u32 = 0, bias: f32 = 0.0
+    anisotropic: u32, anisotropy: f32 = 8.0, compares: u32 = 0, comparison: u32 = 0, lowest: f32 = 0.0, highest: f32 = 1000.0, border: u32 = 0, unscaled: u32 = 0
+}
+
+@derive(Copy) @repr(C)
+struct ImageBarrier {
+    kind: u32 = 45, next: u64 = 0, before: u32, after: u32, from: u32, to: u32, from_family: u32 = 0xffff_ffff, to_family: u32 = 0xffff_ffff, image: u64
+    aspect: u32 = 1, first_level: u32 = 0, levels: u32, first_layer: u32 = 0, layers: u32
+}
+
+@derive(Copy) @repr(C)
+struct ImageCopy {
+    start: u64, row: u32 = 0, rows: u32 = 0, aspect: u32 = 1, level: u32, first_layer: u32 = 0, layers: u32
+    x: i32 = 0, y: i32 = 0, z: i32 = 0, width: u32, height: u32, depth: u32 = 1
+}
+
+@derive(Copy) @repr(C)
+struct ImageUse { sampler: u64, view: u64, layout: u32 = 5 }

@@ -18,7 +18,7 @@ const uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 const uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
 const uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
 const float sharedPlane = 0.0005;
-const uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048;
+const uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096;
 const uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
 const float inversePi = 0.31830989, circle = 6.2831853;
 
@@ -102,7 +102,11 @@ layout(set = 0, binding = 0, scalar) uniform View {
     Probes probes;
     Veils contacts;
     Words history, fresh;
+    vec2 sunward;
 } v;
+
+layout(set = 0, binding = 5) uniform sampler2DArray scans;
+layout(set = 0, binding = 6) uniform sampler2DArray skies;
 
 layout(set = 0, binding = 1, scalar) uniform Task {
     uint count, step, first, spare;

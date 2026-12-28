@@ -30,10 +30,16 @@ bool throughShaft(vec3 from, vec3 along) {
 
 const float hazeStart = 80, hazeRate = 0.00028, outdoors = 0.14, bounceShare = 0.56, windowShare = 2;
 
+vec3 scannedSky(vec3 d, float level) {
+    float up = max(d.z, 0.0);
+    return textureLod(skies, vec3(bearing(d.y * v.sunward.x - d.x * v.sunward.y, dot(d.xy, v.sunward)) / circle, 2 * up / (up + 1), has(sunset) ? 1 : 0), level).xyz;
+}
+
 vec3 skyColour(vec3 d) {
     if (d.z < 0) return v.ground;
     vec3 c = mix(v.horizon, v.zenith, sqrt(d.z));
     if (has(night)) return c;
+    if (has(scanned)) c = scannedSky(d, 5) * (has(sunset) ? vec3(0.951, 0.889, 1.036) : vec3(1.585, 1.608, 1.817));
     float g = max(dot(d, v.sun), 0.0);
     return c + v.sunlight * (0.045 * g * g * g * g);
 }
@@ -104,21 +110,22 @@ vec3 skyPicture(vec3 d, bool direct) {
     vec4 land = slope < 0.13 ? hills(way, slope, rise) : vec4(0, 0, 0, 1);
     if (land.w <= 0) return land.xyz;
     float up = max(d.z, 0.0);
-    bool dark = has(night);
+    bool dark = has(night), real = has(scanned) && !dark;
     vec3 c = v.horizon;
     if (dark) c = mix(v.horizon, v.zenith, sqrt(up));
+    else if (real) c = scannedSky(d, direct ? max(log2(489 / v.eye.scale), 0.0) : 2.0);
     else {
         float g = max(dot(d, v.sun), 0.0);
         c = mix(v.horizon * vec3(0.6, 0.74, 0.9), v.zenith * vec3(0.3, 0.52, 0.8), 1 - exp(-5 * up)) + v.sunlight * (0.03 * g * g * g * g + 0.022 * exp(-14 * up));
     }
     if (up > 0.02) {
-        vec4 cloud = clouds(d, direct ? 8 : 3, direct ? 4 : 3);
+        vec4 cloud = real ? vec4(0) : clouds(d, direct ? 8 : 3, direct ? 4 : 3);
         c = mix(c, cloud.xyz, cloud.w * eased(0.02, 0.13, up) * (dark ? 0.5 : 0.94));
         float g = dot(d, v.sun);
         if (dark) {
             if (direct) c += vec3(0.5, 0.55, 0.7) * star(d) * (1 - cloud.w);
         } else if (g > 0.93) {
-            c += v.sunlight * (0.34 * exp(220 * log(g)));
+            c += v.sunlight * ((real ? 0.12 : 0.34) * exp(220 * log(g)));
             if (direct && g > 0.99985) c += v.sunlight * 6;
         }
     }
@@ -476,13 +483,13 @@ void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
         float rim = 1 - a.facing;
         matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * a.facing);
     }
+    matte *= m.hollow;
     vec3 softened = matte;
     float sheen = 1;
     if (m.raised) {
         vec4 way = leaning(a.p + m.plain * 0.3, a.room);
         float level = 0.3 * way.w + 1e-6;
         vec3 before = reflect(-a.view, m.plain);
-        matte *= m.hollow;
         softened = matte * clamp(1 + relievedShare * dot(way.xyz, n - m.plain) / max(way.w + dot(way.xyz, m.plain), level), 0.5, 1.6);
         sheen = clamp(1 + relievedShare * 1.5 * dot(way.xyz, reflect(-a.view, n) - before) / max(way.w + 1.5 * dot(way.xyz, before), level), 0.4, 1.8);
     }

@@ -1,0 +1,94 @@
+namespace vulkan
+
+const SAMPLED: u32 = 1
+const SIGNED_BYTES: u32 = 38
+const SHARED_EXPONENT: u32 = 123
+const REPEATED: u32 = 0
+const CLAMPED: u32 = 2
+const COPYING: u64 = 0x1000
+const COPY_WRITE: u32 = 0x1000
+const COPY_LAYOUT: u32 = 7
+const SAMPLED_LAYOUT: u32 = 5
+const UPLOAD_TIME: u64 = 10_000
+
+@derive(Copy)
+struct Texture { image: u64 = 0, memory: u64 = 0, view: u64 = 0, sampler: u64 = 0 }
+
+fn blank_pack() -> light.TexturePack {
+    let image = light.TextureImage { format: .SignedBytes, width: 1, height: 1, layers: 1, levels: 1, start: 0 }
+    light.TexturePack { bytes: Vec.filled<u8>(4, 0), images: [image, image] }
+}
+
+fn Machine.load_textures(mut m: Machine, path: str) -> bool needs { Host, std.sys.Fs, std.Unsafe } {
+    let found = light.read_textures(path)
+    if found is .Some(pack) && m.upload(pack) {
+        m.textured = true
+        return true
+    }
+    m.destroy_textures()
+    m.upload(blank_pack())
+}
+
+fn Machine.upload(mut m: Machine, pack: light.TexturePack) -> bool needs { Host, std.Unsafe } {
+    for i in 0..2u64 {
+        let .Some(texture) = m.create_texture(pack.images[i], if i == 0 { REPEATED } else { CLAMPED }) else { return false }
+        m.textures[i] = texture
+    }
+    m.paper.used = 0
+    let .Some(staging) = m.allocate(pack.bytes.len(), .Written, PLAIN_USES) else { return false }
+    defer m.destroy_buffer(staging)
+    let _ = System.copy_bytes(staging.contents, pack.bytes, pack.bytes.len())
+    let work = m.start()
+    let .Some(r) = m.recorder(work) else { return false }
+    for i in 0..2u64 { m.copy_texture(r, staging.handle, pack.images[i], m.textures[i].image) }
+    m.submit(work)
+    m.outcome(work, UPLOAD_TIME) is .Done(_)
+}
+
+fn Machine.create_texture(mut m: Machine, image: light.TextureImage, down: u32) -> Option<Texture> needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let format = if image.format is .SignedBytes { SIGNED_BYTES } else { SHARED_EXPONENT }
+    let levels = image.levels.to_u32()
+    let layers = image.layers.to_u32()
+    let t = Texture { image: m.create(m.calls.create_image, m.paper.put<ImageInfo>(ImageInfo { format, width: image.width.to_u32(), height: image.height.to_u32(), levels, layers })) }
+    if t.image == 0 { return .None }
+    let place = m.paper.put<Requirements>(Requirements {})
+    Calls.tell_three(m.calls.image_requirements, m.device, t.image, place)
+    let needed = read<Requirements>(place)
+    for i in 0..m.memory_kinds.len() {
+        let kind = m.memory_kinds[i]
+        if t.memory != 0 || ((needed.kinds >> i.to_u32()) & 1) == 0 || (kind & LOCAL) == 0 || (kind & SPECIAL) != 0 { continue }
+        t.memory = m.create(m.calls.allocate, m.paper.put<AllocationInfo>(AllocationInfo { next: 0, size: needed.size, memory_kind: i.to_u32() }))
+    }
+    if t.memory != 0 && Calls.ask_four(m.calls.bind_image, m.device, t.image, t.memory, 0) == 0 {
+        t.view = m.create(m.calls.create_view, m.paper.put<ViewInfo>(ViewInfo { image: t.image, format, levels, layers }))
+        t.sampler = m.create(m.calls.create_sampler, m.paper.put<SamplerInfo>(SamplerInfo { down, anisotropic: if m.anisotropic && down == REPEATED { 1 } else { 0 } }))
+    }
+    if t.view != 0 && t.sampler != 0 { return .Some(t) }
+    m.destroy_texture(t)
+    .None
+}
+
+fn Machine.copy_texture(mut m: Machine, r: Recorder, from: u64, image: light.TextureImage, to: u64) needs { Host, std.Unsafe } {
+    m.paper.used = 0
+    let levels = image.levels.to_u32()
+    let layers = image.layers.to_u32()
+    let opening = m.paper.put<ImageBarrier>(ImageBarrier { before: 0, after: COPY_WRITE, from: 0, to: COPY_LAYOUT, image: to, levels, layers })
+    Calls.tell_ten(m.calls.barrier, r.commands, HOST, COPYING, 0, 0, 0, 0, 0, 1, opening)
+    let start = image.start
+    for level in 0..image.levels {
+        m.paper.used = 0
+        let part = ImageCopy { start, level: level.to_u32(), layers, width: image.width_at(level).to_u32(), height: image.height_at(level).to_u32() }
+        Calls.tell_six(m.calls.copy_to_image, r.commands, from, to, COPY_LAYOUT.to_u64(), 1, m.paper.put<ImageCopy>(part))
+        start += image.layers * image.layer_size(level)
+    }
+    let closing = m.paper.put<ImageBarrier>(ImageBarrier { before: COPY_WRITE, after: SHADER_READ, from: COPY_LAYOUT, to: SAMPLED_LAYOUT, image: to, levels, layers })
+    Calls.tell_ten(m.calls.barrier, r.commands, COPYING, COMPUTING, 0, 0, 0, 0, 0, 1, closing)
+}
+
+fn Machine.destroy_texture(m: Machine, t: Texture) needs { Host, std.Unsafe } {
+    Calls.tell_three(m.calls.destroy_sampler, m.device, t.sampler, 0)
+    Calls.tell_three(m.calls.destroy_view, m.device, t.view, 0)
+    Calls.tell_three(m.calls.destroy_image, m.device, t.image, 0)
+    Calls.tell_three(m.calls.free, m.device, t.memory, 0)
+}

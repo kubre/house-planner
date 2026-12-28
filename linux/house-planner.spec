@@ -18,3 +18,4 @@ cp -a %{tree}/usr %{buildroot}/
 /usr/bin/house-planner
 /usr/share/applications/in.kubre.houseplanner.desktop
 /usr/share/icons/hicolor/256x256/apps/in.kubre.houseplanner.png
+/usr/share/house-planner

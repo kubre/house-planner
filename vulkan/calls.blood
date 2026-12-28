@@ -144,6 +144,15 @@ struct DeviceCalls {
     destroy_structure: u64 = 0
     structure_address: u64 = 0
     build_structures: u64 = 0
+    create_image: u64 = 0
+    destroy_image: u64 = 0
+    image_requirements: u64 = 0
+    bind_image: u64 = 0
+    create_view: u64 = 0
+    destroy_view: u64 = 0
+    create_sampler: u64 = 0
+    destroy_sampler: u64 = 0
+    copy_to_image: u64 = 0
 }
 
 fn DeviceCalls.load(find: u64, device: u64) -> DeviceCalls needs { Host, std.Unsafe } {
@@ -202,6 +211,15 @@ fn DeviceCalls.load(find: u64, device: u64) -> DeviceCalls needs { Host, std.Uns
         destroy_structure: Calls.find(find, device, c"vkDestroyAccelerationStructureKHR")
         structure_address: Calls.find(find, device, c"vkGetAccelerationStructureDeviceAddressKHR")
         build_structures: Calls.find(find, device, c"vkCmdBuildAccelerationStructuresKHR")
+        create_image: Calls.find(find, device, c"vkCreateImage")
+        destroy_image: Calls.find(find, device, c"vkDestroyImage")
+        image_requirements: Calls.find(find, device, c"vkGetImageMemoryRequirements")
+        bind_image: Calls.find(find, device, c"vkBindImageMemory")
+        create_view: Calls.find(find, device, c"vkCreateImageView")
+        destroy_view: Calls.find(find, device, c"vkDestroyImageView")
+        create_sampler: Calls.find(find, device, c"vkCreateSampler")
+        destroy_sampler: Calls.find(find, device, c"vkDestroySampler")
+        copy_to_image: Calls.find(find, device, c"vkCmdCopyBufferToImage")
     }
 }
 

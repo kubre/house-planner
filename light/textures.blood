@@ -1,0 +1,58 @@
+namespace light
+
+const PACK_MARK: u32 = 0x3154_5048
+const IMAGE_WORDS: u64 = 6
+
+@derive(Copy)
+pub enum TexelFormat { SignedBytes, SharedExponent }
+
+@derive(Copy)
+pub struct TextureImage {
+    pub format: TexelFormat
+    pub width: u64
+    pub height: u64
+    pub layers: u64
+    pub levels: u64
+    pub start: u64
+}
+
+pub fn TextureImage.width_at(t: TextureImage, level: u64) -> u64 { std.num.max(t.width >> level.to_u32(), 1) }
+
+pub fn TextureImage.height_at(t: TextureImage, level: u64) -> u64 { std.num.max(t.height >> level.to_u32(), 1) }
+
+pub fn TextureImage.layer_size(t: TextureImage, level: u64) -> u64 { 4 * t.width_at(level) * t.height_at(level) }
+
+pub fn TextureImage.size(t: TextureImage) -> u64 {
+    let sum: u64 = 0
+    for level in 0..t.levels { sum += t.layers * t.layer_size(level) }
+    sum
+}
+
+pub struct TexturePack { pub bytes: Vec<u8>, pub images: [TextureImage; 2] }
+
+fn packed_image(bytes: [u8], index: u64) -> Option<TextureImage> {
+    let at = 8 + 4 * IMAGE_WORDS * index
+    let words = [std.bytes.load_u32_le(bytes, at + 4 * k).to_u64() for k in 0..IMAGE_WORDS]
+    let t = TextureImage { format: if words[0] == 0 { .SignedBytes } else { .SharedExponent }, width: words[1], height: words[2], layers: words[3], levels: words[4], start: words[5] }
+    if t.width == 0 || t.height == 0 || t.layers == 0 || t.levels == 0 || t.width > 8192 || t.height > 8192 || t.layers > 64 || t.levels > 14 { return .None }
+    if t.start + t.size() > bytes.len() { return .None }
+    .Some(t)
+}
+
+pub fn read_textures(path: str) -> Option<TexturePack> needs { std.sys.Fs } {
+    if path == "" { return .None }
+    let bytes = std.sys.Fs.read(path) catch { _ => return .None }
+    if bytes.len() < 8 + 8 * IMAGE_WORDS || std.bytes.load_u32_le(bytes, 0) != PACK_MARK { return .None }
+    let images: [TextureImage; 2] = [packed_image(bytes, 0)?, packed_image(bytes, 1)?]
+    .Some(TexturePack { bytes: move bytes, images })
+}
+
+pub fn texture_path() -> str needs { std.os.Libc, std.sys.Fs } {
+    let program = std.os.self_path() catch { _ => return "" }
+    let folder = program[..program.rfind(if std.os.target() is .Windows { "\\" } else { "/" }) ?? 0]
+    for place in ["../Resources/assets", "assets", "../assets", "../share/house-planner"] {
+        let path = "$folder/$place/textures.pack"
+        if std.sys.Fs.exists(path) ?? false { return path }
+    }
+    ""
+}

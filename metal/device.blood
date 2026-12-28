@@ -9,6 +9,10 @@ const COMPLETED: u64 = 4
 const GROUP: u64 = 8
 const HEADER: u64 = 3
 const FILTER_SLOT: u64 = 5
+const TEXTURES: u64 = 2
+const ARRAY_TEXTURE: u64 = 3
+const SIGNED_BYTES: u64 = 72
+const SHARED_EXPONENT: u64 = 93
 const TRACING: [u64; 8] = [0, 1, 2, 5, 6, 22, 24, 28]
 const WIDE_GROUP: [u64; 5] = [15, 16, 19, 20, 27]
 
@@ -25,23 +29,23 @@ pub struct Device {
     count: u64 = 0
 }
 
-struct Compilation { device: Device, source: u64, names: Vec<u64>, filter: u64 }
+struct Compilation { device: Device, source: u64, names: Vec<u64>, filter: u64, textures: str }
 
-pub fn Device.open(source: str, names: [str], filter: str) -> Device needs { Host } {
+pub fn Device.open(source: str, names: [str], filter: str, textures: str) -> Device needs { Host } {
     let pool = Objects.open_pool()
     let device = Objects.default_device()
     let suits = device != 0 && Objects.agrees_on(device, Objects.selector(c"supportsFamily:"), APPLE_SILICON) && Objects.agrees_on(device, Objects.selector(c"supportsFamily:"), METAL_THREE)
         && Objects.agrees(device, Objects.selector(c"supportsRaytracing"))
     let d = Device {}
     if suits {
-        let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len()), 0)
+        let programs = Objects.ask_two(device, c"newBufferWithLength:options:", 8 * (HEADER + 2 * names.len() + 2 * TEXTURES), 0)
         let queue = Objects.ask(device, c"newCommandQueue")
         let descriptor = Objects.ask(Objects.class(c"MTLResidencySetDescriptor"), c"new")
         let residency = if descriptor != 0 && Objects.agrees_on(device, Objects.selector(c"respondsToSelector:"), Objects.selector(c"newResidencySetWithDescriptor:error:")) { Objects.ask_two(device, c"newResidencySetWithDescriptor:error:", descriptor, 0) } else { 0 }
         let _ = Objects.ask(descriptor, c"release")
         if residency != 0 { let _ = Objects.ask_for(queue, c"addResidencySet:", residency) }
         d = Device { device, queue, residency, compiled: Objects.ask(device, c"newSharedEvent"), programs: Objects.ask(programs, c"contents"), count: names.len() }
-        let task = Compilation { device: d, source: Objects.text(source), names: [Objects.text(name) for name in names], filter: Objects.text(filter) }
+        let task = Compilation { device: d, source: Objects.text(source), names: [Objects.text(name) for name in names], filter: Objects.text(filter), textures: textures.clone() }
         Objects.run_later(Objects.shared_queue(USER_INITIATED, 0), std.hot.box_new_shared<Compilation>(move task), Compilers.library().raw())
     }
     Objects.close_pool(pool)
@@ -49,10 +53,12 @@ pub fn Device.open(source: str, names: [str], filter: str) -> Device needs { Hos
 }
 
 @target(os: "macos") @c_fn("metal_compile")
-fn compile_library(job: u64) needs { Host } {
-    let task = std.hot.box_into_inner<Compilation>(job)
+fn compile_library(job: u64) { provide { Host, std.sys.SystemFs } { std.hot.box_into_inner<Compilation>(job).run() } }
+
+fn Compilation.run(task: Compilation) needs { Host, std.sys.Fs } {
     let d = task.device
     let pool = Objects.open_pool()
+    d.load_textures(task.textures)
     let problem: [u64; 1] = [0]
     let library = Objects.send_library(d.device, Objects.selector(c"newLibraryWithSource:options:error:"), task.source, 0, mut problem)
     if library != 0 {
@@ -67,6 +73,37 @@ fn compile_library(job: u64) needs { Host } {
     }
     Objects.close_pool(pool)
 }
+
+fn Device.texture_place(d: Device, index: u64) -> u64 { d.programs + 8 * (HEADER + 2 * d.count + index) }
+
+fn Device.load_textures(d: Device, path: str) needs { Objects, std.sys.Fs } {
+    let .Some(pack) = light.read_textures(path) else { return }
+    for i in 0..TEXTURES {
+        let image = pack.images[i]
+        let descriptor = Objects.ask(Objects.class(c"MTLTextureDescriptor"), c"new")
+        let _ = Objects.ask_for(descriptor, c"setTextureType:", ARRAY_TEXTURE)
+        let _ = Objects.ask_for(descriptor, c"setPixelFormat:", if image.format is .SignedBytes { SIGNED_BYTES } else { SHARED_EXPONENT })
+        let _ = Objects.ask_for(descriptor, c"setWidth:", image.width)
+        let _ = Objects.ask_for(descriptor, c"setHeight:", image.height)
+        let _ = Objects.ask_for(descriptor, c"setArrayLength:", image.layers)
+        let _ = Objects.ask_for(descriptor, c"setMipmapLevelCount:", image.levels)
+        let texture = Objects.ask_for(d.device, c"newTextureWithDescriptor:", descriptor)
+        let _ = Objects.ask(descriptor, c"release")
+        if texture == 0 { return }
+        let at = image.start
+        for level in 0..image.levels {
+            let size = image.layer_size(level)
+            for layer in 0..image.layers {
+                Objects.send_texels(texture, Objects.selector(c"replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:"), Region { width: image.width_at(level), height: image.height_at(level) }, level, layer, pack.bytes[at..at + size], 4 * image.width_at(level), size)
+                at += size
+            }
+        }
+        Objects.set_word(d.texture_place(i), texture)
+        Objects.set_word(d.texture_place(TEXTURES + i), Objects.ask(texture, c"gpuResourceID"))
+    }
+}
+
+fn Device.has_textures(d: Device) -> bool needs { Objects } { Objects.word(d.texture_place(2 * TEXTURES - 1)) != 0 }
 
 fn Device.is_compiled(d: Device) -> bool needs { Objects } { d.compiled != 0 && Objects.ask(d.compiled, c"signaledValue") == 1 }
 
@@ -141,6 +178,8 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
 
     fn event() -> u64 { Objects.ask(d.device, c"newSharedEvent") }
 
+    fn textures() -> [u64; 2] { if d.has_textures() { [Objects.word(d.texture_place(TEXTURES)), Objects.word(d.texture_place(TEXTURES + 1))] } else { [0; 2] } }
+
     fn reserve(size: u64, storage: light.Storage) -> light.Store {
         let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if storage is .Private { PRIVATE_STORE } else { 0 })
         if handle == 0 { return light.Store {} }
@@ -203,6 +242,7 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
         work.encoder = Objects.ask(Objects.ask(work.commands, c"computeCommandEncoder"), c"retain")
         Objects.close_pool(pool)
         Objects.send_list(work.encoder, Objects.selector(c"useResources:count:usage:"), used, used.len(), 3)
+        if d.has_textures() { Objects.send_list(work.encoder, Objects.selector(c"useResources:count:usage:"), [Objects.word(d.texture_place(0)), Objects.word(d.texture_place(1))], TEXTURES, 1) }
     }
 
     fn bind(work: light.Work, index: u64, structure: u64) { let _ = Objects.ask_two(work.encoder, c"setAccelerationStructure:atBufferIndex:", structure, index) }

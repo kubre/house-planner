@@ -13,8 +13,10 @@ constant uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 constant uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
 constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
 constant float sharedPlane = 0.0005;
-constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048;
+constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048, scanned = 4096;
 constant uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
+constexpr sampler scanning(address::repeat, filter::linear, mip_filter::linear, max_anisotropy(8));
+constexpr sampler heavens(s_address::repeat, t_address::clamp_to_edge, filter::linear, mip_filter::linear);
 constant float inversePi = 0.31830989, circle = 6.2831853;
 
 enum Finish : uint {
@@ -88,6 +90,8 @@ struct View {
     device const Probe *probes;
     device half *contacts;
     device uint *history, *fresh;
+    float2 sunward;
+    texture2d_array<float> scans, skies;
 };
 struct World { constant View &v; primitive_acceleration_structure fixed, moving; intersection_function_table<triangle_data> stops; };
 
@@ -311,7 +315,7 @@ inline float4 grain(float3 across, float3 along, float width) {
     return float4(ridge * 0.0022 + (noise(across * 9, along * 0.35) - 0.5) * 0.003 - pore * 0.002, ridge.x * 0.16 - pore.x * 0.22);
 }
 
-inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 corner, float footprint, float width) {
+inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 corner, float footprint, float width, bool real) {
     float3 along = x + y;
     float4 h = float4(0);
     switch (f) {
@@ -335,7 +339,7 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
             return float4(rough * 0.014 - joint * 0.02, rough.x * 0.3 - joint.x * 0.35);
         }
         case Oak: {
-            h = grain(x, y, width);
+            if (!real) h = grain(x, y, width);
             if (!floored) return h;
             float3 board = floor((x - corner.x) / 0.75), turn = board - floor(board / 3) * 3;
             float3 joint = max(seam(x - corner.x - 0.014, 0.75, 0.014, 0.012, footprint), seam(y - corner.y - 1.012 - turn * 2.6, 8.3, 0.012, 0.012, footprint));
@@ -416,12 +420,14 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
             return float4(fine * 0.0011, fine.x * 0.24 + broad * 0.24);
         }
         case Stone: {
+            if (real) break;
             float fw = shown(38, footprint);
             float3 fine = fw > 0 ? (noise(along * 38, (y + z) * 38) - 0.5) * fw : float3(0);
             h = float4((layered(along * 4, (y + z) * 4, 2) - 0.375) * 0.004 + fine * 0.0022, fine.x * 0.08);
             break;
         }
         case Granite: {
+            if (real) break;
             float gw = shown(70, footprint);
             if (gw > 0) h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * gw);
             break;
@@ -435,6 +441,7 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
             break;
         }
         case Terracotta: {
+            if (real) break;
             float fw = shown(68, footprint);
             float3 fine = fw > 0 ? (layered(along * 34, (y + z) * 34, 2) - 0.375) * fw : float3(0);
             h = float4((noise(along * 6, (y + z) * 6) - 0.5) * 0.007 + fine * 0.0034, fine.x * 0.16);
@@ -509,17 +516,17 @@ inline float lacqueredPores(float3 p, float width) {
 
 struct Raised { float3 normal, plain; float hollow; bool raised; };
 
-inline Raised raisedAt(constant View &v, uint f, float3 p, float3 n, uint room, float footprint, float width, uint direction) {
+inline Raised raisedAt(constant View &v, uint f, float3 p, float3 n, uint room, float footprint, float width, uint direction, bool real) {
     Raised r = {n, n, 1, false};
     bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows[room].base + 0.1;
-    if (footprint > 0.25 || !isRaised(f, floored)) return r;
+    if (footprint > 0.25 || !isRaised(f, floored) || (real && (f == Fabric || f == Timber || f == Carpet || f == Plaster || f == Grass))) return r;
     Basis b = basis(n);
     float2 corner = floored ? floorCorner(v.roomRows[room]) : float2(0);
     float size = max(footprint, 0.0025);
     float3 a = b.across * size, c = b.up * size;
     if (direction != 0u) a = grainCoordinates(a, direction), c = grainCoordinates(c, direction);
     else if (f == Shingles) a = laid(a, n), c = laid(c, n);
-    float4 height = relief(f, p.x + float3(0, a.x, c.x), p.y + float3(0, a.y, c.y), p.z + float3(0, a.z, c.z), floored, corner, footprint, width);
+    float4 height = relief(f, p.x + float3(0, a.x, c.x), p.y + float3(0, a.y, c.y), p.z + float3(0, a.z, c.z), floored, corner, footprint, width, real);
     float2 slope = clamp((height.yz - height.x) / size, -0.8, 0.8);
     r.normal = normalize(n - b.across * slope.x - b.up * slope.y);
     r.hollow = clamp(1 + height.w, 0.45, 1.2);
@@ -536,18 +543,26 @@ inline float tileTone(float2 p, float2 corner, float size, int spread) {
     return int(hash(whole(at.x), whole(at.y)) & (spread * 2 - 1)) - spread;
 }
 
-inline float herringboneTone(float x, float y) {
-    float u = (x + y) * 1.8130943, v = (y - x) * 1.8130943;
-    int i = whole(u), j = whole(v), k = ((i - j) % 10 + 10) % 10;
+struct Block { float across, along, edge; uint seed; bool lies; };
+
+inline Block blockAt(float x, float y) {
+    float u = (x + y) * 1.8130943, w = (y - x) * 1.8130943;
+    int i = whole(u), j = whole(w), k = (i - j) - 10 * int(floor(float(i - j) * 0.1));
+    k = clamp(k, 0, 9);
     bool lies = k < 5;
     int start = lies ? i - k : j + k - 9;
-    float across = lies ? v - j : u - i, along = (lies ? u : v) - start;
-    float edge = min(min(across, 1 - across), min(along, 5 - along));
-    if (edge < 0.014) return -42;
-    uint seed = hash(start, lies ? j * 2 : i * 2 + 1);
-    float shift = (seed >> 8) & 255;
-    float2 grain = noise(across * float2(3, 24) + shift, along * float2(0.34, 0.43)) - 0.5;
-    return (int(seed & 15) - 7) * 1.7 + grain.x * 12 + grain.y * 15 - saturate(1 - edge * 22) * 9;
+    float across = lies ? w - j : u - i, along = (lies ? u : w) - start;
+    return Block{across, along, min(min(across, 1 - across), min(along, 5 - along)), hash(start, lies ? j * 2 : i * 2 + 1), lies};
+}
+
+inline float herringboneTone(float x, float y, bool real) {
+    Block k = blockAt(x, y);
+    if (k.edge < 0.014) return -42;
+    float tone = (int(k.seed & 15) - 7) * 1.7 - saturate(1 - k.edge * 22) * 9;
+    if (real) return tone;
+    float shift = float((k.seed >> 8) & 255);
+    float2 grain = noise(k.across * float2(3, 24) + shift, k.along * float2(0.34, 0.43)) - 0.5;
+    return tone + grain.x * 12 + grain.y * 15;
 }
 
 inline float3 cementColour(float2 p, float footprint) {
@@ -558,7 +573,8 @@ inline float3 cementColour(float2 p, float footprint) {
     return mix(mix(float3(0.71, 0.66, 0.56), float3(0.05, 0.112, 0.14), ink), float3(0.38, 0.118, 0.065), accent);
 }
 
-inline float variation(uint f, float3 p, bool roomed, float2 corner, float width) {
+inline float variation(uint f, float3 p, bool roomed, float2 corner, float width, bool real) {
+    if (real && (f == Grass || f == Porcelain)) return 0;
     float x = p.x, y = p.y, z = p.z;
     switch (f) {
         case Grass: case Road: {
@@ -575,6 +591,7 @@ inline float variation(uint f, float3 p, bool roomed, float2 corner, float width
                 offset = int(seed & 15) - 7;
                 across += ((seed >> 11) & 255) * 0.063;
             }
+            if (real) return offset;
             float2 wide = noise(across * float2(1.3, 7.8), along * float2(0.53, 0.86));
             float grain = across + 0.065 * wide.x + 0.012 * wide.y;
             float2 fine = noise(grain * float2(24, 91), along * float2(0.73, 1.3));
@@ -632,12 +649,12 @@ inline float variation(uint f, float3 p, bool roomed, float2 corner, float width
         case Porcelain: return cloud(p.xy, float4(0.7, 2.6, 0, 0), float4(9, 5, 0, 0));
         case Concrete: return cloud(p.xy, float4(0.45, 1.9, 8, 0), float4(17, 13, 6, 0));
         case Kota: return tileTone(p.xy, corner, 1.8372703, 8) + cloud(p.xy, float4(0.8, 3.1, 11, 0), float4(18, 11, 5, 0));
-        case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + cloud(p.xy, float4(4.6, 17, 0, 0), float4(18, 9, 0, 0));
+        case Terracotta: return tileTone(p.xy, corner, 0.98425197, 16) + (real ? 0 : cloud(p.xy, float4(4.6, 17, 0, 0), float4(18, 9, 0, 0)));
         case Granite: {
             uint v = hash(whole((x + z) * 110), whole((y + z) * 110)) & 7;
             return (v == 0 ? 44 : v < 3 ? -24 : v == 3 ? 18 : 0) + cloud(p.xy + z, float4(2.4, 15, 0, 0), float4(10, 26, 0, 0));
         }
-        case Herringbone: return herringboneTone(x, y);
+        case Herringbone: return herringboneTone(x, y, real);
         case Stone: case Chip: {
             int a = int((x + z) * 71), b = int((y + z) * 71);
             uint v = hash(a / 4, b / 4);
@@ -728,6 +745,86 @@ inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
     return {n, n, leaf.blossom ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * float3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), 0, 1, 0, 1, LeafBody, false};
 }
 
+struct Scan { float layer; float2 size; float lean, tone, rough; };
+
+inline Scan scanOf(constant View &v, uint f) {
+    if (!(v.flags & scanned)) return Scan{-1, float2(1), 0, 0, 0};
+    switch (f) {
+        case Oak: case Timber: case Herringbone: return Scan{0, float2(2.3, 4.6), 0.05, 0.2, 0.25};
+        case Varnish: return Scan{0, float2(2.3, 4.6), 0.01, 0.17, 0.3};
+        case Marble: return Scan{1, float2(5.2), 0, 0.07, 0.4};
+        case Porcelain: return Scan{1, float2(5.2), 0, 0.09, 0.3};
+        case Fabric: case Linen: return Scan{2, float2(0.984), 0.3, 0.2, 0};
+        case Knit: return Scan{2, float2(1.7), 0.4, 0.24, 0};
+        case Carpet: return Scan{3, float2(5.58), 0.42, 0.25, 0};
+        case Plaster: return Scan{4, float2(6.56), 0.03, 0, 0};
+        case JadeTile: case ClayTile: case NavyTile: return Scan{5, float2(3.3), 0, 0.03, 0.4};
+        case Terracotta: case Stone: case Granite: return Scan{5, float2(3.3), 0.05, 0.1, 0.25};
+        case Grass: return Scan{6, float2(4.6), 0.45, 0.75, 0};
+        default: return Scan{-1, float2(1), 0, 0, 0};
+    }
+}
+
+struct Placing { float2 at, across, up; };
+
+inline float2 dealt(uint seed) { return float2(seed & 255u, (seed >> 8) & 255u) * 0.0231; }
+
+inline float3 timbered(float3 p, float3 n, uint direction) {
+    if (direction == 0u) return n.z * n.z > 0.5 ? float3(p.x, p.z, p.y) : float3(p.x + p.y, 0, p.z);
+    float3 laid = grainCoordinates(p, direction);
+    return float3(laid.x, p.z, laid.z);
+}
+
+inline Placing placed(uint f, float3 p, float3 a, float3 c, float3 n, uint direction, bool floored, float2 corner) {
+    float side = tileSide(f);
+    switch (f) {
+        case Herringbone: {
+            Block k = blockAt(p.x, p.y);
+            float2 lie = k.lies ? float2(0.70710678) : float2(-0.70710678, 0.70710678), cross = float2(-lie.y, lie.x);
+            return Placing{float2(k.across, k.along) * 0.39 + dealt(k.seed), float2(dot(a.xy, cross), dot(a.xy, lie)), float2(dot(c.xy, cross), dot(c.xy, lie))};
+        }
+        case Oak: {
+            if (!floored) break;
+            float2 at = p.xy - corner;
+            float board = floor((at.x - 0.014) / 0.75), turn = board - floor(board / 3) * 3;
+            return Placing{at + dealt(hash(whole(board), whole((at.y - 1.012 - turn * 2.6) / 8.3))), a.xy, c.xy};
+        }
+        case Timber: case Varnish: {
+            float end = timbered(n, n, direction).z;
+            p = timbered(p, n, direction), a = timbered(a, n, direction), c = timbered(c, n, direction);
+            if (end * end > 0.5) return Placing{p.xy, a.xy, c.xy};
+            return Placing{float2(p.x + p.y, p.z), float2(a.x + a.y, a.z), float2(c.x + c.y, c.z)};
+        }
+        case JadeTile: case ClayTile: case NavyTile: return Placing{float2(p.x + p.y, p.z), float2(a.x + a.y, a.z), float2(c.x + c.y, c.z)};
+        default: break;
+    }
+    float3 level = abs(n);
+    if (level.z >= max(level.x, level.y)) {
+        float2 cell = floored && side > 0 ? floor((p.xy - corner) / side) : float2(0);
+        return Placing{p.xy + dealt(hash(whole(cell.x), whole(cell.y))), a.xy, c.xy};
+    }
+    return level.x > level.y ? Placing{p.yz, a.yz, c.yz} : Placing{p.xz, a.xz, c.xz};
+}
+
+inline Placing crossed(float3 p, float3 a, float3 c, float3 n, thread float &share) {
+    float3 level = abs(n);
+    float third = min(level.x, min(level.y, level.z)), most = max(level.x, max(level.y, level.z)), next = level.x + level.y + level.z - most - third;
+    share = 0.5 * smooth(0.6, 1.0, next / most);
+    if (next == level.z) return Placing{p.xy, a.xy, c.xy};
+    return next == level.x ? Placing{p.yz, a.yz, c.yz} : Placing{p.xz, a.xz, c.xz};
+}
+
+inline float4 scannedAt(constant View &v, Scan k, Placing at, float3 n, float3 view, float footprint) {
+    Basis b = basis(n);
+    float2 seen = float2(dot(b.across, view), dot(b.up, view));
+    float size = length(seen);
+    float2 far = size > 1e-4 ? seen / size : float2(1, 0), near = float2(-far.y, far.x) * footprint;
+    far *= footprint / max(dot(n, view), 0.05);
+    return v.scans.sample(scanning, at.at / k.size, uint(k.layer), gradient2d((at.across * far.x + at.up * far.y) / k.size, (at.across * near.x + at.up * near.y) / k.size));
+}
+
+inline float banded(float rough, float usual) { return usual < 0.105 ? clamp(rough, 0.04, 0.1) : usual <= 0.4 ? clamp(rough, 0.11, 0.395) : clamp(rough, 0.405, 1.0); }
+
 inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3 view, float footprint) {
     uint finish = skin.paint >> 24, direction = finish >= 64u ? finish : 0u;
     uint f = finish;
@@ -736,11 +833,13 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
     float3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(v, skin, p, n);
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
+    Scan scan = scanOf(v, f);
+    bool real = scan.layer >= 0;
     float width = pattern == Oak || pattern == Timber || pattern == Slat ? grainWidth(pattern, n, view, v.flags & detailed ? footprint * 0.5 : footprint, direction) : footprint;
     float polish = 1;
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
-        int change = int(variation(pattern, point, room != nowhere, corner, width) * min(0.05 / footprint, 1.0));
+        int change = int(variation(pattern, point, room != nowhere, corner, width, real) * min(0.05 / footprint, 1.0));
         if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
@@ -755,12 +854,33 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
         float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));
         s.colour = mix(s.colour, float3(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    Raised r = raisedAt(v, f == Varnish ? Varnish : pattern, point, n, room, footprint, width, direction);
+    Raised r = raisedAt(v, f == Varnish ? Varnish : pattern, point, n, room, footprint, width, direction, real);
     s.normal = r.normal;
     s.plain = r.plain;
     s.hollow = r.hollow;
     s.raised = r.raised;
-    if (f == Varnish) s.colour *= lacqueredPores(point, width);
+    float4 grain = 0;
+    if (real) {
+        Basis b = basis(n);
+        bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows[room].base + 0.1;
+        Placing at = placed(f, p, b.across, b.up, n, direction, floored, floored ? floorCorner(v.roomRows[room]) : float2(0));
+        grain = scannedAt(v, scan, at, n, view, v.flags & detailed ? footprint * 0.5 : footprint);
+        float2 lean = scan.lean * float2(dot(grain.xy, at.across), dot(grain.xy, at.up));
+        if (scan.layer == 2) {
+            float share;
+            Placing other = crossed(p, b.across, b.up, n, share);
+            if (share > 0) {
+                float4 more = scannedAt(v, scan, other, n, view, v.flags & detailed ? footprint * 0.5 : footprint);
+                lean = mix(lean, scan.lean * float2(dot(more.xy, other.across), dot(more.xy, other.up)), share);
+                grain = mix(grain, more, share);
+            }
+        }
+        s.normal = normalize(r.normal + b.across * lean.x + b.up * lean.y);
+        float3 turned = s.normal - r.plain;
+        s.raised = footprint < 0.25 && dot(turned, turned) > 4e-5;
+        s.colour *= 1 + (scan.layer == 0 ? float3(0.85, 1, 1.25) : float3(1)) * (scan.tone * grain.z);
+        grain.w *= scan.rough;
+    } else if (f == Varnish) s.colour *= lacqueredPores(point, width);
     bool dark = v.flags & night;
     switch (f) {
         case Lamp: s.glow = float3(skin.flat) * float3(1, 0.82, 0.6) * ((room == nowhere ? 1 : v.roomRows[room].gain) * (dark ? 2.6 : 4.2)); break;
@@ -784,6 +904,10 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
             float2 g = glossOf(f);
             s.shine = g.x * polish * min(r.hollow, 1.0);
             s.rough = f == Oak || f == Timber ? clamp(g.y + (1 - r.hollow) * 0.3, 0.3, 0.39) : g.y;
+            if (real) {
+                s.rough = banded(s.rough * (1 + grain.w), g.y);
+                s.shine *= 1 - 0.6 * grain.w;
+            }
         }
     }
     return s;
@@ -821,10 +945,16 @@ inline float3 glossyDirection(float3 view, float3 n, float rough, float2 u) {
 
 constant float hazeStart = 80, hazeRate = 0.00028, outdoors = 0.14, bounceShare = 0.56, windowShare = 2;
 
+inline float3 scannedSky(constant View &v, float3 d, float level) {
+    float up = max(d.z, 0.0);
+    return v.skies.sample(heavens, float2(atan2(d.y * v.sunward.x - d.x * v.sunward.y, dot(d.xy, v.sunward)) / circle, 2 * up / (up + 1)), v.flags & sunset ? 1 : 0, metal::level(level)).xyz;
+}
+
 inline float3 skyColour(constant View &v, float3 d) {
     if (d.z < 0) return v.ground;
     float3 c = mix(float3(v.horizon), float3(v.zenith), sqrt(d.z));
     if (v.flags & night) return c;
+    if (v.flags & scanned) c = scannedSky(v, d, 5) * (v.flags & sunset ? float3(0.951, 0.889, 1.036) : float3(1.585, 1.608, 1.817));
     float g = max(dot(d, float3(v.sun)), 0.0);
     return c + float3(v.sunlight) * (0.045 * g * g * g * g);
 }
@@ -897,21 +1027,22 @@ inline float3 skyPicture(constant View &v, float3 d, bool direct) {
     float4 land = slope < 0.13 ? hills(v, way, slope, rise) : float4(0, 0, 0, 1);
     if (land.w <= 0) return land.xyz;
     float up = max(d.z, 0.0);
-    bool dark = (v.flags & night);
+    bool dark = (v.flags & night), real = (v.flags & scanned) && !dark;
     float3 c = float3(v.horizon);
     if (dark) c = mix(float3(v.horizon), float3(v.zenith), sqrt(up));
+    else if (real) c = scannedSky(v, d, direct ? max(log2(489 / v.eye.scale), 0.0) : 2.0);
     else {
         float g = max(dot(d, float3(v.sun)), 0.0);
         c = mix(float3(v.horizon) * float3(0.6, 0.74, 0.9), float3(v.zenith) * float3(0.3, 0.52, 0.8), 1 - exp(-5 * up)) + float3(v.sunlight) * (0.03 * g * g * g * g + 0.022 * exp(-14 * up));
     }
     if (up > 0.02) {
-        float4 cloud = clouds(v, d, direct ? 8 : 3, direct ? 4 : 3);
+        float4 cloud = real ? float4(0) : clouds(v, d, direct ? 8 : 3, direct ? 4 : 3);
         c = mix(c, cloud.xyz, cloud.w * smooth(0.02, 0.13, up) * (dark ? 0.5 : 0.94));
         float g = dot(d, float3(v.sun));
         if (dark) {
             if (direct) c += float3(0.5, 0.55, 0.7) * star(d) * (1 - cloud.w);
         } else if (g > 0.93) {
-            c += float3(v.sunlight) * (0.34 * exp(220 * log(g)));
+            c += float3(v.sunlight) * ((real ? 0.12 : 0.34) * exp(220 * log(g)));
             if (direct && g > 0.99985) c += float3(v.sunlight) * 6;
         }
     }
@@ -1471,13 +1602,13 @@ template<bool live> void lightUp(World w, Moment s, thread Pixel &x, Spot a, flo
         float rim = 1 - a.facing;
         matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * a.facing);
     }
+    matte *= m.hollow;
     float3 softened = matte;
     float sheen = 1;
     if (m.raised) {
         float4 way = lightLean(v, a.p + m.plain * 0.3, a.room);
         float least = 0.3 * way.w + 1e-6;
         float3 before = metal::reflect(-a.view, m.plain);
-        matte *= m.hollow;
         softened = matte * clamp(1 + relievedShare * dot(way.xyz, n - m.plain) / max(way.w + dot(way.xyz, m.plain), least), 0.5, 1.6);
         sheen = clamp(1 + relievedShare * 1.5 * dot(way.xyz, metal::reflect(-a.view, n) - before) / max(way.w + 1.5 * dot(way.xyz, before), least), 0.4, 1.8);
     }
