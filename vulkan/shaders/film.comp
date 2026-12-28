@@ -9,7 +9,8 @@ shared uint found, first;
 
 bool differs(vec3 n, float near, float before, vec3 m, float far, float after) {
     if (near < 0 || far < 0) return (near < 0) != (far < 0);
-    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > 0.3 * (before + after) + 0.02 || dot(n, m) < 0.86;
+    float threshold = has(detailed) ? 0.1 * (before + after) + 0.004 : 0.3 * (before + after) + 0.02;
+    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > threshold || dot(n, m) < (has(detailed) ? 0.96 : 0.86);
 }
 
 float brightness(uint i) { return luminance(parted(liveWord(0, i)) + parted(liveWord(1, i))); }
@@ -164,7 +165,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
     vec2 q = (vec2(at) - vec2(v.shift)) / v.coarse, low = floor(q), part = q - low;
     vec3 soft = vec3(0), gloss = vec3(0);
     float total = 0, contact = 0;
-    bool open = v.coarse == 2 && !edge && all(greaterThan(at, uvec2(0))) && all(lessThan(at + 1, v.eye.size));
+    bool open = v.coarse == 2 && !has(detailed) && !edge && all(greaterThan(at, uvec2(0))) && all(lessThan(at + 1, v.eye.size));
     for (uint k = 0; k < 4; ++k) {
         ivec2 u = ivec2(low) + ivec2(k & 1, k >> 1);
         float weight = ((k & 1) != 0 ? part.x : 1 - part.x) * ((k >> 1) != 0 ? part.y : 1 - part.y);
@@ -182,14 +183,16 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
         total += weight;
     }
     const float support = 1.93, detailWidth = 0.077;
-    if (live && has(fan) && v.coarse > 2 && total < support && place.w > 0 && place.w * v.coarse < v.eye.scale * detailWidth) {
-        float proximity = 1 - smoothstep(0.039, detailWidth, place.w * v.coarse / v.eye.scale);
+    bool close = has(fan) ? place.w * v.coarse < v.eye.scale * detailWidth : has(detailed);
+    if (live && total < support && place.w > 0 && close && (v.coarse > 2 || has(detailed))) {
+        float proximity = has(fan) ? 1 - smoothstep(0.039, detailWidth, place.w * v.coarse / v.eye.scale) : 1.0;
         float missing = proximity * clamp((support - total) * 1.3, 0.0, 1.0);
         bool uncovered = total == 0;
         vec3 adjacent = vec3(0);
         float available = 0, occlusion = 0;
-        for (int y = -1; y <= 2; ++y) {
-            for (int x = -1; x <= 2; ++x) {
+        int span = uncovered && has(detailed) ? 5 : 1;
+        for (int y = -span; y <= span + 1; ++y) {
+            for (int x = -span; x <= span + 1; ++x) {
                 ivec2 u = ivec2(low) + ivec2(x, y);
                 if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(v.film)))) continue;
                 uint c = uint(u.y) * v.film.x + uint(u.x);
@@ -219,7 +222,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
                 total += weight;
             }
         }
-        float dim = 1 - 0.38 * occlusion * missing;
+        float dim = total == 0 || !has(detailed) ? 1 - 0.38 * occlusion * missing : 1.0;
         soft *= dim;
         if (total == 0 && available > 0) {
             soft = gloss = adjacent * (dim / available);
@@ -515,7 +518,7 @@ void resolvePixel(uvec2 at) {
                 far = distant;
                 leading = u;
             }
-            vec2 away = vec2(base + ivec2(x, y)) + ((state & 3) > 1 ? vec2(0.5) : v.jitter) - center;
+            vec2 away = vec2(base + ivec2(x, y)) + ((state & 8) != 0 ? vec2(0.5) : v.jitter) - center;
             float weight = exp(-10.0 * dot(away, away));
             float broad = exp(-0.7 * dot(away, away));
             around += c * broad;

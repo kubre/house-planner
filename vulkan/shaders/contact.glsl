@@ -26,7 +26,7 @@ float contactAt(uvec2 cell, bool quick) {
     vec3 right = vec3(e.cosine, wide ? e.sine : -e.sine, 0), down = vec3(e.rise * e.sine, wide ? -e.rise * e.cosine : e.rise * e.cosine, -e.run);
     uint order = (cell.x & 3) * 4 + (cell.y & 3);
     float turn = fract(float((order * 7 + 3) & 15) / 16 + t.step * 0.618034), start = fract(float((order * 11 + 5) & 15) / 16 + t.step * 0.754878) + 0.03, sum = 0;
-    vec2 center = vec2(i % e.size.x, i / e.size.x);
+    vec2 center = vec2(i % e.size.x, i / e.size.x) + (has(detailed) ? 0.5 : 0.0);
     for (uint slice = 0; slice < t.count; ++slice) {
         float angle = (slice + turn) * 2 * halfTurn / t.count;
         vec2 way = vec2(cos(angle), sin(angle));
@@ -63,14 +63,16 @@ float contactNear(uvec2 cell, Words from, bool quick) {
     if (place.w <= 0) return 1;
     vec3 n = unpackedNormal(v.normals.at[i]);
     float reach = 1 / (3 * v.coarse / v.eye.scale * (has(fan) ? place.w : 1) + 0.004), sum = 0, total = 0;
-    for (int y = -1; y <= 2; ++y) {
-        for (int x = -1; x <= 2; ++x) {
+    int end = has(detailed) ? 1 : 2;
+    for (int y = -1; y <= end; ++y) {
+        for (int x = -1; x <= end; ++x) {
             ivec2 u = ivec2(cell) + ivec2(x, y);
             if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(v.film)))) continue;
             uint j = pixelOf(uvec2(u));
             vec4 other = seenPlace(j, quick);
             if (other.w <= 0) continue;
             float weight = max(1 - abs(dot(n, other.xyz - place.xyz)) * reach, 0.0) * max(dot(n, unpackedNormal(v.normals.at[j])) - 0.5, 0.0) + ((x | y) == 0 ? 0.01 : 0);
+            if (has(detailed)) weight *= (x == 0 ? 2 : 1) * (y == 0 ? 2 : 1);
             sum += float(Veils(from).at[uint(u.y) * v.film.x + uint(u.x)]) * weight;
             total += weight;
         }

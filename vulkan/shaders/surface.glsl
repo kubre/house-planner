@@ -417,7 +417,8 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
-        int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        float grain = has(detailed) && (pattern == Plaster || pattern == Fabric) ? 0.008 : 0.05;
+        int change = int(variation(pattern, point, room != nowhere, corner) * min(grain / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
             if (f == Grass) s.colour = mix(skin.tone, lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - eased(0.2, 0.6, footprint));

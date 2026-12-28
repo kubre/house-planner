@@ -13,7 +13,7 @@ constant uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 constant uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
 constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
 constant float sharedPlane = 0.0005;
-constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024;
+constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024, detailed = 2048;
 constant uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
 constant float inversePi = 0.31830989, circle = 6.2831853;
 
@@ -669,7 +669,8 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
-        int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        float grain = (v.flags & detailed) && (pattern == Plaster || pattern == Fabric) ? 0.008 : 0.05;
+        int change = int(variation(pattern, point, room != nowhere, corner) * min(grain / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
             if (f == Grass) s.colour = mix(float3(skin.flat), lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - smooth(0.2, 0.6, footprint));
@@ -1083,7 +1084,7 @@ template<bool live> float contactAt(constant View &v, constant Task &t, uint2 ce
     float3 right = float3(e.cosine, wide ? e.sine : -e.sine, 0), down = float3(e.rise * e.sine, wide ? -e.rise * e.cosine : e.rise * e.cosine, -e.run);
     uint order = (cell.x & 3) * 4 + (cell.y & 3);
     float turn = fract(float((order * 7 + 3) & 15) / 16 + t.step * 0.618034), start = fract(float((order * 11 + 5) & 15) / 16 + t.step * 0.754878) + 0.03, sum = 0;
-    float2 center = float2(i % e.size.x, i / e.size.x);
+    float2 center = float2(i % e.size.x, i / e.size.x) + ((v.flags & detailed) ? 0.5 : 0.0);
     for (uint slice = 0; slice < t.count; ++slice) {
         float angle = (slice + turn) * 2 * halfTurn / t.count;
         float2 way = float2(cos(angle), sin(angle));
@@ -1120,14 +1121,16 @@ template<bool live> float contactNear(constant View &v, device const half *from,
     if (place.w <= 0) return 1;
     float3 n = unpacked(v.normals[i]);
     float reach = 1 / (3 * v.coarse / v.eye.scale * (v.flags & fan ? place.w : 1) + 0.004), sum = 0, total = 0;
-    for (int y = -1; y <= 2; ++y) {
-        for (int x = -1; x <= 2; ++x) {
+    int end = (v.flags & detailed) ? 1 : 2;
+    for (int y = -1; y <= end; ++y) {
+        for (int x = -1; x <= end; ++x) {
             int2 u = int2(cell) + int2(x, y);
             if (any(u < 0) || any(u >= int2(v.film))) continue;
             uint j = pixelOf(v, uint2(u));
             float4 other = placeOf<live>(v, j);
             if (other.w <= 0) continue;
             float weight = max(1 - abs(dot(n, other.xyz - place.xyz)) * reach, 0.0) * max(dot(n, unpacked(v.normals[j])) - 0.5, 0.0) + ((x | y) == 0 ? 0.01 : 0);
+            if (v.flags & detailed) weight *= (x == 0 ? 2 : 1) * (y == 0 ? 2 : 1);
             sum += float(from[u.y * v.film.x + u.x]) * weight;
             total += weight;
         }
@@ -1135,11 +1138,13 @@ template<bool live> float contactNear(constant View &v, device const half *from,
     return max(sum / total, leastContact);
 }
 
+inline uint edgeSamples(constant View &v) { return (v.flags & detailed) ? 5u : 3u; }
+
 template<bool live> Pixel load(constant View &v, uint i) {
     if (live) {
-        uint state = liveRow(v, 2)[i], count = state & 3;
-        return {float4(parted(liveRow(v, 0)[i]), count), float4(parted(liveRow(v, 1)[i]), (state >> 2) & 3), 0, 0, state & 16 ? float4(parted(liveRow(v, 3)[i]), 0) : 0,
-            float4(state & 32 ? parted(liveRow(v, 4)[i]) : 0, ((state >> 6) & 511) / 170.0), placeOf<true>(v, i), unpacked(v.normals[i]), count > 1 ? v.leans[i] : 0,
+        uint state = liveRow(v, 2)[i], count = state & 8 ? edgeSamples(v) : 1u;
+        return {float4(parted(liveRow(v, 0)[i]), count), float4(parted(liveRow(v, 1)[i]), state & 7), 0, 0, state & 16 ? float4(parted(liveRow(v, 3)[i]), 0) : 0,
+            float4(state & 32 ? parted(liveRow(v, 4)[i]) : 0, ((state >> 6) & 511) / 102.0), placeOf<true>(v, i), unpacked(v.normals[i]), count > 1 ? v.leans[i] : 0,
             state & 0x8000 ? as_type<float>(liveRow(v, 3)[i]) : 0};
     }
     device const float4 *p = v.planes;
@@ -1151,7 +1156,7 @@ template<bool live> void store(constant View &v, uint i, Pixel x, bool first) {
         bool glossy = any(x.shine.xyz > 0), open = any(x.open.xyz > 0);
         liveRow(v, 0)[i] = joined(x.sharp.xyz);
         liveRow(v, 1)[i] = joined(x.cover.xyz);
-        liveRow(v, 2)[i] = uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | ((v.flags & fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 3.0) * 170 + 0.5f) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
+        liveRow(v, 2)[i] = uint(x.cover.w + 0.5) | uint(x.sharp.w > 1.5) << 3 | uint(glossy) << 4 | uint(open) << 5 | ((v.flags & fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 5.0) * 102 + 0.5f) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
         if (glossy) liveRow(v, 3)[i] = joined(x.shine.xyz);
         else if (x.beyond > 0) liveRow(v, 3)[i] = as_type<uint>(x.beyond);
         if (open) liveRow(v, 4)[i] = joined(x.open.xyz);
@@ -1547,16 +1552,17 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
         }
         soft += float4(fresh.xyz / contact, fresh.w);
     }
-    float size = 1.6 * v.coarse / v.eye.scale * (seen && (v.flags & fan) ? x.place.w : 1);
+    float size = ((v.flags & detailed) ? 0.96 : 1.6) * v.coarse / v.eye.scale * (seen && (v.flags & fan) ? x.place.w : 1);
     half4 light = half4(half3(averaged(soft)), 0);
     v.contacts[cell] = contact;
     v.guides[cell] = {packed_float3(x.place.xyz), v.normals[i], rsqrt(max(seen ? soft.w : x.sharp.w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size};
     ((device Received *)t.to)[cell] = {light, gloss.w > 0 ? half4(half3(averaged(gloss)), 0) : seen ? light : half4(0)};
 }
 
-inline bool differs(float3 n, float near, float before, float3 m, float far, float after) {
+inline bool differs(float3 n, float near, float before, float3 m, float far, float after, bool fine) {
     if (near < 0 || far < 0) return (near < 0) != (far < 0);
-    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > 0.3 * (before + after) + 0.02 || dot(n, m) < 0.86;
+    float threshold = fine ? 0.1 * (before + after) + 0.004 : 0.3 * (before + after) + 0.02;
+    return abs(near - far) > 0.02 * near + 0.02 || abs(before - after) > threshold || dot(n, m) < (fine ? 0.96 : 0.86);
 }
 
 inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
@@ -1595,7 +1601,7 @@ inline uint edgeMask(constant View &v, uint i, uint state, uint2 at, uint count)
             int2 u = int2(at) + beside[k];
             if (any(u < 0) || any(u >= size)) continue;
             uint j = u.y * size.x + u.x;
-            edge = differs(normal, near, before, unpacked(v.normals[j]), as_type<half>(ushort(state[j] >> 16)), luminance(parted(sharp[j]) + parted(cover[j])));
+            edge = differs(normal, near, before, unpacked(v.normals[j]), as_type<half>(ushort(state[j] >> 16)), luminance(parted(sharp[j]) + parted(cover[j])), v.flags & detailed);
         }
     }
     uint count = simd_sum(uint(edge)), place = simd_prefix_exclusive_sum(uint(edge));
@@ -1654,7 +1660,8 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
     uint2 span = uint2(origin + pitch < 1.0) + 1;
     uint cells = span.x * span.y;
     float4 values = float4(0);
-    for (uint turn = 0; turn < (plate ? cells * 3 : 3u); ++turn) {
+    uint samples = plate ? cells * 3 : edgeSamples(v);
+    for (uint turn = 0; turn < samples; ++turn) {
         if (turn > 0 || plate) {
             x.sharp = x.cover = x.shine = x.open = float4(0);
             float2 point;
@@ -1662,7 +1669,7 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
                 uint cell = turn / 3;
                 float2 shift = turn % 3 == 0 ? float2(-0.3333, -0.3333) : turn % 3 == 1 ? float2(0.0, 0.3333) : float2(0.3333, 0.0);
                 point = origin + pitch * (float2(cell % span.x, cell / span.x) + shift);
-            } else point = fract(v.jitter + float2(0.33, 0.66) * turn);
+            } else point = fract(v.jitter + ((v.flags & detailed) ? float2(0.2, 0.4) : float2(0.33, 0.66)) * turn);
             look<true>({v, fixed, moving, stops}, {}, x, at, point);
             if (plate) values[turn / 3] += min(1.0, pow(luminance(x.cover.xyz + x.shine.xyz + x.sharp.xyz * v.desk->exposure), 0.6));
         }
@@ -1673,7 +1680,7 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
         open += x.open * weight;
         total += weight;
     }
-    total = (plate ? 1.0 : 3.0) / total;
+    total = (plate ? 1.0 : float(samples)) / total;
     x.sharp = sharp * total;
     x.cover = cover * total;
     x.shine = shine * total;
@@ -1798,7 +1805,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
     float2 q = (float2(at) - float2(v.shift)) / v.coarse, low = floor(q), part = q - low;
     float3 soft = 0, gloss = 0;
     float total = 0, contact = 0;
-    bool open = v.coarse == 2 && !edge && all(at > 0) && all(at + 1 < v.eye.size);
+    bool open = v.coarse == 2 && !(v.flags & detailed) && !edge && all(at > 0) && all(at + 1 < v.eye.size);
     for (uint k = 0; k < 4; ++k) {
         int2 u = int2(low) + int2(k & 1, k >> 1);
         float weight = (k & 1 ? part.x : 1 - part.x) * (k >> 1 ? part.y : 1 - part.y);
@@ -1816,14 +1823,16 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
         total += weight;
     }
     const float support = 1.93, detailWidth = 0.077;
-    if (live && (v.flags & fan) && v.coarse > 2 && total < support && place.w > 0 && place.w * v.coarse < v.eye.scale * detailWidth) {
-        float proximity = 1 - smooth(0.039, detailWidth, place.w * v.coarse / v.eye.scale);
+    bool close = (v.flags & fan) ? place.w * v.coarse < v.eye.scale * detailWidth : (v.flags & detailed) != 0;
+    if (live && total < support && place.w > 0 && close && (v.coarse > 2 || (v.flags & detailed))) {
+        float proximity = (v.flags & fan) ? 1 - smooth(0.039, detailWidth, place.w * v.coarse / v.eye.scale) : 1.0;
         float missing = proximity * clamp((support - total) * 1.3, 0.0, 1.0);
         bool uncovered = total == 0;
         float3 adjacent = float3(0);
         float available = 0, occlusion = 0;
-        for (int y = -1; y <= 2; ++y) {
-            for (int x = -1; x <= 2; ++x) {
+        int span = uncovered && (v.flags & detailed) ? 5 : 1;
+        for (int y = -span; y <= span + 1; ++y) {
+            for (int x = -span; x <= span + 1; ++x) {
                 int2 u = int2(low) + int2(x, y);
                 if (any(u < 0) || any(u >= int2(v.film))) continue;
                 uint c = uint(u.y) * v.film.x + uint(u.x);
@@ -1853,7 +1862,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
                 total += weight;
             }
         }
-        float dim = 1 - 0.38 * occlusion * missing;
+        float dim = total == 0 || !(v.flags & detailed) ? 1 - 0.38 * occlusion * missing : 1.0;
         soft *= dim;
         if (total == 0 && available > 0) {
             soft = gloss = adjacent * (dim / available);
@@ -2153,7 +2162,7 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
                 far = distant;
                 leading = u;
             }
-            float2 away = float2(base + int2(x, y)) + ((state & 3) > 1 ? float2(0.5) : v.jitter) - center;
+            float2 away = float2(base + int2(x, y)) + ((state & 8) ? float2(0.5) : v.jitter) - center;
             float weight = exp(-10.0 * dot(away, away)), broad = exp(-0.7 * dot(away, away));
             around += c * broad;
             wide += broad;

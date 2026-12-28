@@ -33,19 +33,21 @@ vec4 placeOf(uint i) {
     return far < 0 ? vec4(0, 0, 0, far) : vec4(Places(v.places).at[i], far);
 }
 
+uint edgeSamples() { return has(detailed) ? 5u : 3u; }
+
 Pixel load(uint i) {
     Pixel x;
     x.normal = unpackedNormal(v.normals.at[i]);
     x.place = placeOf(i);
     x.beyond = 0;
     if (live) {
-        uint state = liveWord(2, i), count = state & 3;
+        uint state = liveWord(2, i), count = (state & 8) != 0 ? edgeSamples() : 1u;
         x.sharp = vec4(parted(liveWord(0, i)), count);
-        x.cover = vec4(parted(liveWord(1, i)), (state >> 2) & 3);
+        x.cover = vec4(parted(liveWord(1, i)), state & 7);
         x.soft = vec4(0);
         x.gloss = vec4(0);
         x.shine = (state & 16) != 0 ? vec4(parted(liveWord(3, i)), 0) : vec4(0);
-        x.open = vec4((state & 32) != 0 ? parted(liveWord(4, i)) : vec3(0), ((state >> 6) & 511) / 170.0);
+        x.open = vec4((state & 32) != 0 ? parted(liveWord(4, i)) : vec3(0), ((state >> 6) & 511) / 102.0);
         x.beyond = (state & 0x8000) != 0 ? uintBitsToFloat(liveWord(3, i)) : 0;
         x.lean = count > 1 ? v.leans.at[i] : 0;
         return x;

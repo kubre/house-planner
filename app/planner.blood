@@ -20,6 +20,7 @@ pub struct Planner {
     typing: Option<Field> = .None
     due: Option<f64> = .None
     camera_start: f64 = 0.0
+    zoom_until: f64 = 0.0
 }
 
 const PICTURE_TURN: f32 = 6.0
@@ -273,6 +274,10 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     let view = p.app.picture_view()
     if p.app.drag is .Some(drag) && drag.hold.pans_plan() && view is .Some(shown) && p.app.light_picture.is_ready(shown) { return }
     let released = event is .PointerReleased { .. } | .Touched { phase: .Up, .. } && p.app.light_picture.view is .Some(prior) && prior.turning
+    if event is .Wheel { .. } && view is .Some(shown) && !(shown.picture.scope is .Above { .. }) && p.app.light_picture.view != view {
+        p.zoom_until = w.time + 0.05
+    }
+    if p.zoom_until > w.time { w.wake_after(p.zoom_until - w.time) }
     let revision = p.app.light_picture.shown.revision
     if view is .Some(shown) && !p.place_picture(shown, mut w) { return }
     if released && !p.app.light_picture.drawn {
@@ -329,8 +334,10 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
         }
         p.app.light_picture.show(plan, view, w.scale * p.app.size)
     } else {
-        let interactive = p.app.screen is .Model || (p.app.screen is .Walk && (p.app.walk_view.moving || p.app.is_looking_around()))
-        p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, interactive)
+        let navigating = p.app.walk_view.moving || p.app.is_looking_around()
+        let interactive = p.app.screen is .Model || (p.app.screen is .Walk && navigating)
+        let moving = navigating || p.app.drag is .Some(_) || p.app.phone.fingers.len() > 1 || p.zoom_until > w.time
+        p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, interactive, moving)
     }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }

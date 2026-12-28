@@ -262,7 +262,7 @@ void store(uint i, Pixel x, bool first) {
         bool glossy = most3(x.shine.xyz) > 0, open = most3(x.open.xyz) > 0;
         setLiveWord(0, i, joined(x.sharp.xyz));
         setLiveWord(1, i, joined(x.cover.xyz));
-        setLiveWord(2, i, uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | (has(fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 3.0) * 170 + 0.5) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | (packHalf2x16(vec2(x.place.w)) & 0xffff) << 16);
+        setLiveWord(2, i, uint(x.cover.w + 0.5) | uint(x.sharp.w > 1.5) << 3 | uint(glossy) << 4 | uint(open) << 5 | (has(fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 5.0) * 102 + 0.5) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | (packHalf2x16(vec2(x.place.w)) & 0xffff) << 16);
         if (glossy) setLiveWord(3, i, joined(x.shine.xyz));
         else if (x.beyond > 0) setLiveWord(3, i, floatBitsToUint(x.beyond));
         if (open) setLiveWord(4, i, joined(x.open.xyz));
@@ -644,7 +644,8 @@ void refineEdge(uint k) {
     uvec2 span = uvec2(lessThan(origin + pitch, vec2(1))) + 1;
     uint cells = span.x * span.y;
     vec4 values = vec4(0);
-    for (uint turn = 0; turn < (plate ? cells * 3 : 3u); ++turn) {
+    uint samples = plate ? cells * 3 : edgeSamples();
+    for (uint turn = 0; turn < samples; ++turn) {
         if (turn > 0 || plate) {
             x.sharp = x.cover = x.shine = x.open = vec4(0);
             vec2 point;
@@ -652,7 +653,7 @@ void refineEdge(uint k) {
                 uint cell = turn / 3;
                 vec2 shift = turn % 3 == 0 ? vec2(-0.3333, -0.3333) : turn % 3 == 1 ? vec2(0.0, 0.3333) : vec2(0.3333, 0.0);
                 point = origin + pitch * (vec2(cell % span.x, cell / span.x) + shift);
-            } else point = fract(v.jitter + vec2(0.33, 0.66) * turn);
+            } else point = fract(v.jitter + (has(detailed) ? vec2(0.2, 0.4) : vec2(0.33, 0.66)) * turn);
             look(s, x, at, point);
             if (plate) values[turn / 3] += min(1.0, pow(luminance(x.cover.xyz + x.shine.xyz + x.sharp.xyz * v.desk.exposure), 0.6));
         }
@@ -663,7 +664,7 @@ void refineEdge(uint k) {
         open += x.open * weight;
         total += weight;
     }
-    total = (plate ? 1.0 : 3.0) / total;
+    total = (plate ? 1.0 : float(samples)) / total;
     x.sharp = sharp * total;
     x.cover = cover * total;
     x.shine = shine * total;
@@ -727,7 +728,7 @@ void gatherCell(uvec2 at) {
         }
         soft += vec4(fresh.xyz / contact, fresh.w);
     }
-    float size = 1.6 * v.coarse / v.eye.scale * (seen && has(fan) ? x.place.w : 1);
+    float size = (has(detailed) ? 0.96 : 1.6) * v.coarse / v.eye.scale * (seen && has(fan) ? x.place.w : 1);
     vec4 light = vec4(averaged(soft), 0);
     v.contacts.at[cell] = float16_t(contact);
     v.guides.at[cell] = Guide(x.place.xyz, v.normals.at[i], inversesqrt(max(seen ? soft.w : x.sharp.w, 1.0)) * (seen ? 1 : -1), glossy ? size : -size);

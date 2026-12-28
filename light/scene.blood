@@ -207,12 +207,20 @@ fn View.same_viewport(a: View, b: View) -> bool {
         a.height + 2 * b.vertical_margin == b.height + 2 * a.vertical_margin
 }
 
-pub fn View.extend(mut v: View, compact: bool = false) {
-    let divisor = if v.camera.perspective { 128u64 } else { 32u64 }
-    let across = if compact { divisor } else { 16 }
-    let down = if compact { divisor } else { 22 }
+pub enum ViewMargin { Narrow, Medium, Wide }
+
+pub fn View.extend(mut v: View, margin: ViewMargin = .Wide) {
+    let (across, down): (u64, u64) = match margin { .Narrow => (128, 128), .Medium => (32, 32), .Wide => (16, 22) }
     let x = std.num.min((v.width + across - 1) / across * 2, 384)
     let y = std.num.min((v.height + down - 1) / down * 2, 192)
+    if ((v.width + 2 * x) * (v.height + 2 * y)).to_f32() > CHIP_PIXELS {
+        let pixels = (v.width * v.height).to_f32()
+        if pixels <= CHIP_PIXELS {
+            let extra = ((CHIP_PIXELS / pixels).sqrt() - 1.0) * 0.5
+            x = std.num.min(x, (v.width.to_f32() * extra).to_u64())
+            y = std.num.min(y, (v.height.to_f32() * extra).to_u64())
+        }
+    }
     v.horizontal_margin = x
     v.vertical_margin = y
     v.width += 2 * x

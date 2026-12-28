@@ -50,6 +50,7 @@ pub struct LightPicture {
     mark: Option<PieceMark> = .None
     drawn: bool = true
     steady: bool = false
+    moving: bool = false
     waits: bool = false
     awaited: Option<Awaited> = .None
     outdated_since: Option<f64> = .None
@@ -105,7 +106,7 @@ fn PictureView.viewport(view: PictureView, scale: f64) -> light.View {
     light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }
 }
 
-pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, interactive: bool = false) {
+pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, interactive: bool = false, moving: bool = false) {
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
     if !(view.picture.scope is .Above { .. }) {
         let from_plan = p.awaited is .Some(_) || (p.view is .Some(last) && last.picture.scope is .Above { .. })
@@ -115,8 +116,9 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     let suits = if p.modelled is .Some(m) && same_house(m.plan, plan) {
         if view.turning { m.model.picture == view.picture } else { m.model.suits(plan, view.picture, view.camera, interactive) }
     } else { false }
+    let settle = !moving && !(view.picture.scope is .Above { .. }) && p.renderer.settles_motion()
     if suits && p.scale == scale {
-        if p.view == .Some(view) { return }
+        if p.view == .Some(view) && !(p.moving && settle) { return }
         if p.steady && p.done && p.is_ready(view) && p.shown.view.camera.scale == view.camera.scale * scale.to_f32() && p.shown.covers(view) {
             p.view = .Some(view)
             return
@@ -136,6 +138,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     }
     if p.modelled is .Some(m) && m.model.neighbours(m.plan, view.camera, mut p.neighbours) is .Some(mesh) { p.renderer.move_parts(move mesh) }
     p.steady = view.picture.scope is .Above { .. }
+    p.moving = moving
     let next = view.viewport(scale)
     p.view = .Some(view)
     p.scale = scale
@@ -146,14 +149,14 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
                 if projection is .Some(_) || p.shown.projection is .Some(_) { p.shown.revision += 1 }
                 p.shown.projection = projection
                 p.shown.aim = .Some(next.camera)
-                if p.done && coverage > TURN_RESERVE { return }
+                if p.done && coverage > TURN_RESERVE && !settle { return }
             }
         }
         let stepping = suits && p.drawn && p.is_ready(view) && !same_eye(p.shown.view.camera, next.camera)
-        next.extend(stepping)
+        next.extend(if settle { .Medium } else if stepping { .Narrow } else { .Wide })
     }
-    if suits && p.drawn && !p.steady && !next.camera.perspective && p.renderer.reuse_pan(mut next) { return }
-    p.renderer.look(next, !p.steady)
+    if suits && p.drawn && !p.steady && !next.camera.perspective && p.renderer.reuse_pan(mut next, settle) { return }
+    p.renderer.look(next, !p.steady, settle)
     p.done = false
     p.part = 0.0
 }
