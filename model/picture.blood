@@ -22,6 +22,7 @@ pub struct Picture {
     pub adjacent_plots: bool = false
     pub open_entrance: bool = false
     pub window_marks: bool = true
+    pub moving_curtains: bool = false
 }
 
 @derive(Copy, Eq, Hash)

@@ -333,10 +333,99 @@ void exposeReadings() {
     v.desk.edges = 0;
 }
 
+void blurHazeCell(uvec2 at) {
+    uvec2 size = threads;
+    uint from = t.step != 0 ? size.x * size.y : 0, to = t.step != 0 ? 0 : size.x * size.y;
+    ivec2 along = t.step != 0 ? ivec2(0, 1) : ivec2(1, 0);
+    uint i = at.y * size.x + at.x;
+    float far = float(Lights(t.to).at[from + i].w), total = 0;
+    vec3 sum = vec3(0);
+    for (int k = -2; k <= 2; ++k) {
+        ivec2 u = clamp(ivec2(at) + along * k, ivec2(0), ivec2(size) - 1);
+        vec4 c = vec4(Lights(t.to).at[from + u.y * size.x + u.x]);
+        float weight = (abs(k) == 2 ? 0.5 : 1.0) / (0.05 + abs(c.w - far) / far);
+        sum += c.xyz * weight;
+        total += weight;
+    }
+    Lights(t.to).at[to + i] = f16vec4(vec4(sum / total, far));
+}
+
+vec3 hazeAt(uvec2 at, float far) {
+    uvec2 size = (v.film + 1) / 2;
+    vec2 u = max((vec2(at) - vec2(v.shift)) / float(2 * v.coarse), 0.0);
+    uvec2 low = min(uvec2(u), size - 1), high = min(low + 1, size - 1);
+    vec2 part = u - vec2(low);
+    vec3 sum = vec3(0);
+    float total = 0;
+    for (uint k = 0; k < 4; ++k) {
+        vec4 c = vec4(Lights(t.to).at[(k > 1 ? high.y : low.y) * size.x + ((k & 1u) != 0 ? high.x : low.x)]);
+        float weight = (((k & 1u) != 0 ? part.x : 1 - part.x) * (k > 1 ? part.y : 1 - part.y) + 0.001) / (0.02 + abs(c.w - far) / far);
+        sum += c.xyz * weight;
+        total += weight;
+    }
+    return sum / total;
+}
+
+vec4 lineAt(uint table, uint i) { return vec4(table == 0 ? v.lines.at[i] : table == 1 ? Lights(v.places).at[i] : Lights(v.fresh).at[i]); }
+
+void findFocusCell(uint at) {
+    float sum = 0, total = 0;
+    for (int y = -4; y <= 4; ++y) {
+        for (int x = -4; x <= 4; ++x) {
+            uvec2 u = uvec2(vec2(v.eye.size) * (0.5 + 0.03 * vec2(x, y)));
+            float weight = exp(-0.12 * (x * x + y * y));
+            sum += weight / sightedFar(u.y * v.eye.size.x + u.x);
+            total += weight;
+        }
+    }
+    v.desk.focus = sum / total;
+}
+
+float spreadOf(float far) { return clamp(abs(1 / far - v.desk.focus) * t.strength * v.eye.scale - 0.5, 0.0, 0.007 * v.eye.size.y); }
+
+void blurFocusCell(uvec2 at) {
+    uvec2 size = v.eye.size;
+    uint i = at.y * size.x + at.x;
+    float far = sightedFar(i), own = spreadOf(far), reach = own, most = 0.007 * size.y;
+    for (uint k = 0; k < 8; ++k) {
+        float angle = circle * (k + 0.5) / 8, away = most * ((k & 1u) != 0 ? 0.8 : 0.4);
+        ivec2 u = clamp(ivec2(at) + ivec2(round(vec2(cos(angle), sin(angle)) * away)), ivec2(0), ivec2(size) - 1);
+        float other = sightedFar(u.y * size.x + u.x);
+        if (other < far * 0.97) reach = max(reach, spreadOf(other));
+    }
+    vec4 sum = vec4(v.lines.at[i]);
+    float total = 1;
+    if (reach >= 0.5) {
+        for (uint k = 0; k < t.count; ++k) {
+            float angle = k * 2.3999632, away = reach * sqrt((k + 0.5) / t.count);
+            ivec2 u = clamp(ivec2(at) + ivec2(round(vec2(cos(angle), sin(angle)) * away)), ivec2(0), ivec2(size) - 1);
+            uint j = u.y * size.x + u.x;
+            float other = sightedFar(j), spread = spreadOf(other);
+            if (other > far) spread = min(spread, own);
+            float weight = unit(spread - away + 1);
+            sum += vec4(v.lines.at[j]) * weight;
+            total += weight;
+        }
+    }
+    Lights(t.to).at[i] = f16vec4(sum / total);
+}
+
+vec3 graded(vec3 c) {
+    if (t.count == 0) return c;
+    c = sqrt(clamp(c * exp2(t.change * vec3(0.6, 0.05, -0.75)), vec3(0), vec3(1)));
+    c = mix(c, c * c * (3 - 2 * c), t.target);
+    c = mix(vec3(luminance(c)), c, t.strength);
+    vec3 low = 1 - c;
+    c = clamp(c + t.unlit * (low * low * low * vec3(0.022, 0.03, 0.042) + c * c * low * vec3(0.05, 0.015, -0.045)), vec3(0), vec3(1));
+    return c * c;
+}
+
 void composePixel(uvec2 at) {
     Tally y = tallyOf(at, false, v.desk.balance, neutrality);
     uint i = at.y * v.eye.size.x + at.x;
-    v.lines.at[i] = f16vec4(vec4((y.sky + y.light) * v.desk.exposure, y.cover));
+    vec3 light = y.sky + y.light;
+    if (t.first != 0) light += hazeAt(at, sightedFar(i, kernel == composeLive)) * v.desk.balance;
+    v.lines.at[i] = f16vec4(vec4(light * v.desk.exposure, y.cover));
     v.veils.at[i] = float16_t(min(y.shade, 1.0));
 }
 
@@ -345,7 +434,7 @@ void findGlowAt(uvec2 at) {
     float level = 0, count = 0;
     for (uint y = at.y * 4; y < min(at.y * 4 + 4, v.eye.size.y); ++y) {
         for (uint x = at.x * 4; x < min(at.x * 4 + 4, v.eye.size.x); ++x) {
-            vec3 c = vec4(v.lines.at[y * v.eye.size.x + x]).xyz;
+            vec3 c = lineAt(t.step, y * v.eye.size.x + x).xyz;
             float value = luminance(c);
             if (value > 1) sum += c * (min(value - 1, 7.0) / value);
             level += log2(clamp(value, 0.01, 2.0));
@@ -397,7 +486,7 @@ vec4 glowAt(uint x, uint y, uint wide) { return vec4(Lights(t.from).at[y * wide 
 void developPixel(uvec2 at) {
     uvec2 size = (v.eye.size + 3) / 4;
     uint i = at.y * v.eye.size.x + at.x;
-    vec4 line = vec4(v.lines.at[i]);
+    vec4 line = lineAt(t.step, i);
     vec2 u = max(vec2(at) * 0.25 - 0.375, 0.0);
     uvec2 low = min(uvec2(u), size - 1), high = min(low + 1, size - 1);
     vec2 part = u - vec2(low);
@@ -408,7 +497,7 @@ void developPixel(uvec2 at) {
         float value = luminance(line.xyz), contrast = exp2(clamp(log2(max(value, 0.01)) - glow.w, -3.0, 1.0) * localContrast);
         line.xyz *= contrast * rolledOff(value * contrast);
     }
-    vec3 c = clamp(toned(line.xyz + glow.xyz * 0.14), 0.0, 1.0);
+    vec3 c = graded(clamp(toned(line.xyz + glow.xyz * 0.14), 0.0, 1.0));
     vec3 ink = 255 * mix(1.055 * pow(c, vec3(1 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308))) + dither(at);
     float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (has(overhead) ? 0.4 : 0.62) * (1 - float(v.veils.at[i]))) * 255 + 0.5;
     uvec3 seen = uvec3(clamp(ink * cover + 0.5, 0, most));
@@ -627,6 +716,9 @@ void main() {
         case blurGlow: blurGlowAt(at); break;
         case develop: developPixel(at); break;
         case resolve: resolvePixel(at); break;
+        case blurHaze: blurHazeCell(at); break;
+        case findFocus: findFocusCell(at.x); break;
+        case blurFocus: blurFocusCell(at); break;
         case findContact: Veils(t.to).at[at.y * v.film.x + at.x] = float16_t(contactAt(at, t.first != 0)); break;
     }
 }

@@ -32,6 +32,16 @@ fn Placement.of(r: house.Rect, quarters: u64, z: f64) -> Placement {
     }
 }
 
+fn Placement.within(p: Placement, child: Placement) -> Placement {
+    let to = p.moved(child.x, child.y, child.z)
+    Placement { u: p.u * child.u - p.v * child.v, v: p.v * child.u + p.u * child.v, ..to }
+}
+
+fn Placement.turned(p: Placement, angle: f64) -> Placement {
+    let (sine, cosine) = std.f64.sin_cos(angle)
+    Placement { u: p.u * cosine - p.v * sine, v: p.v * cosine + p.u * sine, ..p }
+}
+
 fn Placement.on(e: house.SiteEdge, z: f64 = 0.0) -> Placement { Placement { x: e.origin.x, y: e.origin.y, z, u: e.along.x, v: e.along.y } }
 
 fn Placement.between(a: house.Point, b: house.Point) -> Placement {
@@ -77,6 +87,8 @@ struct Builder {
     lights_on: bool = true
     switched: u64 = 0
     swings: Vec<house.DoorSwing> = []
+    hangs_curtains: bool = false
+    curtains: Vec<Curtain> = []
 }
 
 fn Builder.mark(mut b: Builder, subject: Subject) {
@@ -278,11 +290,13 @@ struct Ring { x: f64, y: f64, z: f64, across: f64, along: f64 }
 
 fn ring(x: f64, y: f64, z: f64, across: f64, along: f64) -> Ring { Ring { x, y, z, across, along } }
 
-fn Builder.loft(mut b: Builder, rings: [Ring], s: Skin, segments: u64 = 0) {
+fn Builder.loft(mut b: Builder, rings: [Ring], s: Skin, segments: u64 = 0) { b.skinned([(b.at, row) for row in rings], s, segments) }
+
+fn Builder.skinned(mut b: Builder, rings: [(Placement, Ring)], s: Skin, segments: u64 = 0) {
     let sides = segments
     if sides == 0 {
         let radius = 0.0f64
-        for row in rings { radius = radius.max(row.across).max(row.along) }
+        for (_joint, row) in rings { radius = radius.max(row.across).max(row.along) }
         sides = circle_sides(radius)
     }
     let circle = [house.point(0.0, 0.0); 56]
@@ -291,10 +305,10 @@ fn Builder.loft(mut b: Builder, rings: [Ring], s: Skin, segments: u64 = 0) {
         circle[i] = house.point(u, v)
     }
     let grid: Vec<Vertex> = Vec.with_capacity(rings.len() * (sides + 1))
-    for row in rings {
+    for (joint, row) in rings {
         for i in 0..sides + 1 {
             let p = circle[i % sides]
-            grid.push(vertex(b.at.put(row.x + p.x * row.across, row.y + p.y * row.along, row.z), s))
+            grid.push(vertex(joint.put(row.x + p.x * row.across, row.y + p.y * row.along, row.z), s))
         }
     }
     b.surface(mut grid, sides + 1, true)

@@ -21,6 +21,7 @@ pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour, lights: bool = tru
         furniture: w.furnished
         open_entrance: !p.plot.is_flat()
         window_marks: false
+        moving_curtains: w.viewpoint == .Eyes
     }
 }
 
@@ -72,8 +73,28 @@ pub fn Walk.camera(w: Walk, p: house.Plan, frame: Frame, closeness: f64 = 1.0) -
     }
 }
 
-pub fn Walk.parts(w: Walk, p: house.Plan, m: Model) -> light.Mesh {
-    let b = Builder { room: m.room_index(w.room) }
+const OUTLINE_HEIGHT: f64 = 3.0
+const OUTLINE_WIDTH: f64 = 0.035
+const OUTLINE: Skin = Skin { colour: 0xff5a36 }
+
+fn Builder.obstacle_outline(mut b: Builder, r: house.Rect) {
+    let t = OUTLINE_WIDTH
+    for z in [0.0f64, OUTLINE_HEIGHT] {
+        for y in [r.y, r.bottom() - t] { b.block(r.x, y, z, r.w, t, t, OUTLINE) }
+        for x in [r.x, r.right() - t] { b.block(x, r.y, z, t, r.h, t, OUTLINE) }
+    }
+    for x in [r.x, r.right() - t] { for y in [r.y, r.bottom() - t] { b.block(x, y, 0.0, t, t, OUTLINE_HEIGHT, OUTLINE) } }
+}
+
+pub fn Walk.parts(w: Walk, p: house.Plan, m: Model, drapery: Drapery = Drapery {}, outlined: bool = false) -> light.Mesh {
+    let b = Builder {}
+    b.hang(drapery)
+    b.room = m.room_index(w.room)
+    if outlined {
+        b.at = Placement { z: w.shown_height() + 0.02 }
+        for r in w.way.obstacles { b.obstacle_outline(r) }
+        if w.viewpoint == .Person { b.rim(w.position.x, w.position.y, 0.0, house.PERSON_RADIUS, house.PERSON_RADIUS, OUTLINE_WIDTH, OUTLINE_WIDTH, OUTLINE) }
+    }
     if w.viewpoint == .Person {
         let (v, u) = std.f64.sin_cos(w.bearing)
         b.at = Placement { x: w.position.x, y: w.position.y, z: w.shown_height() + 0.023, u, v }

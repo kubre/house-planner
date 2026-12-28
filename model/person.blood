@@ -10,23 +10,50 @@ const SEAM: Skin = Skin { colour: 0x393632, finish: .Fabric }
 const TROUSERS: Skin = Skin { colour: 0x344254, finish: .Fabric }
 const SHOE: Skin = Skin { colour: 0xf6f2e5, finish: .Leather }
 
-fn Builder.leg(mut b: Builder, side: f64, hip: f64, swing: f64, lift: f64) {
-    let x = side * 0.256
+@derive(Copy)
+struct Rig { pelvis: Placement, chest: Placement, head: Placement, hips: [Spot; 2], feet: [house.Point; 2] }
+
+fn Placement.joint(p: Placement, x: f64, z: f64) -> Spot { at(p.x + x * p.u, p.y + x * p.v, p.z + z) }
+
+fn rig(stride: f64, motion: f64) -> Rig {
+    let swing = stride.sin() * motion
+    let walk = stride.cos() * motion
+    let planted = 2.16 * stride.sin().asin() / std.f64.PI * motion
+    let root = Placement { x: 0.055 * walk, z: -0.173 * swing * swing }
+    let pelvis = root.turned(0.11 * swing)
+    let chest = root.moved(-0.02 * walk, -0.045 * motion, 0.0).turned(-0.15 * swing)
+    Rig {
+        pelvis, chest
+        head: root.moved(-0.035 * walk, -0.07 * motion, 0.0)
+        hips: [pelvis.joint(-0.234, 2.89), pelvis.joint(0.234, 2.89)]
+        feet: [
+            house.point(if walk > 0.0 { -1.08 * swing } else { -planted }, 0.304 * walk.max(0.0))
+            house.point(if walk < 0.0 { 1.08 * swing } else { planted }, 0.304 * (-walk).max(0.0))
+        ]
+    }
+}
+
+fn Builder.leg(mut b: Builder, side: f64, joint: Spot, foot_at: house.Point) {
+    let hip = joint.z
+    let swing = foot_at.x
+    let lift = foot_at.y
     let ankle = 0.276 + lift
     let drop = hip - ankle
-    let reach = drop.hypot(swing)
+    let ahead = swing - joint.y
+    let reach = drop.hypot(ahead)
     let bend = (1.317 * 1.317 - reach * reach * 0.25).max(0.006).sqrt()
-    let y = swing * 0.5 - bend * drop / reach
-    let knee = (hip + ankle) * 0.5 - bend * swing / reach
+    let y = (swing + joint.y) * 0.5 - bend * drop / reach
+    let knee = (hip + ankle) * 0.5 - bend * ahead / reach
     let foot = side * 0.298
+    let x = (foot + joint.x) * 0.5
     b.loft([
         ring(foot, swing, ankle - 0.034, 0.136, 0.151)
         ring(foot, swing * 0.91 + y * 0.09, ankle * 0.91 + knee * 0.09, 0.152, 0.171)
         ring(x, y * 0.66 + swing * 0.34 + 0.039, knee * 0.66 + ankle * 0.34, 0.186, 0.211)
         ring(x, y, knee, 0.183, 0.214)
-        ring(x, y * 0.83, knee * 0.83 + hip * 0.17, 0.201, 0.221)
-        ring(side * 0.244, y * 0.34, knee * 0.34 + hip * 0.66, 0.236, 0.279)
-        ring(side * 0.234, 0.0, hip + 0.104, 0.239, 0.302)
+        ring(x, y * 0.83 + joint.y * 0.17, knee * 0.83 + hip * 0.17, 0.201, 0.221)
+        ring(x * 0.34 + joint.x * 0.66, y * 0.34 + joint.y * 0.66, knee * 0.34 + hip * 0.66, 0.236, 0.279)
+        ring(joint.x, joint.y, hip + 0.104, 0.239, 0.302)
     ], TROUSERS, 16)
     b.cylinder(foot, swing, ankle - 0.057, 0.156, 0.097, TROUSERS.toned(0.86))
     b.block(foot - 0.163, swing - 0.599, lift + 0.011, 0.326, 0.824, 0.074, skin(0xc6c8c2, .Rubber), 0.154)
@@ -98,30 +125,34 @@ fn Builder.head(mut b: Builder, top: f64) {
 }
 
 fn Builder.person(mut b: Builder, stride: f64, motion: f64) {
+    let r = rig(stride, motion)
     let swing = stride.sin() * motion
-    let walk = stride.cos() * motion
-    let bounce = -0.173 * swing * swing
-    let hip = 2.89 + bounce
-    let shoulder = 4.556 + bounce
-    let waist = 3.871 + bounce
-    let planted = 2.16 * stride.sin().asin() / std.f64.PI * motion
-    b.leg(-1.0, hip, if walk > 0.0 { -1.08 * swing } else { -planted }, 0.304 * walk.max(0.0))
-    b.leg(1.0, hip, if walk < 0.0 { 1.08 * swing } else { planted }, 0.304 * (-walk).max(0.0))
+    let body = b.at
+    let pelvis = body.within(r.pelvis)
+    let chest = body.within(r.chest)
+    let hip = 2.89
+    let shoulder = 4.556
+    b.leg(-1.0, r.hips[0], r.feet[0])
+    b.leg(1.0, r.hips[1], r.feet[1])
+    b.at = pelvis
     b.ball(0.0, 0.023, hip + 0.029, 0.483, 0.322, 0.307, TROUSERS, 18)
     b.loft([ring(0.0, 0.013, hip - 0.081, 0.481, 0.328), ring(0.0, 0.012, hip + 0.288, 0.454, 0.318)], TROUSERS)
     b.loft([ring(0.0, 0.0, hip + 0.179, 0.505, 0.351), ring(0.0, 0.0, hip + 0.299, 0.502, 0.35)], SEAM)
-    b.loft([
-        ring(0.0, 0.001, hip + 0.298, 0.502, 0.35)
-        ring(0.0, -0.018, waist, 0.479, 0.322)
-        ring(0.0, -0.033, shoulder - 0.117, 0.587, 0.351)
-        ring(0.0, -0.01, shoulder + 0.094, 0.608, 0.276)
-        ring(0.0, -0.018, shoulder + 0.159, 0.427, 0.239)
-        ring(0.0, -0.031, shoulder + 0.208, 0.24, 0.213)
+    b.skinned([
+        (pelvis, ring(0.0, 0.001, hip + 0.298, 0.502, 0.35))
+        (body.within(Placement { x: (r.pelvis.x + r.chest.x) * 0.5, y: r.chest.y * 0.5, z: r.pelvis.z }), ring(0.0, -0.018, 3.871, 0.479, 0.322))
+        (chest, ring(0.0, -0.033, shoulder - 0.117, 0.587, 0.351))
+        (chest, ring(0.0, -0.01, shoulder + 0.094, 0.608, 0.276))
+        (chest, ring(0.0, -0.018, shoulder + 0.159, 0.427, 0.239))
+        (chest, ring(0.0, -0.031, shoulder + 0.208, 0.24, 0.213))
     ], JACKET, 24)
+    b.at = chest
     b.cylinder(0.0, -0.063, shoulder + 0.184, 0.171, 0.374, COMPLEXION)
     b.loft([ring(0.0, -0.038, shoulder + 0.199, 0.258, 0.233), ring(0.0, -0.046, shoulder + 0.272, 0.234, 0.217)], SEAM)
     for i in 0..3u64 { b.ball(0.0, -0.381, shoulder - 0.138 - i.to_f64() * 0.112, 0.019, 0.013, 0.019, SHOE, 8) }
     b.arm(-1.0, shoulder - 0.028 * swing, 0.911 * swing)
     b.arm(1.0, shoulder + 0.028 * swing, -0.911 * swing)
-    b.head(PERSON_HEIGHT + bounce)
+    b.at = body.within(r.head)
+    b.head(PERSON_HEIGHT)
+    b.at = body
 }

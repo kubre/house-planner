@@ -10,7 +10,7 @@ const LEAST_PHONE: f64 = 330.0
 pub enum Level { Low, Medium, High }
 
 @derive(Copy, Eq, std.Enum)
-pub enum SettingsTab { General, Plan, Snapping, Walk }
+pub enum SettingsTab { General, Plan, Snapping, Walk, Effects }
 
 @derive(Copy, Eq)
 pub enum SettingsAction {
@@ -25,6 +25,7 @@ pub enum SettingsAction {
     LookPace(Level)
     View(Level)
     Quality(Level)
+    Tone(light.Tone)
     Reset
     Close
 }
@@ -67,6 +68,11 @@ fn Preferences.values(p: Preferences) -> Vec<(str, i32)> {
         ("look pace", p.look_pace.index().to_i32())
         ("view", p.view.index().to_i32())
         ("inverted look", flag(p.inverted_look))
+        ("light beams", flag(p.haze))
+        ("dust", flag(p.dust))
+        ("lens blur", flag(p.focus))
+        ("tone", p.tone.index().to_i32())
+        ("obstacles", flag(p.outlines))
     ]
 }
 
@@ -96,6 +102,11 @@ fn Preferences.read(mut p: Preferences, name: str, value: i32) {
         "look pace" => { p.look_pace = Level.at(at) ?? .Medium }
         "view" => { p.view = Level.at(at) ?? .Medium }
         "inverted look" => { p.inverted_look = on }
+        "light beams" => { p.haze = on }
+        "dust" => { p.dust = on }
+        "lens blur" => { p.focus = on }
+        "tone" => { p.tone = light.Tone.at(at) ?? .Natural }
+        "obstacles" => { p.outlines = on }
         _ => {}
     }
 }
@@ -146,6 +157,7 @@ pub fn App.settings(mut app: App, action: SettingsAction) {
         .LookPace(level) => { p.look_pace = level }
         .View(level) => { p.view = level }
         .Quality(level) => { p.quality = level }
+        .Tone(tone) => { p.tone = tone }
         .Reset => { p = Preferences {} }
         .Close => app.show_plan()
     }
@@ -193,10 +205,17 @@ fn App.setting_rows(app: App, tab: SettingsTab) -> Vec<SettingRow> {
             SettingRow { title: "Field of view", control: level_choices(["Narrow", "Normal", "Wide"], p.view, { level => .View(level) }) }
             switch("Reverse up and down", p.inverted_look, .InvertedLook)
         ]
+        .Effects => [
+            SettingRow { title: "Color", note: "In 3D and Walk", control: .Choices([Choice { title: match tone { .Natural => "Natural", .Warm => "Warm", .Cool => "Cool", .Film => "Film" }, action: .Settings(.Tone(tone)), active: p.tone == tone } for tone in light.Tone.values()]) }
+            switch("Light beams", p.haze, .Haze, "Haze in Walk where sun and lamps shine")
+            switch("Dust in sunlight", p.dust, .Dust)
+            switch("Lens blur", p.focus, .Focus, "Sharp where you look, soft nearer and farther")
+            switch("Show obstacles", p.outlines, .Outlines, "Outline what stops you in Walk")
+        ]
     }
 }
 
-fn SettingsTab.title(tab: SettingsTab) -> str { match tab { .General => "General", .Plan => "On the plan", .Snapping => "Snapping", .Walk => "3D and walk" } }
+fn SettingsTab.title(tab: SettingsTab) -> str { match tab { .General => "General", .Plan => "On the plan", .Snapping => "Snapping", .Walk => "3D and walk", .Effects => "Effects" } }
 
 pub fn Ui.switch_mark(mut ui: Ui, track: house.Rect, on: bool) {
     let radius = track.h * 0.5

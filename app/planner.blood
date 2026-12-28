@@ -324,6 +324,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
 
 fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window) -> bool {
     p.app.light_picture.set_quality(p.app.preferences.quality)
+    p.app.light_picture.set_effects(p.app.preferences, view.picture.scope)
     if view.turning { w.wake_after(p.app.model_view.turned_at + PICTURE_DELAY - w.time) }
     if view.picture.scope is .Above { .. } {
         let plan = p.app.shown_floor().plan
@@ -336,6 +337,7 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
     } else {
         let navigating = p.app.walk_view.moving || p.app.is_looking_around()
         let interactive = p.app.screen is .Model || (p.app.screen is .Walk && navigating)
+        if navigating { p.app.light_picture.renderer.set_dust_time((w.time % 4096.0).to_f32()) }
         let moving = navigating || p.app.drag is .Some(_) || p.app.phone.fingers.len() > 1 || p.zoom_until > w.time
         p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, interactive, moving)
     }

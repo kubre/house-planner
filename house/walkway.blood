@@ -22,7 +22,7 @@ pub fn Passage.crossing(passage: Passage) -> Option<Point> {
 pub struct Walkway {
     pub level: i32
     pub passages: Vec<Passage> = []
-    obstacles: Vec<Rect> = []
+    pub obstacles: Vec<Rect> = []
 }
 
 pub fn walkway_on(p: Plan, level: i32, furnished: bool = true) -> Walkway {

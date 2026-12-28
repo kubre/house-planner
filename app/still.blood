@@ -28,6 +28,7 @@ fn App.still_of(mut app: App, view: PictureView, detail: f64, kind: Option<FileK
     let limits = if app.touch { light.Limits { pixels: PHONE_STILL_PIXELS, passes: PHONE_STILL_PASSES, live: 0.0 } } else { light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0, seconds: STILL_SECONDS } }
     let light = LightPicture.new(limits)
     app.light_picture.lend_helpers(mut light)
+    if !of_cover { light.set_effects(app.preferences, view.picture.scope) }
     light.show(app.design.plan, view, detail)
     if app.walk_view.walk is .Some(walk) && !of_cover { light.follow(app.design.plan, walk) }
     Still { kind, of_cover, plan: app.design.plan.clone(), light: move light }

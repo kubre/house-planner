@@ -736,6 +736,81 @@ void gatherCell(uvec2 at) {
     Film(t.to).at[cell].gloss = f16vec4(gloss.w > 0 ? vec4(averaged(gloss), 0) : seen ? light : vec4(0));
 }
 
+const vec3 dustBox = vec3(13, 13, 8.5);
+
+bool sheltered(vec3 p, inout uint room) {
+    room = roomAt(p, room);
+    return room != nowhere && v.roomRows.at[room].enclosed != 0;
+}
+
+vec2 indoorSpan(Ray ray, float far) {
+    vec2 span = vec2(far, 0);
+    vec3 inverse = 1 / mix(ray.along, vec3(1e-6), lessThan(abs(ray.along), vec3(1e-6)));
+    for (uint i = 0; i < v.rooms; ++i) {
+        Room r = v.roomRows.at[i];
+        if (r.enclosed == 0) continue;
+        vec3 a = (vec3(r.x, r.y, r.base - 0.6) - ray.from) * inverse, b = (vec3(r.x + r.width, r.y + r.depth, r.base + r.height) - ray.from) * inverse;
+        vec3 near = min(a, b), end = max(a, b);
+        float enter = max(most3(near), 0.0), leave = min(min(end.x, min(end.y, end.z)), far);
+        if (enter < leave) span = vec2(min(span.x, enter), max(span.y, leave));
+    }
+    return span;
+}
+
+void findHazeCell(uvec2 at) {
+    uvec2 size = threads;
+    uint i = pixelOf(at * 2), room = nowhere, order = (at.x & 3) * 4 + (at.y & 3);
+    float far = sightedFar(i), start = fract(float((order * 7 + 3) & 15) / 16) + 1.0 / 32, cut = 0;
+    Ray ray = sight(vec2(i % v.eye.size.x, i / v.eye.size.x) + v.jitter);
+    vec3 sun = v.sun, glow = vec3(0);
+    vec2 span = indoorSpan(ray, far);
+    float reach = max(span.y - span.x, 0.0);
+    for (uint k = 0; k < t.count; ++k) {
+        vec3 p = ray.from + ray.along * (span.x + (k + start) * reach / t.count);
+        if (!sheltered(p, room)) continue;
+        if (has(sunny) && !blocked(p, sun, 2000, shaftFace | glassFace)) cut += 1;
+        uvec2 list = sourcesOf(room);
+        for (uint s = 0; s < min(list.y, 8u); ++s) {
+            Source lamp = v.sources.at[list.x + s];
+            if (lamp.kind > roomLamp) continue;
+            vec3 to = lamp.place - p;
+            glow += lamp.outward * (0.12 * lamp.power / (dot(to, to) + 0.6));
+        }
+    }
+    float forward = 1.36 - 1.2 * dot(ray.along, sun), lobe = 0.55 + 0.45 * 0.64 / (forward * sqrt(forward));
+    vec3 haze = (v.sunlight * (cut * lobe) + glow) * (t.strength * reach / t.count * 0.25 * inversePi);
+    Lights(t.to).at[at.y * size.x + at.x] = f16vec4(vec4(haze, min(far, 60000.0)));
+}
+
+void drawDustCell(uint k) {
+    vec2 one = chance(k, 11), two = chance(k, 12), three = chance(k, 13);
+    vec3 way = vec3(two, three.x) - 0.5, eye = v.eye.place;
+    vec3 p = vec3(one, two.x) * dustBox + way * vec3(0.16, 0.16, 0.09) * t.change + 0.07 * sin(t.change * (0.5 + three.y) + circle * vec3(one.y, two.y, one.x));
+    vec3 away = (fract((p - eye) / dustBox + 0.5) - 0.5) * dustBox;
+    p = eye + away;
+    float along = away.x * v.eye.sine - away.y * v.eye.cosine, deep = along * v.eye.run + away.z * v.eye.rise, far = length(away);
+    if (deep < 0.7) return;
+    vec2 u = vec2(away.x * v.eye.cosine + away.y * v.eye.sine, along * v.eye.rise - away.z * v.eye.run) * (v.eye.scale / deep) + v.eye.offset;
+    if (any(lessThan(u, vec2(4))) || any(greaterThanEqual(u, vec2(v.eye.size) - 4))) return;
+    uvec2 center = uvec2(u);
+    uint room = nowhere;
+    if (sightedFar(center.y * v.eye.size.x + center.x) < far || !sheltered(p, room) || blocked(p, v.sun, 2000, shaftFace | glassFace)) return;
+    float least = max(v.eye.size.y / 1000.0, 1.1), natural = (0.004 + 0.008 * three.x * three.x) * v.eye.scale / deep, radius = clamp(natural, least, 3 * least);
+    vec3 edge = abs(away) / dustBox;
+    float fade = 1 - eased(0.36, 0.5, most3(edge)), dim = min(natural / radius, 1.0);
+    vec3 light = v.sunlight * v.desk.balance * (v.desk.exposure * t.strength * fade * dim * (0.25 + 0.75 * three.y));
+    int reach = int(ceil(radius));
+    for (int y = -reach; y <= reach; ++y) {
+        for (int x = -reach; x <= reach; ++x) {
+            vec2 off = vec2(ivec2(center) + ivec2(x, y)) + 0.5 - u;
+            float share = unit(1 - dot(off, off) / ((radius + 0.5) * (radius + 0.5)));
+            if (share <= 0) continue;
+            uint i = uint(int(center.y) + y) * v.eye.size.x + uint(int(center.x) + x);
+            v.lines.at[i] = f16vec4(vec4(v.lines.at[i]) + vec4(light * share * share, 0));
+        }
+    }
+}
+
 void main() {
     uvec2 at = gl_GlobalInvocationID.xy;
     if (kernel == refineEdges) {
@@ -747,4 +822,6 @@ void main() {
     if (kernel == expose) exposePixel(at);
     if (kernel == exposeLive) exposeLivePixel(at);
     if (kernel == gatherLight) gatherCell(at);
+    if (kernel == findHaze) findHazeCell(at);
+    if (kernel == drawDust) drawDustCell(at.x);
 }

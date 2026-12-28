@@ -1,0 +1,65 @@
+namespace light
+
+const HAZE_DENSITY: f32 = 0.008
+const HAZE_STEPS: u64 = 8
+const DUST_COUNT: u64 = 4096
+const DUST_STRENGTH: f32 = 0.16
+const LENS_RADIUS: f32 = 0.014
+
+@derive(Copy, Eq, std.Enum)
+pub enum Tone { Natural, Warm, Cool, Film }
+
+@derive(Copy, Eq)
+pub struct Effects {
+    pub haze: bool = false
+    pub dust: bool = false
+    pub focus: bool = false
+    pub tone: Tone = .Natural
+}
+
+fn Tone.graded(tone: Tone, step: Step) -> Step {
+    let (warmth, saturation, contrast, film): (f32, f32, f32, f32) = match tone {
+        .Natural => return step
+        .Warm => (0.17, 1.06, 0.12, 0.0)
+        .Cool => (-0.15, 0.95, 0.14, 0.0)
+        .Film => (0.04, 0.88, 0.34, 1.0)
+    }
+    Step { count: 1, change: warmth, strength: saturation, target: contrast, unlit: film, ..step }
+}
+
+pub fn Renderer.set_effects(mut r: Renderer, effects: Effects) -> bool {
+    if r.effects == effects { return false }
+    r.effects = effects
+    r.chip.resolved = .None
+    r.renewed = true
+    true
+}
+
+pub fn Renderer.set_dust_time(mut r: Renderer, time: f32) { r.dust_time = time }
+
+fn Renderer.has_optics(r: Renderer) -> bool { r.camera.perspective && r.quality != .Fast }
+
+fn Renderer.shows_haze(r: Renderer) -> bool { r.effects.haze && r.has_optics() }
+
+fn Renderer.shows_focus(r: Renderer) -> bool { r.effects.focus && r.has_optics() }
+
+fn Renderer.scatter_on_chip(r: Renderer, work: Work) needs { Graphics } {
+    let wide = (r.film.wide + 1) / 2
+    let high = (r.film.high + 1) / 2
+    let held = Option<Table>.Some(.NextFilm)
+    r.chip.run(work, .FindHaze, Step { count: HAZE_STEPS, first: if r.live { 1 } else { 0 }, strength: HAZE_DENSITY, to: held }, wide, high)
+    for turn in 0..2u64 { r.chip.run(work, .BlurHaze, Step { step: turn, to: held }, wide, high) }
+}
+
+fn Renderer.draw_dust(r: Renderer, work: Work) needs { Graphics } {
+    if !r.effects.dust || !r.has_optics() || !r.field.sky.sunny() { return }
+    r.chip.run(work, .DrawDust, Step { first: if r.live { 1 } else { 0 }, change: r.dust_time, strength: DUST_STRENGTH }, DUST_COUNT)
+}
+
+fn Renderer.focus_on_chip(r: Renderer, work: Work) -> u64 needs { Graphics } {
+    if !r.shows_focus() { return 0 }
+    let first: u64 = if r.live { 1 } else { 0 }
+    r.chip.run(work, .FindFocus, Step { first }, 1)
+    r.chip.run(work, .BlurFocus, Step { first, strength: LENS_RADIUS, to: .Some(if r.live { .Places } else { .NextHistory }) }, r.film.width, r.film.height)
+    2 - first
+}

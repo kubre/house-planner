@@ -1,0 +1,164 @@
+namespace model
+
+const CURTAIN_ROWS: u64 = 8
+const FABRIC_ROWS: [f64; 8] = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
+const FABRIC_STEP: f64 = 1.0 / 120.0
+const MOST_STEPS: u64 = 8
+const LINK_ROUNDS: u64 = 3
+const SWAY_REACH: f64 = 3.2
+const SWAY_SPEED: f32 = 0.05
+const SWAY_OFFSET: f32 = 0.02
+const WALL_CLEARANCE: f32 = 0.18
+const RAIL_ROWS: u64 = 2
+
+pub struct Curtain {
+    room: Option<u16>
+    columns: u64
+    rest: Vec<Vertex>
+    base: simd<f32, 4>
+    inward: simd<f32, 4>
+    bounds: house.Rect
+    floor: f64
+    rail: f64
+}
+
+struct Sway { points: Vec<simd<f32, 4>>, before: Vec<simd<f32, 4>>, calm: f64, rests: bool }
+
+pub struct Drapery {
+    curtains: Vec<Curtain> = []
+    sways: Vec<Option<Sway>> = []
+    walker: Option<house.Point> = .None
+    pub revision: u64 = 0
+}
+
+fn curtain_of(b: Builder, grid: [Vertex], from: u64) -> Curtain {
+    let columns = grid.len() / from
+    let rest: Vec<Vertex> = Vec.with_capacity(columns * CURTAIN_ROWS)
+    let low = grid[0].point
+    let high = low
+    for i in 0..columns {
+        for row in FABRIC_ROWS {
+            let k = row.floor().to_u64()
+            let a = grid[i * from + k]
+            let part = (row - k.to_f64()).to_f32()
+            let point = if part == 0.0 { a.point } else { a.point + (grid[i * from + k + 1].point - a.point).scaled(part) }
+            low = low.min(point)
+            high = high.max(point)
+            rest.push(vertex(point, a.material))
+        }
+    }
+    Curtain {
+        room: b.room, columns, rest: move rest
+        base: b.at.put(0.0, 0.0, 0.0), inward: b.at.along(0.0, 1.0)
+        bounds: house.rect(low.x().to_f64(), low.y().to_f64(), (high.x() - low.x()).to_f64(), (high.y() - low.y()).to_f64())
+        floor: low.z().to_f64(), rail: high.z().to_f64()
+    }
+}
+
+pub fn Drapery.of(move curtains: Vec<Curtain>) -> Drapery {
+    let sways: Vec<Option<Sway>> = [.None for _ in 0..curtains.len()]
+    Drapery { curtains: move curtains, sways: move sways }
+}
+
+pub fn Drapery.stir(mut d: Drapery, w: Walk, seconds: f64) -> bool {
+    let at = w.position
+    let last = d.walker ?? at
+    d.walker = .Some(at)
+    if seconds <= 0.0 { return false }
+    let pace = light.vec3(((at.x - last.x) / seconds).to_f32(), ((at.y - last.y) / seconds).to_f32(), 0.0)
+    let speed = pace.length()
+    if speed > 20.0 { pace = pace.scaled(20.0 / speed) }
+    let feet = w.shown_height()
+    let moves = false
+    for i in 0..d.curtains.len() {
+        let c = d.curtains[i]
+        let near = speed > 0.05 && feet < c.rail && feet + PERSON_HEIGHT > c.floor && house.gap_to(c.bounds, at) < SWAY_REACH
+        if d.sways[i] is .None {
+            if !near { continue }
+            let points = [v.point for v in c.rest]
+            d.sways[i] = .Some(Sway { before: points.clone(), points: move points, calm: 0.0, rests: false })
+        }
+        if d.sways[i] is .Some(sway) && sway.rests && !near { continue }
+        let held = std.mem.take(mut d.sways[i])
+        let .Some(sway) = move held else { continue }
+        let steps = house.limit((seconds / FABRIC_STEP).ceil(), 1.0, MOST_STEPS.to_f64()).to_u64()
+        let most = (0.0f32, 0.0f32)
+        for _ in 0..steps { most = sway.step(c, light.vec3(at.x.to_f32(), at.y.to_f32(), 0.0), if near { pace } else { light.vec3(0.0, 0.0, 0.0) }) }
+        let (fastest, farthest) = most
+        sway.calm = if near || fastest > SWAY_SPEED { 0.0 } else { sway.calm + seconds }
+        sway.rests = sway.calm > 0.15
+        moves = true
+        d.sways[i] = if sway.rests && farthest < SWAY_OFFSET { .None } else { .Some(move sway) }
+    }
+    if moves { d.revision += 1 }
+    moves
+}
+
+fn Sway.link(mut s: Sway, c: Curtain, a: u64, b: u64, a_held: bool) {
+    let apart = s.points[b] - s.points[a]
+    let length = apart.length()
+    if length < 1e-5 { return }
+    let wanted = (c.rest[b].point - c.rest[a].point).length()
+    let change = apart.scaled((length - wanted) / length)
+    if a_held { s.points[b] = s.points[b] - change; return }
+    s.points[a] = s.points[a] + change.scaled(0.5)
+    s.points[b] = s.points[b] - change.scaled(0.5)
+}
+
+fn Sway.step(mut s: Sway, c: Curtain, walker: simd<f32, 4>, pace: simd<f32, 4>) -> (f32, f32) {
+    let time = FABRIC_STEP.to_f32()
+    let free = CURTAIN_ROWS - RAIL_ROWS
+    let radius = house.PERSON_RADIUS.to_f32()
+    let fastest: f32 = 0.0
+    let farthest: f32 = 0.0
+    for i in 0..c.columns {
+        for k in 0..free {
+            let j = i * CURTAIN_ROWS + k
+            let p = s.points[j]
+            let speed = (p - s.before[j]).scaled(0.982)
+            let away = p - walker
+            let flat = light.vec3(away.x(), away.y(), 0.0)
+            let share = (1.0 - flat.length() / SWAY_REACH.to_f32()).max(0.0)
+            let wind = pace.scaled(1.9 * share * share)
+            s.before[j] = p
+            s.points[j] = p + speed + ((c.rest[j].point - p).scaled(9.0 + 2.5 * k.to_f32()) + wind).scaled(time * time)
+        }
+    }
+    for _ in 0..LINK_ROUNDS {
+        for i in 0..c.columns {
+            for k in 0..free {
+                let upper = i * CURTAIN_ROWS + free - k
+                s.link(c, upper, upper - 1, k == 0)
+                if i > 0 { s.link(c, upper - 1 - CURTAIN_ROWS, upper - 1, false) }
+            }
+        }
+    }
+    for i in 0..c.columns {
+        for k in 0..free {
+            let j = i * CURTAIN_ROWS + k
+            let p = s.points[j]
+            let away = p - walker
+            let flat = light.vec3(away.x(), away.y(), 0.0)
+            let gap = flat.length()
+            if gap < radius && gap > 1e-4 { p = p + flat.scaled((radius - gap) / gap) }
+            let depth = (p - c.base).dot(c.inward)
+            if depth < WALL_CLEARANCE { p = p + c.inward.scaled(WALL_CLEARANCE - depth) }
+            s.points[j] = p
+            let speed = (p - s.before[j]).length() / time
+            if speed > fastest { fastest = speed }
+            let offset = (p - c.rest[j].point).length()
+            if offset > farthest { farthest = offset }
+        }
+    }
+    (fastest, farthest)
+}
+
+fn Builder.hang(mut b: Builder, d: Drapery) {
+    for i in 0..d.curtains.len() {
+        let c = d.curtains[i]
+        b.room = c.room
+        let grid = c.rest.clone()
+        if d.sways[i] is .Some(sway) { for j in 0..grid.len() { grid[j].point = sway.points[j] } }
+        b.surface(mut grid, CURTAIN_ROWS)
+    }
+}

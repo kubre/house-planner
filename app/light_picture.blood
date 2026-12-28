@@ -43,6 +43,9 @@ pub struct LightPicture {
     modelled: Option<Modelled> = .None
     neighbours: [bool; 4] = [false; 4]
     pose: Option<model.Pose> = .None
+    drapery: model.Drapery = model.Drapery {}
+    hung: u64 = 0
+    outlined: bool = false
     view: Option<PictureView> = .None
     scale: f64 = 1.0
     shown: ShownPicture
@@ -72,6 +75,16 @@ pub fn LightPicture.set_quality(mut p: LightPicture, level: Level) {
     p.quality = level
     p.renderer.set_quality(match level { .Low => .Fast, .Medium => .Balanced, .High => .Best })
     p.done = false
+}
+
+pub fn LightPicture.set_effects(mut p: LightPicture, choices: Preferences, scope: model.Scope) {
+    let walking = scope is .Inside { .. }
+    let tone: light.Tone = if scope is .Above { .. } { .Natural } else { choices.tone }
+    if p.renderer.set_effects(light.Effects { haze: walking && choices.haze, dust: walking && choices.dust, focus: walking && choices.focus, tone }) { p.done = false }
+    if p.outlined != choices.outlines {
+        p.outlined = choices.outlines
+        p.pose = .None
+    }
 }
 
 pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.share_with(helpers) }
@@ -134,6 +147,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
         p.pose = .None
         p.mark = .None
         p.neighbours = [false; 4]
+        p.drapery = model.Drapery.of(std.mem.take(mut built.model.curtains))
         p.modelled = .Some(Modelled { plan: plan.clone(), model: move built.model })
     }
     if p.modelled is .Some(m) && m.model.neighbours(m.plan, view.camera, mut p.neighbours) is .Some(mesh) { p.renderer.move_parts(move mesh) }
@@ -166,9 +180,10 @@ fn LightPicture.abandon(mut p: LightPicture) { p.drawn = true }
 pub fn LightPicture.follow(mut p: LightPicture, plan: house.Plan, walk: model.Walk) {
     let shown = p.modelled ?? return
     let pose = walk.pose()
-    if p.pose == .Some(pose) { return }
-    p.renderer.move_parts(walk.parts(plan, shown.model))
+    if p.pose == .Some(pose) && p.hung == p.drapery.revision { return }
+    p.renderer.move_parts(walk.parts(plan, shown.model, p.drapery, p.outlined))
     p.pose = .Some(pose)
+    p.hung = p.drapery.revision
     p.done = false
 }
 

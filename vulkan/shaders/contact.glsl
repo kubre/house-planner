@@ -79,3 +79,9 @@ float contactNear(uvec2 cell, Words from, bool quick) {
     }
     return max(sum / total, leastContact);
 }
+
+float sightedFar(uint i, bool quick) {
+    float far = quick ? farOf(liveWord(2, i)) : v.places.at[i].w;
+    return far > 0 ? far : 1e6;
+}
+float sightedFar(uint i) { return sightedFar(i, t.first != 0); }

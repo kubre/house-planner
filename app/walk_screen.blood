@@ -93,8 +93,9 @@ fn App.walk_for(mut app: App, seconds: f64, steer: model.Steer) -> bool {
     let .Some(walk) = std.mem.take(mut app.walk_view.walk) else { return false }
     if steer.forward != 0.0 || steer.across != 0.0 { app.walk_view.walked = true }
     let moving = walk.advance(app.design.plan, seconds, steer)
+    let swaying = app.light_picture.drapery.stir(walk, seconds)
     app.walk_view.walk = .Some(walk)
-    moving
+    moving || swaying
 }
 
 fn App.start_steering(mut app: App) -> bool {

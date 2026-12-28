@@ -17,6 +17,10 @@ fn Preferences.flip(mut p: Preferences, option: Switch) {
         .WallSnap => { p.wall_snap = !p.wall_snap }
         .CornerSnap => { p.corner_snap = !p.corner_snap }
         .InvertedLook => { p.inverted_look = !p.inverted_look }
+        .Haze => { p.haze = !p.haze }
+        .Dust => { p.dust = !p.dust }
+        .Focus => { p.focus = !p.focus }
+        .Outlines => { p.outlines = !p.outlines }
     }
 }
 

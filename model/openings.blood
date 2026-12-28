@@ -137,7 +137,7 @@ fn Builder.window_cover(mut b: Builder, window: house.Window, top: f64, palette:
                     grid.push(vertex(b.at.put(u, 0.38 + 0.071 * phase.cos(), rail - 0.134), cloth))
                     grid.push(vertex(b.at.put(u, 0.38 + 0.059 * phase.cos(), rail + 0.008), hem))
                 }
-                b.surface(mut grid, 6)
+                if b.hangs_curtains { b.curtains.push(curtain_of(b, grid, 6)) } else { b.surface(mut grid, 6) }
             }
         }
         .SlattedBlind => {

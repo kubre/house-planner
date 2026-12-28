@@ -9,14 +9,14 @@ const MOVING: u64 = 256
 const COMPLETE: u64 = 320
 const STACK: u64 = 8_388_608
 const PAPER: u64 = 65_536
-const KERNELS: u64 = 22
+const KERNELS: u64 = 27
 const WORKERS: u64 = 5
 const TRIAL_STARTS: u64 = 2
 const TRIAL_PAUSE: u64 = 16
 const TRIAL_PICTURES: u64 = 60
 const STILL: [u64; 4] = [1, 7, 10, 15]
-const TRACING: [u64; 5] = [0, 1, 2, 5, 6]
-const LINEAR: [u64; 8] = [0, 4, 5, 10, 11, 12, 13, 14]
+const TRACING: [u64; 7] = [0, 1, 2, 5, 6, 22, 24]
+const LINEAR: [u64; 10] = [0, 4, 5, 10, 11, 12, 13, 14, 24, 25]
 const GROUP: u32 = 8
 const PROPERTIES_SIZE: u64 = 840
 const STRUCTURES: [u8; 30] = b"VK_KHR_acceleration_structure\0"
@@ -190,8 +190,8 @@ fn share_of(turn: u64) -> Vec<u64> {
     match turn {
         0 => [5, 7]
         1 => [2, 10]
-        2 => [0, 6, 15]
-        3 => [21, 8, 3, 11, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14]
+        2 => [0, 6, 15, 22, 24]
+        3 => [21, 8, 3, 11, 16, 19, 17, 18, 20, 9, 4, 12, 13, 14, 23, 25, 26]
         _ => [1]
     }
 }

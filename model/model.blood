@@ -80,6 +80,7 @@ pub struct Model {
     rooms: Vec<i32>
     wall_tops: Vec<WallTop>
     screens: Vec<Screen>
+    pub curtains: Vec<Curtain>
 }
 
 pub struct Built {
@@ -150,7 +151,7 @@ fn Scope.shows_frame(scope: Scope, p: house.Plan) -> bool {
 
 pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera, interactive: bool = false) -> Built {
     let situation = picture.situation(p, camera)
-    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights, switched: picture.switched }
+    let b = Builder { facing: situation.facing, joinery: Joinery.of(p.locale()), lights_on: picture.lights, switched: picture.switched, hangs_curtains: picture.moving_curtains }
     if picture.scope is .House | .Street | .Inside { .. } {
         let count = p.spaces.len()
         b.mesh.faces.reserve(if count == 0 { 512 } else if count > 16 { 32768 } else { count * 2048 })
@@ -251,6 +252,6 @@ pub fn Picture.build(picture: Picture, p: house.Plan, camera: light.Camera, inte
             overhead: is_above
             light_key: picture.light_key(p, situation, b.screens)
         }
-        model: Model { picture, openings: move b.openings, situation, separate_neighbours, parts: move b.parts, rooms: move b.room_ids, wall_tops: move b.wall_tops, screens: move b.screens }
+        model: Model { picture, openings: move b.openings, situation, separate_neighbours, parts: move b.parts, rooms: move b.room_ids, wall_tops: move b.wall_tops, screens: move b.screens, curtains: move b.curtains }
     }
 }

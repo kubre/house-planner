@@ -67,6 +67,8 @@ pub struct Renderer {
     limits: Limits
     asked: Limits
     quality: Quality = .Balanced
+    effects: Effects = Effects {}
+    dust_time: f32 = 0.0
     renewed: bool = false
     adapts_at_once: bool = false
     held: u64 = 0

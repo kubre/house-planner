@@ -14,7 +14,8 @@ const CHIP_QUEUE: u64 = 2
 const FIRST_COST: f32 = 1e-8
 const METERED: u64 = 16_000
 const HELD_PICTURES: f32 = 9.0
-const DESK_SIZE: u64 = 560
+const DESK_SIZE: u64 = 576
+const DESK_BALANCE: u64 = 544
 const PLANE_LISTS: u64 = 65_536
 const FACES_PER_GROUP: u64 = 16
 const PLANES_PER_FOOT: f32 = 487.3
@@ -24,14 +25,15 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindSurface
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, FindSurface
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const KERNEL_NAMES: [str; 23] = [
+pub const KERNEL_NAMES: [str; 28] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
-    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact", "findSurface"
+    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact",
+    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "findSurface"
 ]
 
 @derive(Copy, Eq, std.Enum)
@@ -596,7 +598,7 @@ fn Chip.share_storage(mut c: Chip, table: Table, address: u64) needs { Graphics 
     c.stores[table.index()] = Store { address }
 }
 
-fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs { Graphics } {
+fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past, focuses: bool) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
     if f.coarse > 1 {
@@ -622,6 +624,7 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past) needs
         c.fit(.Places, count * 16)
         c.fit(.Normals, count * 4)
         c.fit(.Leans, count * 4)
+        if focuses { c.fit(.NextHistory, count * 8) }
     }
     c.fit(.Guides, spread * 24)
     let stride = f.stride()
@@ -657,6 +660,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     for _ in 0..136 { p.count(0) }
     p.vector(r.film.balance)
     p.number(r.film.exposure)
+    for _ in 0..4 { p.count(0) }
     r.chip.write_words(.Desk, p.data)
     r.film = Film { balance: r.film.balance, exposure: r.film.exposure }
     r.blocks = []
@@ -768,7 +772,7 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
             }
         }
     }
-    r.chip.reserve_picture(r.film, r.shown, mut r.past)
+    r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
     r.chip.measured = false
     r.chip.sent = 0
     r.chip.row = 0
@@ -911,19 +915,23 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool 
     r.chip.run(work, .BalanceLight, meter, 1)
     r.chip.run(work, .SortLight, meter, metered)
     r.chip.run(work, .ExposeLight, meter, 1)
-    r.chip.run(work, if live { .ComposeLive } else { .Compose }, Step { from: film }, f.width, f.height)
+    let hazy = r.shows_haze()
+    if hazy { r.scatter_on_chip(work) }
+    r.chip.run(work, if live { .ComposeLive } else { .Compose }, Step { first: if hazy { 1 } else { 0 }, from: film, to: .Some(.NextFilm) }, f.width, f.height)
+    r.draw_dust(work)
+    let lines = r.focus_on_chip(work)
     let across = (f.width + 3) / 4
     let high = (f.height + 3) / 4
     let glow = Table.Film
     let blurred = Table.NextFilm
-    r.chip.run(work, .FindGlow, Step { to: .Some(glow) }, across, high)
+    r.chip.run(work, .FindGlow, Step { step: lines, to: .Some(glow) }, across, high)
     for turn in 0..4u64 {
         r.chip.run(work, .BlurGlow, Step { step: turn % 2, from: .Some(glow), to: .Some(blurred) }, across, high)
         r.chip.exchange(glow, blurred)
     }
     let direct = live && r.direct_picture()
     let developed: Table = if direct { .Picture } else if trace_boundaries { .Normals } else if live { .Leans } else { .Image }
-    r.chip.run(work, .Develop, Step { first: if direct { 1 } else { 0 }, from: .Some(glow), to: .Some(developed) }, f.width, f.height)
+    r.chip.run(work, .Develop, r.effects.tone.graded(Step { step: lines, first: if direct { 1 } else { 0 }, from: .Some(glow), to: .Some(developed) }), f.width, f.height)
     if !live { return }
     if !direct {
         let camera = r.shown.camera
@@ -954,7 +962,7 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.steady += 1
     let (limit, spare): (f32, f32) = match r.quality {
         .Fast => (0.0085, 0.007)
-        .Balanced => if r.shown.supports_turn() { (0.020, 0.0155) } else { (0.014, 0.012) }
+        .Balanced => if r.shown.supports_turn() { (0.0162, 0.0155) } else { (0.014, 0.012) }
         .Best => (0.021, 0.018)
     }
     if r.step > 1 && seconds > limit && r.chip.took > limit && r.chip.steady > DRAIN {
@@ -989,7 +997,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
         Graphics.read_words(r.chip.store(.Image).contents, mut r.front.pixels)
     }
     let shown: [u32; 4] = [0; 4]
-    Graphics.read_words(r.chip.store(.Desk).contents + DESK_SIZE - 16, mut shown)
+    Graphics.read_words(r.chip.store(.Desk).contents + DESK_BALANCE, mut shown)
     r.film.balance = vec3(std.f32.from_bits(shown[0]), std.f32.from_bits(shown[1]), std.f32.from_bits(shown[2]))
     r.film.exposure = std.f32.from_bits(shown[3])
     r.front_view = r.shown
