@@ -24,14 +24,14 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindSurface
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const KERNEL_NAMES: [str; 22] = [
+pub const KERNEL_NAMES: [str; 23] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
-    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact"
+    "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact", "findSurface"
 ]
 
 @derive(Copy, Eq, std.Enum)
@@ -396,6 +396,7 @@ fn Shapes.triangles(s: Shapes, faces: [Face], base: u64) -> Triangles needs { st
             let i = (tag & FACE_MASK).to_u64() - base
             let f = faces[i].closing_seams()
             let detail = if (tag & LEAF_FACE) != 0 { s.leaves[s.skins[base + i].shape.to_u64()].pattern } else if overlays.latest[i] != NOTHING { t.push_overlays(overlays, faces, base, i) | COVERED } else { 0 }
+            detail |= f.paint.sampling.index().to_u32() << 28
             let b = f.corner + f.across
             let d = f.corner + f.up
             t.corners.push(f.corner)
@@ -817,9 +818,12 @@ fn Renderer.direct_picture(r: Renderer) -> bool { r.film.width == r.shown.width 
 
 fn Renderer.expose_live(r: Renderer, work: Work, trace_boundaries: bool) needs { Graphics } {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
+    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, Step {}, r.film.width, r.film.height) }
     r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
-    if !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best { return }
-    r.chip.run(work, .FindEdges, Step { count: if trace_boundaries { 1 } else { 0 } }, r.film.width, r.film.height)
+    let details_only = !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best
+    if details_only && !r.camera.perspective { return }
+    let edge_mode: u64 = if trace_boundaries { 1 } else if details_only { 2 } else { 0 }
+    r.chip.run(work, .FindEdges, Step { count: edge_mode }, r.film.width, r.film.height)
     r.chip.run(work, .CountEdges, Step {}, 1)
     Graphics.run_counted(work, Kernel.RefineEdges.index(), r.chip.store(.Desk).handle, 132 * 4 + 4)
 }

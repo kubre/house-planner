@@ -20,7 +20,7 @@ fn Packer.mesh(mut p: Packer, mesh: Mesh) {
         p.place(f.across)
         p.place(f.up)
         p.data.push(f.paint.colour)
-        p.count(f.paint.finish.index() | (f.paint.layer.index() << 8) | (if f.quad { 1u64 << 16 } else { 0 }))
+        p.count(f.paint.finish.index() | (f.paint.layer.index() << 8) | (if f.quad { 1u64 << 16 } else { 0 }) | (f.paint.sampling.index() << 17))
         p.count(if f.paint.room is .Some(room) { room.to_u64() + 1 } else { 0 })
         p.count(if f.paint.shape is .Some(shape) { shape.to_u64() + 1 } else { 0 })
         p.count(if f.paint.bend is .Some(bend) { bend.to_u64() + 1 } else { 0 })
@@ -118,9 +118,9 @@ fn Unpacker.mesh(mut p: Unpacker) -> Mesh {
         let shape = p.count()
         let bend = p.count()
         mesh.faces.push(Face {
-            corner, across, up, quad: kind >> 16 == 1
+            corner, across, up, quad: (kind & (1u64 << 16)) != 0
             paint: Paint {
-                colour, finish: Finish.of(kind & 255), layer: Layer.of((kind >> 8) & 255)
+                colour, finish: Finish.of(kind & 255), layer: Layer.of((kind >> 8) & 255), sampling: Sampling.of(kind >> 17)
                 room: if room == 0 { .None } else { .Some((room - 1).to_u16()) }
                 shape: if shape == 0 { .None } else { .Some((shape - 1).to_u32()) }
                 bend: if bend == 0 { .None } else { .Some((bend - 1).to_u32()) }

@@ -16,7 +16,11 @@ fn Builder.wall_devices(mut b: Builder, room: house.Space, points: [house.Electr
         } else if e.kind == .Board {
             b.block(-0.44, 0.0, -0.62, 0.88, 0.12, 1.24, WHITE)
             b.block(-0.39, 0.12, -0.55, 0.78, 0.02, 1.1, WINDOW_FRAME)
-        } else if locale == .India { b.switchboard(e.kind) } else { b.wall_plate(e.kind) }
+        } else {
+            let first = b.mesh.faces.len()
+            if locale == .India { b.switchboard(e.kind) } else { b.wall_plate(e.kind) }
+            for index in first..b.mesh.faces.len() { b.mesh.faces[index].paint.sampling = .SwitchPlate }
+        }
     }
 }
 
@@ -175,13 +179,16 @@ fn Builder.downlight(mut b: Builder, x: f64, y: f64) {
     let ceiling = b.ceiling_height()
     let trim = b.paint(WINDOW_FRAME)
     let bulb = b.paint(skin(0xfff4d5, .Lamp))
-    let center = b.at.put(x, y, ceiling - 0.025)
+    trim.sampling = .Bezel
+    bulb.sampling = .Lens
+    let center = b.at.put(x, y, ceiling - 0.011)
     let outer = b.at.put(x + 0.24, y, ceiling)
-    let inner = b.at.put(x + 0.18, y, ceiling - 0.025)
-    for i in 1..13u64 {
-        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.TAU / 12.0)
+    let inner = b.at.put(x + 0.18, y, ceiling - 0.011)
+    let segments = 32u64
+    for i in 1..segments + 1 {
+        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * std.f64.TAU / segments.to_f64())
         let edge = b.at.put(x + 0.24 * cosine, y + 0.24 * sine, ceiling)
-        let lens = b.at.put(x + 0.18 * cosine, y + 0.18 * sine, ceiling - 0.025)
+        let lens = b.at.put(x + 0.18 * cosine, y + 0.18 * sine, ceiling - 0.011)
         b.mesh.quad(outer, edge, lens, inner, trim)
         b.mesh.triangle(center, inner, lens, bulb)
         outer = edge

@@ -5,11 +5,13 @@ pub const KERNELS: str = r#"#include <metal_stdlib>
 using namespace metal;
 using namespace metal::raytracing;
 
+constant uint samplingMask = 3u << 13, plateSample = 3u << 13;
+constant uint horizontalTrim = 0x04000000u, verticalTrim = 0x08000000u, plateBoundary = 0x20000000u;
 constant uint horizontalBoundary = 0x40000000u, verticalBoundary = 0x80000000u;
 constant uint noNormal = 0x80008000, bentBit = 0x80000;
 constant uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 constant uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
-constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x3fffffff;
+constant uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
 constant float sharedPlane = 0.0005;
 constant uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024;
 constant uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;
@@ -122,7 +124,7 @@ template<typename U> U hash(U a, U b) {
 }
 inline uint hash(int a, int b) { return hash(as_type<uint>(a), as_type<uint>(b)); }
 
-struct Hit { float distance; uint face; };
+struct Hit { float distance; uint face, sampling; };
 
 struct Search { device const uint2 *tags; device const Skin *skins; device const uchar *patterns; uint plain, skip; };
 
@@ -158,12 +160,13 @@ inline bool cast(World w, primitive_acceleration_structure part, device const ui
     auto found = rays.intersect(ray(from, along, 0, limit), part, w.stops, search);
     if (found.type != intersection_type::triangle) return false;
     if (any) return true;
-    hit = {found.distance, uppermost(w.v, overlays, tags[found.geometry_id * plain + found.primitive_id], from + along * found.distance, along, skip)};
+    uint2 tag = tags[found.geometry_id * plain + found.primitive_id];
+    hit = {found.distance, uppermost(w.v, overlays, tag, from + along * found.distance, along, skip), (tag.y >> 15) & samplingMask};
     return true;
 }
 
 inline Hit nearest(World w, float3 from, float3 along, float limit, uint skip) {
-    Hit hit = {limit, nothing};
+    Hit hit = {limit, nothing, 0};
     cast(w, w.fixed, w.v.tags, w.v.overlays, w.v.plain, from, along, limit, skip, false, hit);
     if (w.v.flags & moves) cast(w, w.moving, w.v.movingTags, w.v.movingOverlays, w.v.movingPlain, from, along, hit.distance + sharedPlane, skip, false, hit);
     return hit;
@@ -1148,7 +1151,7 @@ template<bool live> void store(constant View &v, uint i, Pixel x, bool first) {
         bool glossy = any(x.shine.xyz > 0), open = any(x.open.xyz > 0);
         liveRow(v, 0)[i] = joined(x.sharp.xyz);
         liveRow(v, 1)[i] = joined(x.cover.xyz);
-        liveRow(v, 2)[i] = uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 170 + 0.5) << 6 | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
+        liveRow(v, 2)[i] = uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | ((v.flags & fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 3.0) * 170 + 0.5f) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | uint(as_type<ushort>(half(x.place.w))) << 16;
         if (glossy) liveRow(v, 3)[i] = joined(x.shine.xyz);
         else if (x.beyond > 0) liveRow(v, 3)[i] = as_type<uint>(x.beyond);
         if (open) liveRow(v, 4)[i] = joined(x.open.xyz);
@@ -1401,7 +1404,7 @@ template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, f
     float travelled = 0;
     bool paned = false;
     for (uint bounce = 0; bounce < 6; ++bounce) {
-        Hit hit = nearest(w, r.from, r.along, 5000, skip | canopyFace);
+        Hit hit = live && s.first && bounce == 0 && (v.flags & fan) ? ((device const Hit *)v.places)[pixel.y * v.eye.size.x + pixel.x] : nearest(w, r.from, r.along, 5000, skip | canopyFace);
         if (hit.face == nothing) return backdrop<live>(w, s, x, r.from, r.along, bounce, through, light, skip);
         travelled += hit.distance;
         Skin skin = v.skins[hit.face];
@@ -1440,6 +1443,8 @@ template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, f
             through *= float3(0.86, 0.88, 0.88);
             r = {nudge(p, geometric), metal::reflect(r.along, m.normal)};
         } else {
+            if (live && s.first && (v.flags & fan) && bounce == 0 &&
+                (hit.sampling != plateSample || travelled >= v.eye.scale * 0.0025)) x.lean = hit.sampling;
             return lightUp<live>(w, s, x, {p, geometric, view, facing, m, skin.link & 0xfff, finish == Lamp, skip, through, light, travelled}, shift - 0.5);
         }
     }
@@ -1478,6 +1483,13 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
         x = one;
     }
     store<false>(v, i, x, fresh);
+}
+
+[[kernel]] void findSurface(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
+    Ray r = sight(v, float2(at) + v.jitter);
+    uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
+    Hit hit = nearest({v, fixed, moving, stops}, r.from, r.along, 5000, skip | canopyFace);
+    ((device Hit *)v.places)[at.y * v.eye.size.x + at.x] = hit;
 }
 
 [[kernel]] void exposeLive(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
@@ -1549,14 +1561,23 @@ inline bool differs(float3 n, float near, float before, float3 m, float far, flo
 
 inline float farOf(uint state) { return as_type<half>(ushort(state >> 16)); }
 
-inline uint boundaryMask(constant View &v, uint2 at) {
-    uint i = at.y * v.eye.size.x + at.x;
+inline uint edgeMask(constant View &v, uint i, uint state, uint2 at, uint count) {
+    uint kind = (v.flags & fan) ? state & samplingMask : 0u;
+    if (kind == plateSample) return plateBoundary;
+    if (count != 1) return 0;
     v.leans[i] = 0;
-    float depth = farOf(liveRow(v, 2)[i]);
-    float tolerance = v.flags & fan ? max(0.02, depth * 0.014) : 0.5;
+    float depth = farOf(state);
+    float tolerance = (v.flags & fan) ? max(0.02, depth * 0.014) : 0.5;
     uint mask = 0;
-    if (at.x + 1 < v.eye.size.x && abs(depth - farOf(liveRow(v, 2)[i + 1])) > tolerance) mask |= horizontalBoundary;
-    if (at.y + 1 < v.eye.size.y && abs(depth - farOf(liveRow(v, 2)[i + v.eye.size.x])) > tolerance) mask |= verticalBoundary;
+    for (uint axis = 0; axis < 2; ++axis) {
+        if (at[axis] + 1 >= v.eye.size[axis]) continue;
+        uint j = i + (axis == 0 ? 1 : v.eye.size.x);
+        uint other = liveRow(v, 2)[j];
+        uint next = (v.flags & fan) ? other & samplingMask : 0u;
+        if (next == plateSample) continue;
+        if (kind != next) mask |= axis == 0 ? horizontalTrim | horizontalBoundary : verticalTrim | verticalBoundary;
+        else if (abs(depth - farOf(other)) > tolerance) mask |= axis == 0 ? horizontalBoundary : verticalBoundary;
+    }
     return mask;
 }
 
@@ -1564,7 +1585,7 @@ inline uint boundaryMask(constant View &v, uint2 at) {
     device const uint *sharp = liveRow(v, 0), *cover = liveRow(v, 1), *state = liveRow(v, 2);
     int2 size = int2(v.eye.size);
     uint i = at.y * size.x + at.x;
-    uint mask = t.count == 0 ? 0 : boundaryMask(v, at);
+    uint mask = edgeMask(v, i, state[i], at, t.count);
     bool edge = mask != 0;
     if (t.count == 0) {
         float3 normal = unpacked(v.normals[i]);
@@ -1590,7 +1611,7 @@ inline uint boundaryMask(constant View &v, uint2 at) {
     v.desk->groups[2] = 1;
 }
 
-inline uint boundaryPosition(World w, uint2 at, uint i, uint axis) {
+inline uint boundaryPosition(World w, uint2 at, uint i, uint axis, bool trim) {
     constant View &v = w.v;
     uint j = i + (axis == 0 ? 1 : v.eye.size.x);
     float a = farOf(liveRow(v, 2)[i]), b = farOf(liveRow(v, 2)[j]);
@@ -1599,12 +1620,16 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis) {
     if (b < 0) b = 5000;
     float limit = 0.5 * (a + b);
     float fraction = 0.5, stepSize = 0.25;
-    for (uint k = 0; k < 2; ++k) {
+    for (uint k = 0; k < (trim ? 3u : 2u); ++k) {
         pos[axis] = float(at[axis]) + v.jitter[axis] + fraction;
         Ray r = sight(v, pos);
         uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
-        bool front = blocked(w, r.from, r.along, limit, skip | canopyFace | glassFace);
-        fraction += (front == (a < b)) ? stepSize : -stepSize;
+        bool front;
+        if (trim) {
+            Hit other = nearest(w, r.from, r.along, 5000, skip | canopyFace);
+            front = other.sampling == (liveRow(v, 2)[i] & samplingMask);
+        } else front = blocked(w, r.from, r.along, limit, skip | canopyFace | glassFace) == (a < b);
+        fraction += front ? stepSize : -stepSize;
         stepSize *= 0.5;
     }
     return uint(fraction * 256);
@@ -1612,21 +1637,34 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis) {
 
 [[kernel]] void refineEdges(SCENE, WORLD, uint k [[thread_position_in_grid]]) {
     if (k >= atomic_load_explicit(&v.desk->edges, memory_order_relaxed)) return;
-    uint entry = v.edges[k], i = entry & ~(horizontalBoundary | verticalBoundary);
+    uint entry = v.edges[k], i = entry & ~(horizontalBoundary | verticalBoundary | horizontalTrim | verticalTrim | plateBoundary);
     uint2 at = uint2(i % v.eye.size.x, i / v.eye.size.x);
-    if (entry != i) {
-        uint x = (entry & horizontalBoundary) != 0 ? boundaryPosition({v, fixed, moving, stops}, at, i, 0) : 0;
-        uint y = (entry & verticalBoundary) != 0 ? boundaryPosition({v, fixed, moving, stops}, at, i, 1) : 0;
-        v.leans[i] = x | (y << 8);
+    if ((entry & (horizontalBoundary | verticalBoundary)) != 0) {
+        uint x = (entry & horizontalBoundary) != 0 ? boundaryPosition({v, fixed, moving, stops}, at, i, 0, (entry & horizontalTrim) != 0) : 0;
+        uint y = (entry & verticalBoundary) != 0 ? boundaryPosition({v, fixed, moving, stops}, at, i, 1, (entry & verticalTrim) != 0) : 0;
+        v.leans[i] = x | (y << 8) | (entry & (horizontalTrim | verticalTrim));
         return;
     }
     Pixel x = load<true>(v, i);
     float4 sharp = 0, cover = 0, shine = 0, open = 0;
     float total = 0;
-    for (uint turn = 0; turn < 3; ++turn) {
-        if (turn > 0) {
-            x.sharp = x.cover = x.shine = x.open = 0;
-            look<true>({v, fixed, moving, stops}, {}, x, at, fract(v.jitter + float2(0.33, 0.66) * turn));
+    bool plate = (entry & plateBoundary) != 0;
+    float pitch = max(v.by, 0.5f);
+    float2 origin = (ceil(float2(at) / pitch - 0.5f) + 0.5f) * pitch - float2(at);
+    uint2 span = uint2(origin + pitch < 1.0) + 1;
+    uint cells = span.x * span.y;
+    float4 values = float4(0);
+    for (uint turn = 0; turn < (plate ? cells * 3 : 3u); ++turn) {
+        if (turn > 0 || plate) {
+            x.sharp = x.cover = x.shine = x.open = float4(0);
+            float2 point;
+            if (plate) {
+                uint cell = turn / 3;
+                float2 shift = turn % 3 == 0 ? float2(-0.3333, -0.3333) : turn % 3 == 1 ? float2(0.0, 0.3333) : float2(0.3333, 0.0);
+                point = origin + pitch * (float2(cell % span.x, cell / span.x) + shift);
+            } else point = fract(v.jitter + float2(0.33, 0.66) * turn);
+            look<true>({v, fixed, moving, stops}, {}, x, at, point);
+            if (plate) values[turn / 3] += min(1.0, pow(luminance(x.cover.xyz + x.shine.xyz + x.sharp.xyz * v.desk->exposure), 0.6));
         }
         float weight = rangeWeight(v.desk->exposure * luminance(x.sharp.xyz + x.open.xyz));
         sharp += x.sharp * weight;
@@ -1635,12 +1673,21 @@ inline uint boundaryPosition(World w, uint2 at, uint i, uint axis) {
         open += x.open * weight;
         total += weight;
     }
-    total = 3 / total;
+    total = (plate ? 1.0 : 3.0) / total;
     x.sharp = sharp * total;
     x.cover = cover * total;
     x.shine = shine * total;
     x.open = open * total;
+    if (plate) x.lean = 0;
     store<true>(v, i, x, false);
+    if (plate && v.by < 1 && !any(x.open.xyz > 0)) {
+        float mean = dot(values, float4(1)) / cells;
+        float4 gains = values / max(mean, 0.001f);
+        if (span.x == 1) gains = gains.xxyy;
+        if (span.y == 1) gains = gains.xyxy;
+        liveRow(v, 4)[i] = pack_float_to_unorm4x8(clamp(gains * 0.4, 0.0, 1.0));
+        liveRow(v, 2)[i] |= plateSample;
+    }
 }
 
 [[kernel]] void findContact(SCENE, uint2 at [[thread_position_in_grid]]) {
@@ -1948,10 +1995,13 @@ template [[host_name("composeLive")]] [[kernel]] void compose<true>(SCENE, uint2
     float4 sum = 0;
     float total = 0;
     int2 along = t.step ? int2(0, 1) : int2(1, 0);
-    for (int i = -9; i <= 9; ++i) {
+    float radius = (v.flags & fan) && v.coarse > 1 ? clamp(v.by, 0.25, 1.0) : 1.0;
+    int reach = int(ceil(9 * radius));
+    float scale = -0.035 / (radius * radius);
+    for (int i = -reach; i <= reach; ++i) {
         int2 u = int2(at) + along * i;
         if (any(u < 0) || any(u >= int2(size))) continue;
-        float weight = exp(i * i * -0.035);
+        float weight = exp(i * i * scale);
         sum += float4(t.from[u.y * size.x + u.x]) * weight;
         total += weight;
     }
@@ -2082,7 +2132,10 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
 [[kernel]] void resolve(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
     device const uint *from = (device const uint *)t.from, *states = liveRow(v, 2);
     float2 center = (float2(at) + 0.5) * v.by;
-    if (t.first && turnPixel(v, t, at, size, center)) return;
+    uint2 near = min(uint2(center), v.eye.size - 1);
+    uint own = near.y * v.eye.size.x + near.x, state = states[own];
+    bool plate = (v.flags & fan) && (state & samplingMask) == plateSample;
+    if (!plate && t.first && turnPixel(v, t, at, size, center)) return;
     int2 base = int2(floor(center - v.jitter)), last = int2(v.eye.size) - 1;
     float4 corners[4];
     float4 sum = 0, mean = 0, square = 0, around = 0, low = 1, high = -1;
@@ -2121,9 +2174,23 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
         return;
     }
     sum /= total;
-    if (t.step != 0 && all(base >= 0) && all(base < last)) {
+    bool trim = false;
+    if (plate) {
+        float2 f = center - float2(near);
+        uint cell = uint(f.x >= 0.5f) + 2 * uint(f.y >= 0.5f);
+        float4 gains = unpack_unorm4x8_to_float(liveRow(v, 4)[own]);
+        sum = split(unpack_unorm4x8_to_float(from[own]));
+        sum.xyz *= gains[cell] * 2.5;
+        low = min(low, sum);
+        high = max(high, sum);
+        trust = 1;
+    } else if (t.step != 0 && all(base >= 0) && all(base < last)) {
         uint i = uint(base.y) * v.eye.size.x + uint(base.x);
-        uint start = v.leans[i], right = v.leans[i + 1] >> 8, bottom = v.leans[i + v.eye.size.x] & 255u;
+        uint start = v.leans[i], right = v.leans[i + 1], bottom = v.leans[i + v.eye.size.x];
+        trim = ((start | right | bottom) & (horizontalTrim | verticalTrim)) != 0;
+        start &= 65535;
+        right = (right >> 8) & 255;
+        bottom &= 255;
         if ((start | right | bottom) != 0) {
             float2 f = center - v.jitter - float2(base);
             float2 first = float2(start & 255u, start >> 8) / 256.0, second = float2(bottom, right) / 256.0;
@@ -2148,8 +2215,6 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     float weight = 0;
     if (v.held > 0) {
         float over = recall(v, float2(at) + 0.5 + movedFrom(v, leading, leading.y * v.eye.size.x + leading.x, far), mean, spread, held, weight);
-        uint2 near = min(uint2(center), v.eye.size - 1);
-        uint own = near.y * v.eye.size.x + near.x, state = states[own];
         if ((state & 0x8000) && abs(farOf(state) - far) < 0.02 * far) {
             float4 other = mean;
             float share = 0, beyond = recall(v, float2(at) + 0.5 + movedFrom(v, near, own, farOf(state) + as_type<float>(liveRow(v, 3)[own])), mean, spread, other, share);
@@ -2161,8 +2226,8 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
         }
         if (over > 1.6) held = mean + (held - mean) * 1.6 / over;
     }
-    weight = min(weight, t.step != 0 ? 1.0 : 1.2);
-    float amount = t.step != 0 ? 0.6 : sharpening;
+    weight = min(weight, trim ? 0.25 : plate ? 0.33 : t.step != 0 ? 1.0 : 1.2);
+    float amount = trim ? 0 : plate ? 0.24 : t.step != 0 ? 0.6 : sharpening;
     float4 whole = (held * weight + sum * trust) / (weight + trust), c = saturate(joinedAgain(whole)), crisp = clamp(whole + (whole - around / wide) * amount, min(low, whole), max(high, whole));
     uint o = at.y * size.x + at.x;
     v.fresh[2 * o] = pack_float_to_unorm2x16(c.xy);

@@ -262,7 +262,7 @@ void store(uint i, Pixel x, bool first) {
         bool glossy = most3(x.shine.xyz) > 0, open = most3(x.open.xyz) > 0;
         setLiveWord(0, i, joined(x.sharp.xyz));
         setLiveWord(1, i, joined(x.cover.xyz));
-        setLiveWord(2, i, uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | uint(min(x.open.w, 3.0) * 170 + 0.5) << 6 | (x.beyond > 0 && !glossy ? 0x8000 : 0) | (packHalf2x16(vec2(x.place.w)) & 0xffff) << 16);
+        setLiveWord(2, i, uint(x.sharp.w + 0.5) | uint(x.cover.w + 0.5) << 2 | uint(glossy) << 4 | uint(open) << 5 | (has(fan) ? (first ? x.lean : 0u) : uint(min(x.open.w, 3.0) * 170 + 0.5) << 6) | (x.beyond > 0 && !glossy ? 0x8000 : 0) | (packHalf2x16(vec2(x.place.w)) & 0xffff) << 16);
         if (glossy) setLiveWord(3, i, joined(x.shine.xyz));
         else if (x.beyond > 0) setLiveWord(3, i, floatBitsToUint(x.beyond));
         if (open) setLiveWord(4, i, joined(x.open.xyz));
@@ -549,6 +549,8 @@ void look(Moment s, inout Pixel x, uvec2 pixel, vec2 shift) {
             through *= vec3(0.86, 0.88, 0.88);
             r = Ray(nudge(p, geometric), reflect(r.along, m.normal));
         } else {
+            if (live && s.first && has(fan) && bounce == 0 &&
+                (hit.sampling != plateSample || travelled >= v.eye.scale * 0.0025)) x.lean = hit.sampling;
             lightUp(s, x, Spot(p, geometric, view, facing, m, skin.link & 0xfff, finish == Lamp, skip, through, light, travelled), shift - 0.5);
             return;
         }
@@ -599,7 +601,7 @@ void exposeLivePixel(uvec2 at) {
     store(at.y * v.eye.size.x + at.x, x, true);
 }
 
-uint boundaryPosition(uvec2 at, uint i, uint axis) {
+uint boundaryPosition(uvec2 at, uint i, uint axis, bool trim) {
     uint j = i + (axis == 0 ? 1 : v.eye.size.x);
     float a = farOf(liveWord(2, i)), b = farOf(liveWord(2, j));
     vec2 pos = vec2(at) + v.jitter;
@@ -607,12 +609,16 @@ uint boundaryPosition(uvec2 at, uint i, uint axis) {
     if (b < 0) b = 5000;
     float limit = 0.5 * (a + b);
     float fraction = 0.5, stepSize = 0.25;
-    for (uint k = 0; k < 2; ++k) {
+    for (uint k = 0; k < (trim ? 3u : 2u); ++k) {
         pos[axis] = float(at[axis]) + v.jitter[axis] + fraction;
         Ray r = sight(pos);
         uint skip = throughShaft(r.from, r.along) ? 0 : shaftFace;
-        bool front = blocked(r.from, r.along, limit, skip | canopyFace | glassFace);
-        fraction += (front == (a < b)) ? stepSize : -stepSize;
+        bool front;
+        if (trim) {
+            Hit other = nearest(r.from, r.along, 5000, skip | canopyFace);
+            front = other.sampling == (liveWord(2, i) & samplingMask);
+        } else front = blocked(r.from, r.along, limit, skip | canopyFace | glassFace) == (a < b);
+        fraction += front ? stepSize : -stepSize;
         stepSize *= 0.5;
     }
     return uint(fraction * 256);
@@ -620,22 +626,35 @@ uint boundaryPosition(uvec2 at, uint i, uint axis) {
 
 void refineEdge(uint k) {
     if (k >= v.desk.edges) return;
-    uint entry = v.edges.at[k], i = entry & ~(horizontalBoundary | verticalBoundary);
+    uint entry = v.edges.at[k], i = entry & ~(horizontalBoundary | verticalBoundary | horizontalTrim | verticalTrim | plateBoundary);
     uvec2 at = uvec2(i % v.eye.size.x, i / v.eye.size.x);
-    if (entry != i) {
-        uint x = (entry & horizontalBoundary) != 0 ? boundaryPosition(at, i, 0) : 0;
-        uint y = (entry & verticalBoundary) != 0 ? boundaryPosition(at, i, 1) : 0;
-        v.leans.at[i] = x | (y << 8);
+    if ((entry & (horizontalBoundary | verticalBoundary)) != 0) {
+        uint x = (entry & horizontalBoundary) != 0 ? boundaryPosition(at, i, 0, (entry & horizontalTrim) != 0) : 0;
+        uint y = (entry & verticalBoundary) != 0 ? boundaryPosition(at, i, 1, (entry & verticalTrim) != 0) : 0;
+        v.leans.at[i] = x | (y << 8) | (entry & (horizontalTrim | verticalTrim));
         return;
     }
     Pixel x = load(i);
     Moment s = Moment(false, false, 0, vec2(0), vec2(0), vec2(0), vec2(0));
     vec4 sharp = vec4(0), cover = vec4(0), shine = vec4(0), open = vec4(0);
     float total = 0;
-    for (uint turn = 0; turn < 3; ++turn) {
-        if (turn > 0) {
+    bool plate = (entry & plateBoundary) != 0;
+    float pitch = max(v.by, 0.5);
+    vec2 origin = (ceil(vec2(at) / pitch - 0.5) + 0.5) * pitch - vec2(at);
+    uvec2 span = uvec2(lessThan(origin + pitch, vec2(1))) + 1;
+    uint cells = span.x * span.y;
+    vec4 values = vec4(0);
+    for (uint turn = 0; turn < (plate ? cells * 3 : 3u); ++turn) {
+        if (turn > 0 || plate) {
             x.sharp = x.cover = x.shine = x.open = vec4(0);
-            look(s, x, at, fract(v.jitter + vec2(0.33, 0.66) * turn));
+            vec2 point;
+            if (plate) {
+                uint cell = turn / 3;
+                vec2 shift = turn % 3 == 0 ? vec2(-0.3333, -0.3333) : turn % 3 == 1 ? vec2(0.0, 0.3333) : vec2(0.3333, 0.0);
+                point = origin + pitch * (vec2(cell % span.x, cell / span.x) + shift);
+            } else point = fract(v.jitter + vec2(0.33, 0.66) * turn);
+            look(s, x, at, point);
+            if (plate) values[turn / 3] += min(1.0, pow(luminance(x.cover.xyz + x.shine.xyz + x.sharp.xyz * v.desk.exposure), 0.6));
         }
         float weight = rangeWeight(v.desk.exposure * luminance(x.sharp.xyz + x.open.xyz));
         sharp += x.sharp * weight;
@@ -644,12 +663,21 @@ void refineEdge(uint k) {
         open += x.open * weight;
         total += weight;
     }
-    total = 3 / total;
+    total = (plate ? 1.0 : 3.0) / total;
     x.sharp = sharp * total;
     x.cover = cover * total;
     x.shine = shine * total;
     x.open = open * total;
+    if (plate) x.lean = 0;
     store(i, x, false);
+    if (plate && v.by < 1 && most3(x.open.xyz) == 0) {
+        float mean = dot(values, vec4(1)) / cells;
+        vec4 gains = values / max(mean, 0.001);
+        if (span.x == 1) gains = gains.xxyy;
+        if (span.y == 1) gains = gains.xyxy;
+        setLiveWord(4, i, packUnorm4x8(clamp(gains * 0.4, 0.0, 1.0)));
+        setLiveWord(2, i, liveWord(2, i) | plateSample);
+    }
 }
 
 void gatherCell(uvec2 at) {

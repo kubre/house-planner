@@ -10,11 +10,13 @@ const uint sampleLight = 10, sampleLightLive = 11, balanceLight = 12, sortLight 
 const uint findGlow = 17, blurGlow = 18, develop = 19, resolve = 20, findContact = 21;
 const bool live = kernel == exposeLive || kernel == refineEdges || kernel == gatherLight || kernel == sampleLightLive || kernel == composeLive;
 
+const uint samplingMask = 3u << 13, plateSample = 3u << 13;
+const uint horizontalTrim = 0x04000000u, verticalTrim = 0x08000000u, plateBoundary = 0x20000000u;
 const uint horizontalBoundary = 0x40000000u, verticalBoundary = 0x80000000u;
 const uint noNormal = 0x80008000, bentBit = 0x80000;
 const uint nothing = 0xffffffff, nowhere = 0xfff, faceMask = 0x03ffffff;
 const uint leafFace = 0x08000000, shaftFace = 0x10000000, canopyFace = 0x20000000, glassFace = 0x40000000, lampFace = 0x80000000, tintedFace = 0x04000000, clearFaces = glassFace | tintedFace;
-const uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x3fffffff;
+const uint secondHalf = 0x80000000, covered = 0x40000000, overlayMask = 0x0fffffff;
 const float sharedPlane = 0.0005;
 const uint fan = 1, studio = 2, indoors = 4, ceilings = 8, overhead = 16, sunny = 32, night = 64, sunset = 128, moves = 256, pastFan = 512, lit = 1024;
 const uint ceilingLamp = 0, roomLamp = 1, openWindow = 2, porchLamp = 3;

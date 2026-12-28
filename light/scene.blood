@@ -12,6 +12,9 @@ pub enum Finish {
 pub enum Layer { Visible, Shaft, Canopy }
 
 @derive(Copy, Eq, std.Enum)
+pub enum Sampling { Standard, Bezel, Lens, SwitchPlate }
+
+@derive(Copy, Eq, std.Enum)
 pub enum Hour { Day, Sunset, Night }
 
 @derive(Copy, Eq, std.Enum)
@@ -22,6 +25,7 @@ pub struct Paint {
     pub colour: u32
     pub finish: Finish = .Plain
     pub layer: Layer = .Visible
+    pub sampling: Sampling = .Standard
     pub room: Option<u16> = .None
     pub shape: Option<u32> = .None
     pub bend: Option<u32> = .None

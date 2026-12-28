@@ -30,27 +30,37 @@ bool isEdge(uvec2 at) {
     return false;
 }
 
-uint boundaryMask(uvec2 at) {
-    uint i = at.y * v.eye.size.x + at.x;
+uint edgeMask(uint i, uint state, uvec2 at, uint count) {
+    uint kind = has(fan) ? state & samplingMask : 0u;
+    if (kind == plateSample) return plateBoundary;
+    if (count != 1) return 0;
     v.leans.at[i] = 0;
-    float depth = farOf(liveWord(2, i));
+    float depth = farOf(state);
     float tolerance = has(fan) ? max(0.02, depth * 0.014) : 0.5;
     uint mask = 0;
-    if (at.x + 1 < v.eye.size.x && abs(depth - farOf(liveWord(2, i + 1))) > tolerance) mask |= horizontalBoundary;
-    if (at.y + 1 < v.eye.size.y && abs(depth - farOf(liveWord(2, i + v.eye.size.x))) > tolerance) mask |= verticalBoundary;
+    for (uint axis = 0; axis < 2; ++axis) {
+        if (at[axis] + 1 >= v.eye.size[axis]) continue;
+        uint j = i + (axis == 0 ? 1 : v.eye.size.x);
+        uint other = liveWord(2, j);
+        uint next = has(fan) ? other & samplingMask : 0u;
+        if (next == plateSample) continue;
+        if (kind != next) mask |= axis == 0 ? horizontalTrim | horizontalBoundary : verticalTrim | verticalBoundary;
+        else if (abs(depth - farOf(other)) > tolerance) mask |= axis == 0 ? horizontalBoundary : verticalBoundary;
+    }
     return mask;
 }
 
 void findEdge(uvec2 at) {
     if (gl_LocalInvocationIndex == 0) found = 0;
     barrier();
-    uint mask = t.count != 0 && all(lessThan(at, threads)) ? boundaryMask(at) : 0;
-    bool edge = t.count == 0 ? isEdge(at) : mask != 0;
+    uint i = at.y * v.eye.size.x + at.x;
+    uint mask = all(lessThan(at, threads)) ? edgeMask(i, liveWord(2, i), at, t.count) : 0;
+    bool edge = mask != 0 || (t.count == 0 && isEdge(at));
     uint place = edge ? atomicAdd(found, 1u) : 0;
     barrier();
     if (gl_LocalInvocationIndex == 0) first = found == 0 ? 0 : atomicAdd(v.desk.edges, found);
     barrier();
-    if (edge) v.edges.at[first + place] = (at.y * v.eye.size.x + at.x) | mask;
+    if (edge) v.edges.at[first + place] = i | mask;
 }
 
 void settlePixel(uvec2 at) {
@@ -346,10 +356,13 @@ void blurGlowAt(uvec2 at) {
     vec4 sum = vec4(0);
     float total = 0;
     ivec2 along = t.step != 0 ? ivec2(0, 1) : ivec2(1, 0);
-    for (int i = -9; i <= 9; ++i) {
+    float radius = has(fan) && v.coarse > 1 ? clamp(v.by, 0.25, 1.0) : 1.0;
+    int reach = int(ceil(9 * radius));
+    float scale = -0.035 / (radius * radius);
+    for (int i = -reach; i <= reach; ++i) {
         ivec2 u = ivec2(at) + along * i;
         if (any(lessThan(u, ivec2(0))) || any(greaterThanEqual(u, ivec2(threads)))) continue;
-        float weight = exp(i * i * -0.035);
+        float weight = exp(i * i * scale);
         sum += vec4(Lights(t.from).at[uint(u.y) * threads.x + uint(u.x)]) * weight;
         total += weight;
     }
@@ -481,7 +494,10 @@ bool turnPixel(uvec2 at, vec2 center) {
 
 void resolvePixel(uvec2 at) {
     vec2 center = (vec2(at) + 0.5) * v.by;
-    if (t.first != 0 && turnPixel(at, center)) return;
+    uvec2 near = min(uvec2(center), v.eye.size - 1);
+    uint own = near.y * v.eye.size.x + near.x, state = liveWord(2, own);
+    bool plate = has(fan) && (state & samplingMask) == plateSample;
+    if (!plate && t.first != 0 && turnPixel(at, center)) return;
     ivec2 base = ivec2(floor(center - v.jitter)), last = ivec2(v.eye.size) - 1;
     vec4 corners[4];
     vec4 sum = vec4(0), mean = vec4(0), square = vec4(0), around = vec4(0), low = vec4(1), high = vec4(-1);
@@ -521,9 +537,23 @@ void resolvePixel(uvec2 at) {
         return;
     }
     sum /= total;
-    if (t.step != 0 && all(greaterThanEqual(base, ivec2(0))) && all(lessThan(base, last))) {
+    bool trim = false;
+    if (plate) {
+        vec2 f = center - vec2(near);
+        uint cell = uint(f.x >= 0.5) + 2 * uint(f.y >= 0.5);
+        vec4 gains = unpackUnorm4x8(liveWord(4, own));
+        sum = split(unpackUnorm4x8(t.from.at[own]));
+        sum.xyz *= gains[cell] * 2.5;
+        low = min(low, sum);
+        high = max(high, sum);
+        trust = 1;
+    } else if (t.step != 0 && all(greaterThanEqual(base, ivec2(0))) && all(lessThan(base, last))) {
         uint i = uint(base.y) * v.eye.size.x + uint(base.x);
-        uint start = v.leans.at[i], right = v.leans.at[i + 1] >> 8, bottom = v.leans.at[i + v.eye.size.x] & 255u;
+        uint start = v.leans.at[i], right = v.leans.at[i + 1], bottom = v.leans.at[i + v.eye.size.x];
+        trim = ((start | right | bottom) & (horizontalTrim | verticalTrim)) != 0;
+        start &= 65535;
+        right = (right >> 8) & 255;
+        bottom &= 255;
         if ((start | right | bottom) != 0) {
             vec2 f = center - v.jitter - vec2(base);
             vec2 first = vec2(start & 255u, start >> 8) / 256.0, second = vec2(bottom, right) / 256.0;
@@ -548,8 +578,6 @@ void resolvePixel(uvec2 at) {
     float weight = 0;
     if (v.held > 0) {
         float over = recall(vec2(at) + 0.5 + movedFrom(leading, leading.y * v.eye.size.x + leading.x, far), mean, spread, held, weight);
-        uvec2 near = min(uvec2(center), v.eye.size - 1);
-        uint own = near.y * v.eye.size.x + near.x, state = liveWord(2, own);
         if ((state & 0x8000) != 0 && abs(farOf(state) - far) < 0.02 * far) {
             vec4 other = mean;
             float share = 0, beyond = recall(vec2(at) + 0.5 + movedFrom(near, own, farOf(state) + uintBitsToFloat(liveWord(3, own))), mean, spread, other, share);
@@ -561,8 +589,8 @@ void resolvePixel(uvec2 at) {
         }
         if (over > 1.6) held = mean + (held - mean) * 1.6 / over;
     }
-    weight = min(weight, t.step != 0 ? 1.0 : 1.2);
-    float amount = t.step != 0 ? 0.6 : sharpening;
+    weight = min(weight, trim ? 0.25 : plate ? 0.33 : t.step != 0 ? 1.0 : 1.2);
+    float amount = trim ? 0 : plate ? 0.24 : t.step != 0 ? 0.6 : sharpening;
     vec4 whole = (held * weight + sum * trust) / (weight + trust), c = clamp(joinedAgain(whole), 0, 1), crisp = clamp(whole + (whole - around / wide) * amount, min(low, whole), max(high, whole));
     uint o = at.y * threads.x + at.x;
     v.fresh.at[2 * o] = packUnorm2x16(c.xy);

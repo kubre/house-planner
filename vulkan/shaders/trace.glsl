@@ -3,7 +3,7 @@ layout(set = 0, binding = 3) uniform accelerationStructureEXT moving;
 
 rayQueryEXT query;
 
-struct Hit { float distance; uint face; };
+struct Hit { float distance; uint face, sampling; };
 
 bool stops(uvec2 tag, vec2 at, vec3 along, uint skip) {
     if ((tag.x & skip) != 0) return false;
@@ -48,11 +48,12 @@ void approach(bool part, vec3 from, vec3 along, float limit, uint skip, inout Hi
     if (!strikes(part, from, along, limit, skip, gl_RayFlagsNoneEXT)) return;
     float far = rayQueryGetIntersectionTEXT(query, true);
     uint index = (part ? v.movingPlain : v.plain) * uint(rayQueryGetIntersectionGeometryIndexEXT(query, true)) + uint(rayQueryGetIntersectionPrimitiveIndexEXT(query, true));
-    hit = Hit(far, uppermost(part ? v.movingOverlays : v.overlays, tagOf(part, index), from + along * far, along, skip));
+    uvec2 tag = tagOf(part, index);
+    hit = Hit(far, uppermost(part ? v.movingOverlays : v.overlays, tag, from + along * far, along, skip), (tag.y >> 15) & samplingMask);
 }
 
 Hit nearest(vec3 from, vec3 along, float limit, uint skip) {
-    Hit hit = Hit(limit, nothing);
+    Hit hit = Hit(limit, nothing, 0);
     approach(false, from, along, limit, skip, hit);
     if (has(moves)) approach(true, from, along, hit.distance + sharedPlane, skip, hit);
     return hit;
