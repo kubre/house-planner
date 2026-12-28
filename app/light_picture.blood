@@ -33,8 +33,12 @@ struct ShownPicture {
 }
 
 const LATE: f64 = 0.5
-const TURN_RESERVE: f32 = 0.6
+const TURN_RESERVE: f32 = 0.2
 const TURN_ACCEPT: f32 = 0.4
+const TURN_FRAMES: f32 = 3.0
+const TURN_REACH: f32 = 0.07
+const TURN_LEAD: f32 = 0.028
+const FAST_TURN: f32 = 0.016
 
 struct Awaited { plan: house.Plan, view: PictureView, since: f64 }
 
@@ -54,6 +58,7 @@ pub struct LightPicture {
     drawn: bool = true
     steady: bool = false
     moving: bool = false
+    turn: Turn = Turn {}
     waits: bool = false
     awaited: Option<Awaited> = .None
     outdated_since: Option<f64> = .None
@@ -153,6 +158,8 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     if p.modelled is .Some(m) && m.model.neighbours(m.plan, view.camera, mut p.neighbours) is .Some(mesh) { p.renderer.move_parts(move mesh) }
     p.steady = view.picture.scope is .Above { .. }
     p.moving = moving
+    let last = if p.view is .Some(v) && same_eye(v.camera, view.camera) { v.camera } else { view.camera }
+    p.turn = if moving { p.turn.followed(turn_between(last, view.camera)) } else { Turn {} }
     let next = view.viewport(scale)
     p.view = .Some(view)
     p.scale = scale
@@ -163,11 +170,13 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
                 if projection is .Some(_) || p.shown.projection is .Some(_) { p.shown.revision += 1 }
                 p.shown.projection = projection
                 p.shown.aim = .Some(next.camera)
-                if p.done && coverage > TURN_RESERVE && !settle { return }
+                let (_, left) = project_turn(p.shown.view, light.View { camera: turned(next.camera, p.turn, p.turn.frames(TURN_REACH)), ..next }, p.shown.image.width, p.shown.image.height)
+                if p.done && left > TURN_RESERVE && !settle { return }
             }
         }
         let stepping = suits && p.drawn && p.is_ready(view) && !same_eye(p.shown.view.camera, next.camera)
-        next.extend(if settle { .Medium } else if stepping { .Narrow } else { .Wide })
+        if !settle && !stepping { next.camera = turned(next.camera, p.turn, p.turn.frames(if p.turn.fast { 2.0 * TURN_LEAD } else { TURN_LEAD })) }
+        next.extend(if settle { .Medium } else if stepping { .Narrow } else if p.turn.fast { .Wide } else { .Medium })
     }
     if suits && p.drawn && !p.steady && !next.camera.perspective && p.renderer.reuse_pan(mut next, settle) { return }
     p.renderer.look(next, !p.steady, settle)
@@ -366,6 +375,31 @@ pub fn LightPicture.walk_to(p: LightPicture, mut walk: model.Walk, plan: house.P
 
 fn angular_distance(a: light.Camera, b: light.Camera) -> f32 {
     2.0 - a.sine * b.sine - a.cosine * b.cosine - a.rise * b.rise - a.run * b.run
+}
+
+@derive(Copy)
+struct Turn { yaw: f32 = 0.0, pitch: f32 = 0.0, fast: bool = false }
+
+fn Turn.speed(t: Turn) -> f32 { (t.yaw * t.yaw + t.pitch * t.pitch).sqrt() }
+
+fn Turn.frames(t: Turn, angle: f32) -> f32 { (angle / t.speed().at_least(1e-6)).at_most(TURN_FRAMES) }
+
+fn Turn.followed(t: Turn, by: Turn) -> Turn {
+    let next = Turn { yaw: (t.yaw + by.yaw) * 0.5, pitch: (t.pitch + by.pitch) * 0.5 }
+    next.fast = t.fast || by.speed() > FAST_TURN
+    next
+}
+
+fn turn_between(a: light.Camera, b: light.Camera) -> Turn {
+    Turn { yaw: b.sine * a.cosine - a.sine * b.cosine, pitch: b.rise * a.run - a.rise * b.run }
+}
+
+fn turned(c: light.Camera, turn: Turn, frames: f32) -> light.Camera {
+    let yaw = turn.yaw * frames
+    let pitch = turn.pitch * frames
+    let (s, k) = (yaw.sin(), yaw.cos())
+    let (u, v) = (pitch.sin(), pitch.cos())
+    light.Camera { sine: c.sine * k + c.cosine * s, cosine: c.cosine * k - c.sine * s, rise: c.rise * v + c.run * u, run: c.run * v - c.rise * u, ..c }
 }
 
 fn projected_column(a: light.Camera, b: light.Camera, x: f32, y: f32, z: f32) -> simd<f32, 4> {

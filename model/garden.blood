@@ -87,7 +87,7 @@ fn Builder.big_leaf(mut b: Builder, x: f64, y: f64, z: f64, size: f64, tone: u64
         let level = i.to_f64() / 8.0
         let angle = x * 1.9 + i.to_f64() * GOLDEN
         let root = at(x + angle.cos() * size * 0.1, y + angle.sin() * size * 0.1, z)
-        b.blade(root, Blade { size, angle, rise: 0.55 + 1.15 * level, reach: 0.95 - 0.5 * level, width: 0.2 + 0.05 * (i % 3).to_f64() }, skin(LEAF_GREENS[(tone + i % 2) % 3]))
+        b.blade(root, Blade { size, angle, rise: 0.55 + 1.15 * level, reach: 0.95 - 0.5 * level, width: 0.2 + 0.05 * (i % 3).to_f64() }, skin(LEAF_GREENS[(tone + i % 2) % 3], .Blade))
     }
 }
 

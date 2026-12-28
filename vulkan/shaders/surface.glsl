@@ -13,7 +13,7 @@ float tileSide(uint f) {
 
 uint baseOf(uint f) {
     switch (f) {
-        case Carpet: case Knit: case Linen: return Fabric;
+        case Knit: case Linen: return Fabric;
         case Varnish: case Bark: case Wicker: return Timber;
         case Leather: return Plaster;
         case Soil: return Road;
@@ -24,7 +24,7 @@ uint baseOf(uint f) {
 bool isRaised(uint f, bool floored) {
     const uint low = 1u << Oak | 1u << Stone | 1u << Fabric | 1u << Timber | 1u << Grass | 1u << Brick | 1u << JadeTile | 1u << ClayTile | 1u << NavyTile | 1u << Ashlar | 1u << TileRoofAlongX | 1u << TileRoofAlongY
         | 1u << ZincRoofAlongX | 1u << ZincRoofAlongY | 1u << Slat | 1u << Steel | 1u << Plaster | 1u << Road | 1u << Granite;
-    return f < 32 ? ((low >> f) & 1u) != 0 || (floored && tileSide(f) > 0) : f <= Herringbone || f == Siding || f == Shingles;
+    return f < 32 ? ((low >> f) & 1u) != 0 || (floored && tileSide(f) > 0) : f <= Herringbone || f == Carpet || f == Siding || f == Shingles;
 }
 
 float shown(float cells, float footprint) { return 1 - eased(0.25, 0.8, cells * footprint); }
@@ -115,6 +115,14 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
             vec3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
             return h + vec4(yarn * 0.0022, yarn.x * 0.16);
         }
+        case Carpet: {
+            float near = shown(32, footprint), bw = shown(14, footprint);
+            float band = bw > 0 ? (noise(x.x * 0.7, y.x * 14) - 0.5) * bw : 0;
+            h.w = band * 0.16 + (noise(x.x * 1.3, y.x * 1.3) - 0.5) * 0.08;
+            if (near <= 0) return h;
+            vec3 knot = (beads(x * 16, (y + z) * 32) - 0.44) * near;
+            return h + vec4(knot * 0.0045, knot.x * 0.2);
+        }
         case Plaster: {
             vec3 s = z + (x - y) * 0.45;
             float fw = shown(42, footprint);
@@ -147,8 +155,10 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
             return vec4((course - row) * (0.02 * shown(4.8, footprint)) - lap * 0.01 - slot * 0.014 + grit * 0.004, grit.x * 0.3 - lap.x * 0.45 - slot.x * 0.4);
         }
         case Steel: {
-            float sw = shown(150, footprint);
-            return sw > 0 ? vec4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * sw), 0) : vec4(0);
+            float sw = shown(150, footprint), bw = shown(34, footprint);
+            vec3 fine = sw > 0 ? (noise(along * 1.4, z * 150) - 0.5) * sw : vec3(0);
+            float broad = bw > 0 ? (noise(along.x * 0.35, z.x * 34) - 0.5) * bw : 0;
+            return vec4(fine * 0.0011, fine.x * 0.24 + broad * 0.24);
         }
         case Stone: {
             float fw = shown(38, footprint);
@@ -446,9 +456,9 @@ Surface leafSurface(Skin skin, vec3 p, vec3 n) {
         tone = float((v.patterns.at[i >> 2] >> (8 * (i & 3))) & 255) / 200;
     }
     vec3 lean = n * 0.55 + unitOr(leaf.across, vec3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(leaf.up, vec3(0, 0, 1)) * (y * 0.65) + vec3(0, 0, 0.4);
-    vec3 shade = linear(skin.paint) * (0.34 + 0.66 * tone * tone);
+    vec3 paint = linear(skin.paint);
     n = unitOr(lean, n);
-    return Surface(n, n, leaf.blossom != 0 ? shade * 0.8 : greyed(shade, 0.16) * vec3(0.68, 0.82, 0.52), vec3(0), 1, 0, 1, LeafBody, false);
+    return Surface(n, n, leaf.blossom != 0 ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * vec3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), vec3(0), 1, 0, 1, LeafBody, false);
 }
 
 Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
@@ -498,7 +508,8 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
             break;
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = vec3(0.24, 0.168, 0.0912); break;
-        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
+        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; s.colour *= r.hollow; break;
+        case Blade: s.body = LeafBody; s.shine = 0.035; s.rough = 0.42; break;
         case Fabric: case Carpet: case Knit: case Linen: s.body = ClothBody; break;
         default: {
             vec2 g = glossOf(f);

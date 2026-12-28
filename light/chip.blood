@@ -3,7 +3,6 @@ namespace light
 const CHIP_PIXELS: f32 = 6_000_000.0
 const INTERIOR_SAMPLES: [u64; 5] = [12, 24, 36, 60, 72]
 const MODEL_SAMPLES: [u64; 5] = [12, 24, 36, 0, 0]
-const PARALLAX_DISTANCE: f32 = 15.0
 const FINE_PIXELS: u64 = 2_400_000
 const CHIP_SLICE: f32 = 0.008
 const FIRST_PIXELS: f32 = 1_800_000.0
@@ -560,6 +559,7 @@ struct Step {
     count: u64 = 0
     step: u64 = 0
     first: u64 = 0
+    origin: u64 = 0
     change: f32 = 0.0
     strength: f32 = 0.0
     target: f32 = 0.0
@@ -570,7 +570,7 @@ struct Step {
 
 fn Chip.run(c: Chip, work: Work, kernel: Kernel, s: Step, width: u64, height: u64 = 1) needs { Graphics } {
     let p = Packer {}
-    for value in [s.count, s.step, s.first, 0] { p.count(value) }
+    for value in [s.count, s.step, s.first, s.origin] { p.count(value) }
     for value in [s.change, s.strength, s.target, s.unlit] { p.number(value) }
     p.address(if s.from is .Some(t) { c.store(t).address } else { 0 })
     p.address(if s.to is .Some(t) { c.store(t).address } else { 0 })
@@ -812,22 +812,15 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
         if !r.direct_picture() && !r.detailed() {
             let current = r.shown.camera
             let previous = r.resolved().camera
+            trace_boundaries = !current.perspective && r.quick && r.chip.resolved is .Some(_)
             let walking = r.shown.supports_turn() && (current.x != previous.x || current.y != previous.y || current.z != previous.z)
-            let orbiting = !current.perspective && r.quick && r.chip.resolved is .Some(_)
-            trace_boundaries = walking || orbiting
-            if !orbiting {
-                let index = r.tick % 16 + 1
-                r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
-            }
-            if walking {
-                let across = (current.x - previous.x) * current.cosine + (current.y - previous.y) * current.sine
-                let parallax = (across.abs() * r.camera.scale / PARALLAX_DISTANCE).at_most(1.0)
-                r.film.start.a = 0.5 + (r.film.start.a - 0.5) * parallax
-                r.film.start.b = 0.5 + (r.film.start.b - 0.5) * parallax
-            }
-            if trace_boundaries {
+            if trace_boundaries || walking {
                 r.film.shift_x = r.film.coarse / 2
                 r.film.shift_y = r.film.coarse / 2
+            }
+            if !trace_boundaries {
+                let index = r.tick % 16 + 1
+                r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
             }
         }
     }
@@ -885,8 +878,12 @@ fn Renderer.direct_picture(r: Renderer) -> bool { r.film.width == r.shown.width 
 
 fn Renderer.expose_live(r: Renderer, work: Work, trace_boundaries: bool) needs { Graphics } {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
-    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, Step {}, r.film.width, r.film.height) }
-    r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
+    let inside = r.chip.averaged > 2 && r.direct_picture()
+    let x = if inside { r.shown.horizontal_margin } else { 0 }
+    let y = if inside { r.shown.vertical_margin } else { 0 }
+    let inner = Step { origin: x | (y << 16) }
+    if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, inner, r.film.width - 2 * x, r.film.height - 2 * y) }
+    r.chip.run(work, .ExposeLive, inner, r.film.width - 2 * x, r.film.height - 2 * y)
     if r.chip.averaged > 1 { return }
     let details_only = !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed()
     if details_only && !r.camera.perspective { return }
@@ -1000,11 +997,12 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool 
     if !direct {
         let camera = r.shown.camera
         let previous = r.resolved().camera
-        let turning = camera.perspective && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed() &&
-            camera.x == previous.x && camera.y == previous.y && camera.z == previous.z
+        let follows = camera.perspective && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed()
+        let turning = follows && camera.x == previous.x && camera.y == previous.y && camera.z == previous.z
+        let walking = follows && !turning
         let resolve = Step {
             first: if turning { 1 } else { 0 }
-            step: if trace_boundaries { 1 } else { 0 }
+            step: if trace_boundaries { 1 } else if walking { 2 } else { 0 }
             from: .Some(developed), to: .Some(.Picture)
         }
         r.chip.run(work, .Resolve, resolve, r.shown.width, r.shown.height)

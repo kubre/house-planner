@@ -325,10 +325,10 @@ vec3 sunAt(vec2 u, float spread) { return normalize(v.sun + disc(basis(v.sun), s
 
 struct Memory { vec4 soft, gloss; float contact; };
 
-Memory remembered(vec3 place, vec3 n) {
+Memory remembered(vec3 place, vec3 seen, vec3 n) {
     Memory none = Memory(vec4(0), vec4(0), 0);
     if (v.most == 0) return none;
-    vec3 q = place - v.past.place;
+    vec3 q = seen - v.past.place;
     bool wide = has(pastFan);
     float sine = v.past.sine, cosine = v.past.cosine, rise = v.past.rise, run = v.past.run;
     float side = wide ? sine : -sine, along = wide ? q.x * sine - q.y * cosine : q.x * sine + q.y * cosine, far = along * run + q.z * rise;
@@ -361,9 +361,10 @@ Memory remembered(vec3 place, vec3 n) {
 
 struct Spot { vec3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; vec3 through, light; float travelled; };
 
-const float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55;
+const float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55, canopyGlow = 0.13;
+const vec3 leafGlow = vec3(0.78, 0.9, 0.48), canopyTint = vec3(0.8, 1, 0.5);
 
-float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
+float leafSlope(float slope) { return slope > 0 ? 0.2 + 0.6 * slope : 0.2 - 0.3 * slope; }
 
 vec4 lampLight(Spot a, Moment c) {
     Choice choice = choose(sourcesOf(a.room), a.p, a.m.plain, c.pick.x);
@@ -431,18 +432,18 @@ void backdrop(Moment s, inout Pixel x, vec3 from, vec3 d, uint bounce, vec3 thro
     x.open.w += shade;
 }
 
-float expect(Spot a, bool glossy, bool first, vec2 u, inout vec4 soft, inout vec4 gloss) {
+float expect(Spot a, vec3 seen, bool glossy, bool first, vec2 u, inout vec4 soft, inout vec4 gloss) {
     vec3 n = a.m.plain, mirrored = glossyDirection(a.view, n, a.m.rough, u);
     Memory kept = Memory(vec4(0), vec4(0), 0);
     if (soft.w == 0) {
-        if (first) kept = remembered(a.p, n);
+        if (first) kept = remembered(a.p, seen, n);
         soft = kept.soft.w > 0 ? kept.soft : vec4(stored(a.p, n, a.room) * v.prior, v.prior);
     }
     if (glossy && gloss.w == 0) {
         bool above = dot(mirrored, a.geometric) > 0;
         float far;
-        vec3 seen = above ? mirrorImage(nudge(a.p, a.geometric), mirrored, canopyFace | clearFaces | a.skip, far) : stored(a.p, above ? mirrored : n, a.room);
-        gloss = kept.gloss.w > 0 ? kept.gloss + vec4(seen, 1) : vec4(seen * v.prior, v.prior);
+        vec3 image = above ? mirrorImage(nudge(a.p, a.geometric), mirrored, canopyFace | clearFaces | a.skip, far) : stored(a.p, above ? mirrored : n, a.room);
+        gloss = kept.gloss.w > 0 ? kept.gloss + vec4(image, 1) : vec4(image * v.prior, v.prior);
     }
     return kept.contact;
 }
@@ -473,7 +474,7 @@ void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
     if (plain) matte += tint * (reflected * dim);
     if (m.body == ClothBody) {
         float rim = 1 - a.facing;
-        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * rim);
+        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * a.facing);
     }
     vec3 softened = matte;
     float sheen = 1;
@@ -517,17 +518,17 @@ void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
         if (dot(mirrored, a.geometric) > 0) extra += tint * mirrorImage(outside, mirrored, canopyFace | clearFaces | a.skip, far) * (reflected * sheen);
         if (s.first) x.beyond = far;
     }
-    if (!live && agrees) expect(a, glossy, s.first, s.gather, x.soft, x.gloss);
+    if (!live && agrees) expect(a, a.p, glossy, s.first, s.gather, x.soft, x.gloss);
     if (has(sunny)) {
         vec3 sun = !live && !s.first ? sunAt(s.sun, 0.011) : v.sun;
         float slope = dot(n, sun), side = dot(a.geometric, sun);
         bool leafy = m.body == LeafBody;
         if (leafy) slope = leafSlope(slope);
         if (slope > 0 && (side > 0 || leafy) && !blocked(side < 0 ? nudge(a.p, -a.geometric) : outside, sun, 2000, shaftFace | glassFace)) {
-            vec3 beam = v.sunlight * slope, seen = matte * beam * inversePi;
+            vec3 beam = v.sunlight * (leafy && side < 0 ? leafGlow * slope : vec3(slope)), seen = matte * beam * inversePi;
             if (m.rough > 0.09 && reflected > 0) seen += tint * beam * (specular(a.view, sun, n, m.rough, metal ? 0.9 : m.shine) * dim);
             extra += seen / dim;
-        }
+        } else if (leafy && a.room == nowhere) extra += matte * canopyTint * v.sunlight * (canopyGlow * inversePi / dim);
     }
     x.sharp.xyz += extra * dim;
     if (!live && agrees) gather(s, a, glossy, reflected, x.soft, x.gloss);
@@ -753,7 +754,8 @@ void gatherCell(uvec2 at) {
         Moment s = momentOf(0, at, true);
         contact = contactNear(at, t.from, true);
         vec4 fresh = vec4(0);
-        float before = expect(a, glossy, true, s.gather, soft, gloss);
+        Ray ray = sight(vec2(u) + v.jitter);
+        float before = expect(a, ray.from + ray.along * x.place.w, glossy, true, s.gather, soft, gloss);
         if (before > 0) contact = mix(before, contact, 0.2);
         for (uint k = 0; k < t.count; ++k) {
             if (k > 0) {
@@ -857,7 +859,7 @@ void main() {
     if (any(greaterThanEqual(at, threads))) return;
     if (kernel == bake) bakeProbe(at.x);
     if (kernel == expose) exposePixel(at);
-    if (kernel == exposeLive) exposeLivePixel(at);
+    if (kernel == exposeLive) exposeLivePixel(at + uvec2(t.origin & 0xffff, t.origin >> 16));
     if (kernel == gatherLight) gatherCell(at);
     if (kernel == findHaze) findHazeCell(at);
     if (kernel == drawDust) drawDustCell(at.x);

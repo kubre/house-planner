@@ -21,7 +21,7 @@ enum Finish : uint {
     Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror,
     Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished,
     Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone,
-    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
+    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass, Blade
 };
 enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody, ClothBody };
 enum Plane : uint { Sharp, Cover, Soft, Gloss, Shine, Open };
@@ -47,7 +47,7 @@ struct Desk {
     float exposure, focus, spare[3];
 };
 struct Pass { uint2 points[4]; float2 shift; uint tick, spare; };
-struct Task { uint count, step, first, spare; float change, strength, target, unlit; device half4 *from, *to; };
+struct Task { uint count, step, first, origin; float change, strength, target, unlit; device half4 *from, *to; };
 struct View {
     Eye eye, past;
     packed_float3 sun; uint flags;
@@ -269,7 +269,7 @@ inline float tileSide(uint f) {
 
 inline uint baseOf(uint f) {
     switch (f) {
-        case Carpet: case Knit: case Linen: return Fabric;
+        case Knit: case Linen: return Fabric;
         case Varnish: case Bark: case Wicker: return Timber;
         case Leather: return Plaster;
         case Soil: return Road;
@@ -280,7 +280,7 @@ inline uint baseOf(uint f) {
 inline bool isRaised(uint f, bool floored) {
     constexpr uint low = 1u << Oak | 1u << Stone | 1u << Fabric | 1u << Timber | 1u << Grass | 1u << Brick | 1u << JadeTile | 1u << ClayTile | 1u << NavyTile | 1u << Ashlar | 1u << TileRoofAlongX | 1u << TileRoofAlongY
         | 1u << ZincRoofAlongX | 1u << ZincRoofAlongY | 1u << Slat | 1u << Steel | 1u << Plaster | 1u << Road | 1u << Granite;
-    return f < 32 ? ((low >> f) & 1u) != 0 || (floored && tileSide(f) > 0) : f <= Herringbone || f == Siding || f == Shingles;
+    return f < 32 ? ((low >> f) & 1u) != 0 || (floored && tileSide(f) > 0) : f <= Herringbone || f == Carpet || f == Siding || f == Shingles;
 }
 
 inline float shown(float cells, float footprint) { return 1 - smoothed(0.25, 0.8, cells * footprint); }
@@ -369,6 +369,14 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
             float3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
             return h + float4(yarn * 0.0022, yarn.x * 0.16);
         }
+        case Carpet: {
+            float near = shown(32, footprint), bw = shown(14, footprint);
+            float band = bw > 0 ? (noise(x.x * 0.7, y.x * 14) - 0.5) * bw : 0;
+            h.w = band * 0.16 + (noise(x.x * 1.3, y.x * 1.3) - 0.5) * 0.08;
+            if (near <= 0) return h;
+            float3 knot = (beads(x * 16, (y + z) * 32) - 0.44) * near;
+            return h + float4(knot * 0.0045, knot.x * 0.2);
+        }
         case Plaster: {
             float3 s = z + (x - y) * 0.45;
             float fw = shown(42, footprint);
@@ -401,8 +409,10 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
             return float4((course - row) * (0.02 * shown(4.8, footprint)) - lap * 0.01 - slot * 0.014 + grit * 0.004, grit.x * 0.3 - lap.x * 0.45 - slot.x * 0.4);
         }
         case Steel: {
-            float sw = shown(150, footprint);
-            return sw > 0 ? float4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * sw), 0) : float4(0);
+            float sw = shown(150, footprint), bw = shown(34, footprint);
+            float3 fine = sw > 0 ? (noise(along * 1.4, z * 150) - 0.5) * sw : float3(0);
+            float broad = bw > 0 ? (noise(along.x * 0.35, z.x * 34) - 0.5) * bw : 0;
+            return float4(fine * 0.0011, fine.x * 0.24 + broad * 0.24);
         }
         case Stone: {
             float fw = shown(38, footprint);
@@ -502,7 +512,7 @@ inline Raised raisedAt(constant View &v, uint f, float3 p, float3 n, uint room, 
     return r;
 }
 
-inline bool hasVariation(uint f) { return f != Steel && f != Cement && f != Plaster && f != Fabric && isRaised(f, true); }
+inline bool hasVariation(uint f) { return f != Steel && f != Cement && f != Plaster && f != Fabric && f != Carpet && isRaised(f, true); }
 
 inline float cloud(float2 p, float4 scales, float4 shares) { return dot(noise(p.x * scales, p.y * scales) - 0.5, shares); }
 
@@ -698,9 +708,9 @@ inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
     float2 at = (float2(x, y) * 0.5 + 0.5) * 192;
     float tone = any(at < 0) || any(at >= 192) ? 0 : v.patterns[(leaf.pattern * 192 + uint(at.y)) * 192 + uint(at.x)] / 200.0;
     float3 lean = n * 0.55 + unitOr(across, float3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(up, float3(0, 0, 1)) * (y * 0.65) + float3(0, 0, 0.4);
-    float3 shade = linear(skin.paint) * (0.34 + 0.66 * tone * tone);
+    float3 paint = linear(skin.paint);
     n = unitOr(lean, n);
-    return {n, n, leaf.blossom ? shade * 0.8 : greyed(shade, 0.16) * float3(0.68, 0.82, 0.52), 0, 1, 0, 1, LeafBody, false};
+    return {n, n, leaf.blossom ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * float3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), 0, 1, 0, 1, LeafBody, false};
 }
 
 inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float footprint) {
@@ -750,7 +760,8 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
             break;
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = float3(0.24, 0.168, 0.0912); break;
-        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
+        case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; s.colour *= r.hollow; break;
+        case Blade: s.body = LeafBody; s.shine = 0.035; s.rough = 0.42; break;
         case Fabric: case Carpet: case Knit: case Linen: s.body = ClothBody; break;
         default: {
             float2 g = glossOf(f);
@@ -1290,11 +1301,11 @@ inline float3 averaged(float4 c) { return c.w > 0 ? c.xyz / c.w : 0; }
 
 struct Memory { float4 soft, gloss; float contact; };
 
-template<bool live> Memory remembered(constant View &v, float3 place, float3 n) {
+template<bool live> Memory remembered(constant View &v, float3 place, float3 seen, float3 n) {
     Memory none = {0, 0, 0};
     if (v.most == 0) return none;
     constant Eye &e = v.past;
-    float3 q = place - float3(e.place);
+    float3 q = seen - float3(e.place);
     bool wide = v.flags & pastFan;
     float side = wide ? e.sine : -e.sine, along = wide ? q.x * e.sine - q.y * e.cosine : q.x * e.sine + q.y * e.cosine, far = along * e.run + q.z * e.rise;
     if (wide && far < 0.01) return none;
@@ -1324,9 +1335,10 @@ template<bool live> Memory remembered(constant View &v, float3 place, float3 n) 
 
 struct Spot { float3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; float3 through, light; float travelled; };
 
-constant float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55;
+constant float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55, canopyGlow = 0.13;
+constant float3 leafGlow = float3(0.78, 0.9, 0.48), canopyTint = float3(0.8, 1, 0.5);
 
-inline float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
+inline float leafSlope(float slope) { return slope > 0 ? 0.2 + 0.6 * slope : 0.2 - 0.3 * slope; }
 
 inline float4 lampLight(World w, Spot a, Moment c) {
     constant View &v = w.v;
@@ -1397,19 +1409,19 @@ template<bool live> void backdrop(World w, Moment s, thread Pixel &x, float3 fro
     x.open.w += shade;
 }
 
-template<bool live> float expect(World w, Spot a, bool glossy, bool first, float2 u, thread float4 &soft, thread float4 &gloss) {
+template<bool live> float expect(World w, Spot a, float3 seen, bool glossy, bool first, float2 u, thread float4 &soft, thread float4 &gloss) {
     constant View &v = w.v;
     float3 n = a.m.plain, mirrored = glossyDirection(a.view, n, a.m.rough, u);
     Memory kept = {0, 0, 0};
     if (soft.w == 0) {
-        if (first) kept = remembered<live>(v, a.p, n);
+        if (first) kept = remembered<live>(v, a.p, seen, n);
         soft = kept.soft.w > 0 ? kept.soft : float4(stored(v, a.p, n, a.room) * v.prior, v.prior);
     }
     if (glossy && gloss.w == 0) {
         bool above = dot(mirrored, a.geometric) > 0;
         float far;
-        float3 seen = above ? image(w, nudge(a.p, a.geometric), mirrored, canopyFace | clearFaces | a.skip, far) : stored(v, a.p, n, a.room);
-        gloss = kept.gloss.w > 0 ? kept.gloss + float4(seen, 1) : float4(seen * v.prior, v.prior);
+        float3 reflection = above ? image(w, nudge(a.p, a.geometric), mirrored, canopyFace | clearFaces | a.skip, far) : stored(v, a.p, n, a.room);
+        gloss = kept.gloss.w > 0 ? kept.gloss + float4(reflection, 1) : float4(reflection * v.prior, v.prior);
     }
     return kept.contact;
 }
@@ -1441,7 +1453,7 @@ template<bool live> void lightUp(World w, Moment s, thread Pixel &x, Spot a, flo
     if (plain) matte += tint * (reflect * dim);
     if (m.body == ClothBody) {
         float rim = 1 - a.facing;
-        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * rim);
+        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * a.facing);
     }
     float3 softened = matte;
     float sheen = 1;
@@ -1481,17 +1493,17 @@ template<bool live> void lightUp(World w, Moment s, thread Pixel &x, Spot a, flo
         if (dot(mirrored, a.geometric) > 0) extra += tint * image(w, outside, mirrored, canopyFace | clearFaces | a.skip, far) * (reflect * sheen);
         if (s.first) x.beyond = far;
     }
-    if (!live && agrees) expect<live>(w, a, glossy, s.first, s.gather, x.soft, x.gloss);
+    if (!live && agrees) expect<live>(w, a, a.p, glossy, s.first, s.gather, x.soft, x.gloss);
     if (v.flags & sunny) {
         float3 sun = !live && !s.first ? sunAt(v, s.sun, 0.011) : float3(v.sun);
         float slope = dot(n, sun), side = dot(a.geometric, sun);
         bool leafy = m.body == LeafBody;
         if (leafy) slope = leafSlope(slope);
         if (slope > 0 && (side > 0 || leafy) && !blocked(w, side < 0 ? nudge(a.p, -a.geometric) : outside, sun, 2000, shaftFace | glassFace)) {
-            float3 beam = float3(v.sunlight) * slope, seen = matte * beam * inversePi;
+            float3 beam = float3(v.sunlight) * (leafy && side < 0 ? leafGlow * slope : float3(slope)), seen = matte * beam * inversePi;
             if (m.rough > 0.09 && reflect > 0) seen += tint * beam * (specular(a.view, sun, n, m.rough, metal ? 0.9 : m.shine) * dim);
             extra += seen / dim;
-        }
+        } else if (leafy && a.room == nowhere) extra += matte * canopyTint * float3(v.sunlight) * (canopyGlow * inversePi / dim);
     }
     x.sharp.xyz += extra * dim;
     if (!live && agrees) gather(w, s, a, glossy, reflect, x.soft, x.gloss);
@@ -1591,14 +1603,16 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
     store<false>(v, i, x, fresh);
 }
 
-[[kernel]] void findSurface(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
+[[kernel]] void findSurface(SCENE, WORLD, uint2 id [[thread_position_in_grid]]) {
+    uint2 at = id + uint2(t.origin & 0xffff, t.origin >> 16);
     Ray r = sight(v, float2(at) + v.jitter);
     uint skip = throughShaft(v, r.from, r.along) ? 0 : shaftFace;
     Hit hit = nearest({v, fixed, moving, stops}, r.from, r.along, 5000, skip | canopyFace);
     ((device Hit *)v.places)[at.y * v.eye.size.x + at.x] = hit;
 }
 
-[[kernel]] void exposeLive(SCENE, WORLD, uint2 at [[thread_position_in_grid]]) {
+[[kernel]] void exposeLive(SCENE, WORLD, uint2 id [[thread_position_in_grid]]) {
+    uint2 at = id + uint2(t.origin & 0xffff, t.origin >> 16);
     uint2 cell = at / v.coarse;
     Moment s = {true, all(at == cell * v.coarse + v.shift), cell.y * v.film.x + cell.x, 0, 0, 0, 0};
     Pixel x = {};
@@ -1641,7 +1655,8 @@ inline Moment momentOf(constant View &v, constant Pass &pass, uint2 at, bool fir
         Moment s = momentOf(v, passes[0], at, true);
         contact = contactNear<true>(v, (device const half *)t.from, at);
         float4 fresh = 0;
-        float before = expect<true>(w, a, glossy, true, s.gather, soft, gloss);
+        Ray ray = sight(v, float2(u) + v.jitter);
+        float before = expect<true>(w, a, ray.from + ray.along * x.place.w, glossy, true, s.gather, soft, gloss);
         if (before > 0) contact = mix(before, contact, 0.2);
         for (uint sampleIndex = 0; sampleIndex < t.count; ++sampleIndex) {
             if (sampleIndex > 0) {
@@ -2419,6 +2434,77 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     return true;
 }
 
+inline void walkPixel(constant View &v, constant Task &t, uint2 at, uint2 size, float2 center) {
+    device const uint *from = (device const uint *)t.from, *states = liveRow(v, 2);
+    int2 last = int2(v.eye.size) - 1, base = int2(floor(center));
+    half4 near[9];
+    half4 mean = 0, square = 0, least = 2, most = -2;
+    uint2 own = uint2(clamp(base, int2(0), last));
+    float4 middle = split(unpack_unorm4x8_to_float(from[own.y * v.eye.size.x + own.x]));
+    float closest = 1e30, far = -1;
+    uint2 leading = 0;
+    for (int k = 0; k < 9; ++k) {
+        uint2 u = uint2(clamp(base + int2(k % 3, k / 3) - 1, int2(0), last));
+        uint i = u.y * v.eye.size.x + u.x;
+        half4 c = half4(split(unpack_unorm4x8_to_float(from[i])) - middle);
+        if (k % 2 == 0) {
+            float distant = farOf(states[i]), order = distant < 0 ? 1e20 : distant;
+            if (order < closest) {
+                closest = order;
+                far = distant;
+                leading = u;
+            }
+        }
+        near[k] = c;
+        mean += c;
+        square += c * c;
+        least = min(least, c);
+        most = max(most, c);
+    }
+    half2 up = half2(near[2].x + 2 * near[5].x + near[8].x - near[0].x - 2 * near[3].x - near[6].x, near[6].x + 2 * near[7].x + near[8].x - near[0].x - 2 * near[1].x - near[2].x);
+    half steep = length(up), edge = smoothstep(0.02h, 0.3h, steep);
+    up /= max(steep, 1e-4h);
+    half4 sharp = 0, broad = 0;
+    float2 offset = float2(base) + v.jitter - center;
+    half3 x = half3(-1, 0, 1) + half(offset.x), y = half3(-1, 0, 1) + half(offset.y), columns = exp(-6 * x * x), rows = exp(-6 * y * y);
+    half total = 0, wide = 0, trust = 0;
+    for (int k = 0; k < 9; ++k) {
+        half2 away = half2(x[k % 3], y[k / 3]);
+        half apart = dot(away, away), across = dot(away, up);
+        half weight = columns[k % 3] * rows[k / 3];
+        sharp += near[k] * weight;
+        total += weight;
+        trust = max(trust, weight);
+        weight = exp((1.5h * edge - 2) * apart - 4 * edge * across * across);
+        broad += near[k] * weight;
+        wide += weight;
+    }
+    sharp /= total;
+    broad /= wide;
+    mean /= 9;
+    half4 spread = sqrt(max(square / 9 - mean * mean, 0.0h)) * 1.25h + 0.002h;
+    float4 low = middle + float4(max(least, mean - spread)), high = middle + float4(min(most, mean + spread));
+    float2 source = float2(at) + 0.5 + movedFrom(v, leading, leading.y * v.eye.size.x + leading.x, far);
+    float weight = 0;
+    float4 held = 0;
+    if (v.held > 0 && all(source >= 0) && all(source < float2(v.before.size))) {
+        uint2 u = uint2(source);
+        weight = 1.5 + 0.4 * min((v.history[2 * (u.y * v.before.size.x + u.x) + 1] >> 24) / 16.0, 2.5);
+        float4 past = split(heldNear(v, source, v.before.size));
+        held = clamp(past, low, high);
+        float4 apart = abs(past - held) / float4(spread);
+        weight /= 1 + max3(apart.x, apart.y, apart.z) * 2;
+    }
+    float share = trust * weight / (weight + 0.7);
+    float4 whole = (held * weight + (middle + float4(sharp)) * share + (middle + float4(broad)) * 0.3) / (weight + share + 0.3), c = saturate(joinedAgain(whole));
+    uint o = at.y * size.x + at.x;
+    v.fresh[2 * o] = pack_float_to_unorm2x16(c.xy);
+    v.fresh[2 * o + 1] = uint(c.z * 65535 + 0.5) | uint(c.w * 255 + 0.5) << 16 | uint(min((weight + trust) * 16 + 0.5, 255.0)) << 24;
+    float4 crisp = clamp(whole + (whole - middle - float4(mean)) * 0.4, min(low, whole), max(high, whole));
+    c = saturate(joinedAgain(crisp));
+    ((device uint *)t.to)[o] = pack_float_to_unorm4x8(float4(min(c.xyz + dither(at) / 255, c.w), c.w));
+}
+
 [[kernel]] void average(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
     uint i = 2 * (at.y * size.x + at.x), a = v.history[i], b = v.history[i + 1], c = v.fresh[i], d = v.fresh[i + 1];
     float share = 1.0 / t.count;
@@ -2435,6 +2521,10 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     uint own = near.y * v.eye.size.x + near.x, state = states[own];
     bool plate = (v.flags & fan) && (state & samplingMask) == plateSample;
     if (!plate && t.first && turnPixel(v, t, at, size, center)) return;
+    if (!plate && t.step == 2) {
+        walkPixel(v, t, at, size, center);
+        return;
+    }
     int2 base = int2(floor(center - v.jitter)), last = int2(v.eye.size) - 1;
     float4 corners[4];
     float4 sum = 0, mean = 0, square = 0, around = 0, low = 1, high = -1;

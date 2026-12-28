@@ -66,7 +66,7 @@ fn Builder.upholstery(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h:
                 b.mesh.smooth_quad(p.point, q.point, r.point, t.point, light.Bend { a: p.normal, b: q.normal, c: r.normal, d: t.normal }, paint)
             }
         }
-        if piped is .Some(edge) && edge == face { b.piping(grid[0..121], s.toned(0.93)) }
+        if piped is .Some(edge) && edge == face { b.piping(grid[0..121], s.toned(0.96)) }
     }
 }
 
@@ -85,9 +85,9 @@ fn Builder.piping(mut b: Builder, grid: [Vertex], s: Skin) {
         let along = (edge[(i + 1) % count].point - edge[(i + count - 1) % count].point).unit_or(e.normal)
         let out = e.normal.cross(along)
         for j in 0..4u64 {
-            let (sine, cosine) = std.f64.sin_cos((j.to_f64() - 1.5) * std.f64.PI / 3.0)
+            let (sine, cosine) = std.f64.sin_cos((j.to_f64() - 1.5) * std.f64.PI / 4.5)
             let n = e.normal.scaled(cosine.to_f32()) + out.scaled(sine.to_f32())
-            cord[i * 4 + j] = Vertex { point: e.point + n.scaled(0.017), normal: n, material: s }
+            cord[i * 4 + j] = Vertex { point: e.point + (n - e.normal.scaled(0.64)).scaled(0.034), normal: n, material: s }
         }
     }
     for i in 0..count {

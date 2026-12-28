@@ -44,14 +44,14 @@ fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: b
     } else {
         b.loft([root, ring(x, y, r * 0.139, r * 0.078, r * 0.077), ring(cx, y, fork * 0.58, r * 0.064, r * 0.068), crown], BARK, 12)
     }
-    let count: u64 = if distant { 5 } else { 10 }
+    let count: u64 = if distant { 7 } else { 11 }
     let layers: u64 = if distant { 4 } else { 6 }
     for i in 0..count {
         let t = i.to_f64() / (count - 1).to_f64()
         let angle = i.to_f64() * GOLDEN + phase + 0.45 * (phase + i.to_f64()).cos()
         let (v, u) = std.f64.sin_cos(angle)
-        let reach = r * (0.61 - 0.54 * t * t + 0.137 * (angle * 2.1).cos())
-        let tip = at(cx + u * reach, cy + v * reach, lift + r * (1.223 + 1.014 * t + 0.155 * (i.to_f64() + phase).cos()))
+        let reach = r * (0.64 - 0.56 * t * t + 0.09 * (angle * 2.1).cos())
+        let tip = at(cx + u * reach, cy + v * reach, lift + r * (1.16 + 1.02 * t + 0.11 * (i.to_f64() + phase).cos()))
         let stem = ring(cx, cy, fork * (0.69 + 0.29 * t), r * 0.039, r * 0.039)
         if distant {
             b.distant_branch(stem, tip)
@@ -67,16 +67,16 @@ fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: b
             b.ball(stem.x, stem.y, stem.z - 0.093, 0.119, 0.116, 0.123, skin(0xe39b3a, .Enamel), 8)
             if i % 3 == 0 { b.ball(stem.x - 0.171 * v, stem.y + 0.171 * u, stem.z - 0.033, 0.104, 0.107, 0.114, skin(0xd58435, .Enamel), 8) }
         }
-        let radius = r * (0.472 + 0.196 * jitter(angle + phase))
+        let radius = r * (0.53 + 0.15 * jitter(angle + phase))
         let tint = 0.813 + 0.151 * jitter(angle * 3.7)
         for j in 0..layers {
             let inner = j < 2
             let turn = angle + j.to_f64() * GOLDEN
             let (sine, cosine) = std.f64.sin_cos(turn)
-            let tilt = if inner { 0.43 * sine } else { 0.34 + 0.553 * jitter(turn) }
-            let spread = if inner { 0.106 } else { 0.387 + 0.192 * jitter(turn + 1.63) }
+            let tilt = if inner { 0.43 * sine } else { 0.2 + 0.38 * jitter(turn) }
+            let spread = if inner { 0.106 } else { 0.46 + 0.2 * jitter(turn + 1.63) }
             let lift = if inner { -0.105 } else { 0.804 * jitter(turn + 0.8) - 0.291 }
-            let size = radius * (if inner { 0.798 } else { 0.319 + 0.227 * jitter(turn + 0.21) })
+            let size = radius * (if inner { 0.798 } else { 0.42 + 0.2 * jitter(turn + 0.21) })
             let colour = if inner && j == 0 { greens.shade } else if lift + t * 0.49 > 0.635 { greens.light } else { greens.middle }
             b.card(at(tip.x + cosine * radius * spread, tip.y + sine * radius * spread, tip.z + radius * lift),
                 at(sine * size, -cosine * size, 0.32 * size * (sine + cosine)),
@@ -94,13 +94,13 @@ fn Builder.blade(mut b: Builder, root: Spot, blade: Blade, s: Skin) {
     let u = cosine * blade.size
     let v = sine * blade.size
     let light_side = skin(s.colour + 0x081208, s.finish)
-    let steps: u64 = if blade.size > 0.62 { 7 } else { 5 }
-    let grid = [vertex(b.at.put(root.x, root.y, root.z), s); 24]
+    let steps: u64 = if blade.size > 0.62 { 9 } else if blade.size > 0.42 { 7 } else { 5 }
+    let grid = [vertex(b.at.put(root.x, root.y, root.z), s); 30]
     for i in 0..steps + 1 {
         let t = i.to_f64() / steps.to_f64()
         let r = t * blade.reach * (0.69 + 0.31 * t)
         let h = t * blade.rise + t * (1.0 - t) * (1.32 + blade.rise * 0.67)
-        let w = blade.width * (std.f64.PI * t).sin().max(0.001).sqrt() * (1.21 - t * 0.44)
+        let w = blade.width * (2.35 * t.sqrt() * (1.0 - t).pow(0.75)).max(0.03)
         let twist = 0.42 * w * (blade.angle + t * 2.1).sin()
         let bend = t * t * 0.115 * blade.angle.cos()
         let a = at(root.x + r * u - (bend + w) * v, root.y + r * v + (bend + w) * u, root.z + blade.size * (h + twist))
@@ -128,7 +128,7 @@ fn Builder.potted_plant(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
             for j in 0..9u64 {
                 let angle = j.to_f64() * GOLDEN + i.to_f64() * 0.53
                 let leaf = Blade { size, angle, rise: -0.198 + 0.089 * j.to_f64(), reach: 0.74 - 0.032 * j.to_f64(), width: 0.071 }
-                b.blade(root, leaf, skin(LEAF_GREENS[(i + j) % 3], .Fabric))
+                b.blade(root, leaf, skin(LEAF_GREENS[(i + j) % 3], .Blade))
             }
         }
         return
@@ -142,7 +142,7 @@ fn Builder.potted_plant(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
         b.loft([ring(x + u * 0.2, y + v * 0.2, base - 0.03 * size, 0.017 * size, 0.017 * size), ring(root.x, root.y, root.z, 0.009 * size, 0.009 * size)], skin(0x4b7344), 5)
         let green: u32 = match i % 3 { 0 => 0x4a7150, 1 => 0x768f50, _ => 0x3a5d46 }
         let rise = 0.023 + 1.047 * level + 0.16 * (angle * 2.0).cos()
-        b.blade(root, Blade { size, angle, rise, reach: 0.84 - 0.45 * level, width: 0.165 + 0.051 * (i.to_f64() * 1.3).cos() }, skin(green, .Fabric))
+        b.blade(root, Blade { size, angle, rise, reach: 0.84 - 0.45 * level, width: 0.165 + 0.051 * (i.to_f64() * 1.3).cos() }, skin(green, .Blade))
     }
 }
 
@@ -158,7 +158,7 @@ fn Builder.planting(mut b: Builder, r: house.Rect, z: f64, flowers: bool) {
             let angle = k + GOLDEN * j.to_f64()
             let level = j.to_f64() / 6.0
             let blade = Blade { size, angle, rise: 0.23 + 1.18 * level, reach: 0.93 - 0.57 * level, width: 0.151 + 0.057 * k.cos() }
-            b.blade(at(x, y, z), blade, skin(SHRUB_GREENS[(i + j) % 3]))
+            b.blade(at(x, y, z), blade, skin(SHRUB_GREENS[(i + j) % 3], .Blade))
         }
     }
 }

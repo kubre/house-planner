@@ -25,7 +25,7 @@ const float inversePi = 0.31830989, circle = 6.2831853;
 const uint Plain = 0, Oak = 1, Stone = 2, Chip = 3, Fabric = 4, Timber = 5, Lamp = 6, Glass = 7, Grass = 8, Marble = 9, Brick = 10, JadeTile = 11, ClayTile = 12, NavyTile = 13, Mirror = 14;
 const uint Ashlar = 15, TileRoofAlongX = 16, TileRoofAlongY = 17, ZincRoofAlongX = 18, ZincRoofAlongY = 19, Slat = 20, Window = 21, Frosted = 22, Steel = 23, Polished = 24;
 const uint Glazed = 25, Enamel = 26, Leaf = 27, Plaster = 28, Road = 29, Porcelain = 30, Granite = 31, Kota = 32, Terracotta = 33, Cement = 34, Concrete = 35, Herringbone = 36;
-const uint Leather = 37, Carpet = 38, Knit = 39, Linen = 40, CarPaint = 41, Rubber = 42, Plastic = 43, Satin = 44, Varnish = 45, Ceramic = 46, Wicker = 47, Soil = 48, Bark = 49, Paper = 50, Siding = 51, Shingles = 52, TintedGlass = 53;
+const uint Leather = 37, Carpet = 38, Knit = 39, Linen = 40, CarPaint = 41, Rubber = 42, Plastic = 43, Satin = 44, Varnish = 45, Ceramic = 46, Wicker = 47, Soil = 48, Bark = 49, Paper = 50, Siding = 51, Shingles = 52, TintedGlass = 53, Blade = 54;
 const uint MatteBody = 0, MetalBody = 1, MirrorBody = 2, GlassBody = 3, LeafBody = 4, WindowBody = 5, ClothBody = 6;
 
 struct Eye { vec3 place; float scale, sine, cosine, rise, run; vec2 offset; uvec2 size; };
@@ -105,7 +105,7 @@ layout(set = 0, binding = 0, scalar) uniform View {
 } v;
 
 layout(set = 0, binding = 1, scalar) uniform Task {
-    uint count, step, first, spare;
+    uint count, step, first, origin;
     float change, strength, target, unlit;
     Words from, to;
 } t;

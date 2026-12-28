@@ -518,7 +518,7 @@ fn World.light_up(w: World, f: Field, past: Past, s: Shot, mut block: Block, mut
         }
         let slope = n.dot(sunlight)
         let side = a.geometric.dot(sunlight)
-        if m.body == .Leaf { slope = if slope > 0.0 { 0.25 + 0.75 * slope } else { 0.25 - 0.3 * slope } }
+        if m.body == .Leaf { slope = if slope > 0.0 { 0.2 + 0.6 * slope } else { 0.2 - 0.3 * slope } }
         if slope > 0.0 && (side > 0.0 || m.body == .Leaf) {
             let beam = s.sky.climate.sun.scaled(slope)
             let lit = (matte * beam).scaled(INVERSE_PI)
@@ -565,7 +565,7 @@ fn World.lamp_light(w: World, s: Shot, a: Spot, c: Chances) -> simd<f32, 4> {
     let b = w.beacon(s.sky, sources, choice.source, a.p, c.light.a, c.light.b, c.gather.a)
     let m = a.surface
     let slope = b.direction.dot(m.plain)
-    if m.body == .Leaf { slope = if slope > 0.0 { 0.25 + 0.75 * slope } else { 0.25 - 0.3 * slope } }
+    if m.body == .Leaf { slope = if slope > 0.0 { 0.2 + 0.6 * slope } else { 0.2 - 0.3 * slope } }
     if slope <= 0.0 || b.power.luminance() <= 0.0 || b.direction.dot(a.geometric) <= 0.0 { return all(0.0) }
     if !b.reaches(w, a.p, a.geometric, a.skip) { return all(0.0) }
     let gloss: f32 = 0.0

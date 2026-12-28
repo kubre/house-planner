@@ -591,12 +591,82 @@ bool turnPixel(uvec2 at, vec2 center) {
     return true;
 }
 
+void walkPixel(uvec2 at, vec2 center) {
+    ivec2 last = ivec2(v.eye.size) - 1, base = ivec2(floor(center));
+    vec4 near[9];
+    vec4 mean = vec4(0), square = vec4(0), low = vec4(1e9), high = vec4(-1e9);
+    float closest = 1e30, far = -1;
+    uvec2 leading = uvec2(0);
+    for (int k = 0; k < 9; ++k) {
+        ivec2 u = clamp(base + ivec2(k % 3, k / 3) - 1, ivec2(0), last);
+        uint i = uint(u.y) * v.eye.size.x + uint(u.x);
+        vec4 c = split(unpackUnorm4x8(t.from.at[i]));
+        if (k % 2 == 0) {
+            float distant = farOf(liveWord(2, i)), order = distant < 0 ? 1e20 : distant;
+            if (order < closest) {
+                closest = order;
+                far = distant;
+                leading = uvec2(u);
+            }
+        }
+        near[k] = c;
+        mean += c;
+        square += c * c;
+        low = min(low, c);
+        high = max(high, c);
+    }
+    vec2 up = vec2(near[2].x + 2 * near[5].x + near[8].x - near[0].x - 2 * near[3].x - near[6].x, near[6].x + 2 * near[7].x + near[8].x - near[0].x - 2 * near[1].x - near[2].x);
+    float steep = length(up), edge = smoothstep(0.02, 0.3, steep);
+    up /= max(steep, 1e-5);
+    vec4 sharp = vec4(0), broad = vec4(0);
+    vec2 offset = vec2(base) + v.jitter - center;
+    vec3 x = vec3(-1, 0, 1) + offset.x, y = vec3(-1, 0, 1) + offset.y, columns = exp(-6 * x * x), rows = exp(-6 * y * y);
+    float total = 0, wide = 0, trust = 0;
+    for (int k = 0; k < 9; ++k) {
+        vec2 away = vec2(x[k % 3], y[k / 3]);
+        float apart = dot(away, away), across = dot(away, up);
+        float weight = columns[k % 3] * rows[k / 3];
+        sharp += near[k] * weight;
+        total += weight;
+        trust = max(trust, weight);
+        weight = exp((1.5 * edge - 2) * apart - 4 * edge * across * across);
+        broad += near[k] * weight;
+        wide += weight;
+    }
+    sharp /= total;
+    broad /= wide;
+    mean /= 9;
+    vec4 spread = sqrt(max(square / 9 - mean * mean, 0)) * 1.25 + 0.002;
+    low = max(low, mean - spread);
+    high = min(high, mean + spread);
+    vec2 from = vec2(at) + 0.5 + movedFrom(leading, leading.y * v.eye.size.x + leading.x, far);
+    float weight = 0;
+    vec4 held = vec4(0);
+    if (v.held > 0 && all(greaterThanEqual(from, vec2(0))) && all(lessThan(from, vec2(v.before.size)))) {
+        uvec2 u = uvec2(from);
+        weight = 1.5 + 0.4 * min((v.history.at[2 * (u.y * v.before.size.x + u.x) + 1] >> 24) / 16.0, 2.5);
+        vec4 past = split(heldNear(from));
+        held = clamp(past, low, high);
+        vec4 apart = abs(past - held) / spread;
+        weight /= 1 + max(apart.x, max(apart.y, apart.z)) * 2;
+    }
+    float share = trust * weight / (weight + 0.7);
+    vec4 whole = (held * weight + sharp * share + broad * 0.3) / (weight + share + 0.3), c = clamp(joinedAgain(whole), 0, 1);
+    uint o = at.y * threads.x + at.x;
+    v.fresh.at[2 * o] = packUnorm2x16(c.xy);
+    v.fresh.at[2 * o + 1] = uint(c.z * 65535 + 0.5) | uint(c.w * 255 + 0.5) << 16 | uint(min((weight + trust) * 16 + 0.5, 255.0)) << 24;
+    vec4 crisp = clamp(whole + (whole - mean) * 0.4, min(low, whole), max(high, whole));
+    c = clamp(joinedAgain(crisp), 0, 1);
+    t.to.at[o] = packUnorm4x8(vec4(min(c.xyz + dither(at) / 255, c.w), c.w));
+}
+
 void resolvePixel(uvec2 at) {
     vec2 center = (vec2(at) + 0.5) * v.by;
     uvec2 near = min(uvec2(center), v.eye.size - 1);
     uint own = near.y * v.eye.size.x + near.x, state = liveWord(2, own);
     bool plate = has(fan) && (state & samplingMask) == plateSample;
     if (!plate && t.first != 0 && turnPixel(at, center)) return;
+    if (!plate && t.step == 2) { walkPixel(at, center); return; }
     ivec2 base = ivec2(floor(center - v.jitter)), last = ivec2(v.eye.size) - 1;
     vec4 corners[4];
     vec4 sum = vec4(0), mean = vec4(0), square = vec4(0), around = vec4(0), low = vec4(1), high = vec4(-1);

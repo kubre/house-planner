@@ -5,7 +5,7 @@ pub enum Finish {
     Plain, Oak, Stone, Chip, Fabric, Timber, Lamp, Glass, Grass, Marble, Brick, JadeTile, ClayTile, NavyTile, Mirror
     Ashlar, TileRoofAlongX, TileRoofAlongY, ZincRoofAlongX, ZincRoofAlongY, Slat, Window, Frosted, Steel, Polished
     Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone
-    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
+    Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass, Blade
 }
 
 @derive(Copy, Eq, std.Enum)
