@@ -1,0 +1,103 @@
+namespace model
+
+const UPHOLSTERY_STEPS: u64 = 10
+
+@derive(Copy)
+struct Upholstery { center: Spot, half: Spot, radius: Spot, crown: Spot, lean: f64 }
+
+@derive(Copy)
+struct Station { core: f64, tilt: f64 }
+
+fn station(i: u64, half: f64, radius: f64) -> Station {
+    let core = half - radius
+    if i < 3 { return Station { core: -core, tilt: -((3 - i).to_f64() * std.f64.PI / 12.0).tan() } }
+    if i > 7 { return Station { core, tilt: ((i - 7).to_f64() * std.f64.PI / 12.0).tan() } }
+    Station { core: core * ((i - 3).to_f64() * 0.5 - 1.0), tilt: 0.0 }
+}
+
+fn Upholstery.pushed(u: Upholstery, p: Spot, t: Spot) -> simd<f32, 4> {
+    let h = u.half
+    let open = at(1.0 - p.x * p.x / (h.x * h.x), 1.0 - p.y * p.y / (h.y * h.y), 1.0 - p.z * p.z / (h.z * h.z))
+    let change = at(-2.0 * p.x * t.x / (h.x * h.x), -2.0 * p.y * t.y / (h.y * h.y), -2.0 * p.z * t.z / (h.z * h.z))
+    let x = t.x + u.crown.x / h.x * (t.x * open.y * open.z + p.x * (change.y * open.z + open.y * change.z))
+    let y = t.y + u.crown.y / h.y * (t.y * open.x * open.z + p.y * (change.x * open.z + open.x * change.z)) + u.lean * t.z
+    let z = t.z + u.crown.z / h.z * (t.z * open.x * open.y + p.z * (change.x * open.y + open.x * change.y))
+    light.vec3(x.to_f32(), y.to_f32(), z.to_f32())
+}
+
+fn Upholstery.vertex(u: Upholstery, frame: Placement, face: u64, i: u64, j: u64, s: Skin) -> Vertex {
+    let axis = face / 2
+    let sign = if face % 2 == 0 { -1.0 } else { 1.0 }
+    let h = u.half
+    let r = u.radius
+    let x = if axis == 0 { Station { core: sign * (h.x - r.x), tilt: sign } } else { station(i, h.x, r.x) }
+    let y = if axis == 1 { Station { core: sign * (h.y - r.y), tilt: sign } } else { station(if axis == 0 { i } else { j }, h.y, r.y) }
+    let z = if axis == 2 { Station { core: sign * (h.z - r.z), tilt: sign } } else { station(j, h.z, r.z) }
+    let size = 1.0 / (x.tilt * x.tilt + y.tilt * y.tilt + z.tilt * z.tilt).sqrt()
+    let way = at(x.tilt * size, y.tilt * size, z.tilt * size)
+    let p = at(x.core + r.x * way.x, y.core + r.y * way.y, z.core + r.z * way.z)
+    let open = at(1.0 - p.x * p.x / (h.x * h.x), 1.0 - p.y * p.y / (h.y * h.y), 1.0 - p.z * p.z / (h.z * h.z))
+    let normal = at(way.x / r.x, way.y / r.y, way.z / r.z)
+    let first = if axis == 2 { at(normal.z, 0.0, -normal.x) } else { at(normal.y, -normal.x, 0.0) }
+    let second = at(normal.y * first.z - normal.z * first.y, normal.z * first.x - normal.x * first.z, normal.x * first.y - normal.y * first.x)
+    let n = u.pushed(p, first).cross(u.pushed(p, second)).unit_or(light.vec3(0.0, 0.0, 1.0))
+    let across = u.center.x + p.x * (1.0 + u.crown.x / h.x * open.y * open.z)
+    let along = u.center.y + p.y * (1.0 + u.crown.y / h.y * open.x * open.z) + u.lean * p.z
+    let rise = u.center.z + p.z * (1.0 + u.crown.z / h.z * open.x * open.y)
+    Vertex { point: frame.put(across, along, rise), normal: frame.along(n.x().to_f64(), n.y().to_f64()) + light.vec3(0.0, 0.0, n.z()), material: s }
+}
+
+fn Builder.upholstery(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, corner: Spot, crown: Spot, lean: f64, s: Skin, piped: Option<u64> = .None) {
+    if w <= 0.0 || d <= lean.abs() || h <= 0.0 { return }
+    let half = at(w * 0.5, (d - lean.abs()) * 0.5, h * 0.5)
+    let radius = at(corner.x.min(half.x * 0.96), corner.y.min(half.y * 0.96), corner.z.min(half.z * 0.96))
+    let u = Upholstery { center: at(x + half.x, y + d * 0.5, z + half.z), half, radius, crown, lean: lean / h }
+    let paint = b.paint(s)
+    let side = UPHOLSTERY_STEPS + 1
+    for face in [0u64, 1, 2, 3, 5] {
+        let grid = [vertex(b.at.put(x, y, z), s); 121]
+        for j in 0..side { for i in 0..side { grid[j * side + i] = u.vertex(b.at, face, i, j, s) } }
+        for j in 1..side {
+            for i in 1..side {
+                let p = grid[(j - 1) * side + i - 1]
+                let q = grid[(j - 1) * side + i]
+                let r = grid[j * side + i]
+                let t = grid[j * side + i - 1]
+                b.mesh.smooth_quad(p.point, q.point, r.point, t.point, light.Bend { a: p.normal, b: q.normal, c: r.normal, d: t.normal }, paint)
+            }
+        }
+        if piped is .Some(edge) && edge == face { b.piping(grid[0..121], s.toned(0.93)) }
+    }
+}
+
+fn Builder.piping(mut b: Builder, grid: [Vertex], s: Skin) {
+    let paint = b.paint(s)
+    let steps = UPHOLSTERY_STEPS
+    let count = steps * 4
+    let edge = [grid[0]; 40]
+    for i in 0..count {
+        let k = i % steps
+        edge[i] = grid[match i / steps { 0 => k, 1 => k * (steps + 1) + steps, 2 => count / 4 * (steps + 1) + steps - k, _ => (steps - k) * (steps + 1) }]
+    }
+    let cord = [vertex(grid[0].point, s); 160]
+    for i in 0..count {
+        let e = edge[i]
+        let along = (edge[(i + 1) % count].point - edge[(i + count - 1) % count].point).unit_or(e.normal)
+        let out = e.normal.cross(along)
+        for j in 0..4u64 {
+            let (sine, cosine) = std.f64.sin_cos((j.to_f64() - 1.5) * std.f64.PI / 3.0)
+            let n = e.normal.scaled(cosine.to_f32()) + out.scaled(sine.to_f32())
+            cord[i * 4 + j] = Vertex { point: e.point + n.scaled(0.017), normal: n, material: s }
+        }
+    }
+    for i in 0..count {
+        let next = (i + 1) % count
+        for j in 1..4u64 {
+            let p = cord[i * 4 + j - 1]
+            let q = cord[i * 4 + j]
+            let r = cord[next * 4 + j]
+            let t = cord[next * 4 + j - 1]
+            b.mesh.smooth_quad(p.point, q.point, r.point, t.point, light.Bend { a: p.normal, b: q.normal, c: r.normal, d: t.normal }, paint)
+        }
+    }
+}

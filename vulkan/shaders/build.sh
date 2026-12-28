@@ -4,11 +4,8 @@ tools=${NDK:?}/shader-tools/linux-x86_64
 output=$(mktemp -d)
 trap 'rm -rf "$output"' EXIT
 for name in rays film; do
-    "$tools/glslc" --target-env=vulkan1.2 -O0 "$name.comp" -o "$output/$name.raw"
-    "$tools/spirv-opt" --scalar-block-layout --strip-debug --eliminate-dead-functions --private-to-local --scalar-replacement=100 \
-        --eliminate-local-single-block --eliminate-local-single-store --ssa-rewrite --eliminate-dead-code-aggressive --combine-access-chains \
-        --local-redundancy-elimination --redundancy-elimination --simplify-instructions --eliminate-dead-code-aggressive --merge-blocks \
-        --cfg-cleanup --compact-ids "$output/$name.raw" -o "$output/$name.spv"
+    "$tools/glslc" --target-env=vulkan1.2 -O "$name.comp" -o "$output/$name.raw"
+    "$tools/spirv-opt" -O --scalar-block-layout --strip-debug "$output/$name.raw" -o "$output/$name.spv"
     "$tools/spirv-val" --target-env vulkan1.2 --scalar-block-layout "$output/$name.spv"
 done
 cd ..

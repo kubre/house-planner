@@ -208,7 +208,7 @@ fn Builder.rounded(mut b: Builder, r: house.Rect, z: f64, h: f64, corner: f64, t
 }
 
 fn circle_sides(radius: f64) -> u64 {
-    if radius < 0.025 { 6 } else if radius < 0.08 { 8 } else if radius < 0.18 { 12 } else if radius < 0.4 { 16 } else if radius < 0.7 { 24 } else if radius < 1.24 { 32 } else { 48 }
+    if radius < 0.025 { 6 } else if radius < 0.08 { 8 } else if radius < 0.18 { 14 } else if radius < 0.31 { 20 } else if radius < 0.7 { 32 } else { 48 }
 }
 
 fn Builder.prism(mut b: Builder, points: [house.Point], z: f64, h: f64, top: light.Paint, side: light.Paint, hub: u64 = 0) {
@@ -315,21 +315,16 @@ fn Builder.skinned(mut b: Builder, rings: [(Placement, Ring)], s: Skin, segments
 }
 
 fn Builder.rim(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, width: f64, h: f64, s: Skin) {
-    let paint = b.paint(s)
-    let up = light.vec3(0.0, 0.0, h.to_f32())
-    let outer = b.at.put(x + across, y, z)
-    let inner = b.at.put(x + across - width, y, z)
-    let sides = circle_sides(across.max(along))
-    for i in 1..sides + 1 {
-        let (sine, cosine) = std.f64.sin_cos(i.to_f64() * 2.0 * std.f64.PI / sides.to_f64())
-        let a = b.at.put(x + across * cosine, y + along * sine, z)
-        let c = b.at.put(x + (across - width) * cosine, y + (along - width) * sine, z)
-        b.face(outer, a - outer, up, paint)
-        b.face(inner, c - inner, up, paint)
-        b.mesh.quad(outer + up, a + up, c + up, inner + up, paint)
-        outer = a
-        inner = c
-    }
+    let top = z + h
+    let lip = 0.26 * width.min(h)
+    b.loft([
+        ring(x, y, z, across - width, along - width)
+        ring(x, y, top - lip, across - width, along - width)
+        ring(x, y, top, across - width + lip, along - width + lip)
+        ring(x, y, top, across - lip, along - lip)
+        ring(x, y, top - lip, across, along)
+        ring(x, y, z, across, along)
+    ], s, circle_sides(across.max(along)))
 }
 
 fn Builder.ball(mut b: Builder, x: f64, y: f64, z: f64, across: f64, along: f64, high: f64, s: Skin, sides: u64 = 0) {
@@ -410,12 +405,12 @@ fn Builder.cushion(mut b: Builder, x: f64, y: f64, z: f64, w: f64, d: f64, h: f6
     let shape = b.curve(c, half, r, lean / h)
     let cap = b.paint(top, shape)
     let upright = b.paint(side, shape)
-    let steps: u64 = if r.x.max(r.y) < 0.049 { 1 } else if r.x.max(r.y) < 0.17 { 2 } else { 4 }
-    let bands: u64 = if r.z < 0.049 { 1 } else if r.z < 0.18 { 2 } else { 3 }
+    let steps: u64 = if r.x.max(r.y) < 0.049 { 1 } else if r.x.max(r.y) < 0.17 { 3 } else { 7 }
+    let bands: u64 = if r.z < 0.03 { 1 } else if r.z < 0.1 { 2 } else if r.z < 0.18 { 3 } else { 4 }
     let count = 4 * (steps + 1)
-    let arc = [0.0f64; 6]
+    let arc = [0.0f64; 8]
     for j in 0..steps + 1 { arc[j] = (std.f64.PI * 0.5 * j.to_f64() / steps.to_f64()).sin() }
-    let last = [b.at.put(c.x, c.y, c.z); 24]
+    let last = [b.at.put(c.x, c.y, c.z); 32]
     for row in 0..2 * bands + 2 {
         let bottom = row <= bands
         let index = if bottom { row } else { 2 * bands + 1 - row }

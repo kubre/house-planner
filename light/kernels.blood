@@ -23,7 +23,7 @@ enum Finish : uint {
     Glazed, Enamel, Leaf, Plaster, Road, Porcelain, Granite, Kota, Terracotta, Cement, Concrete, Herringbone,
     Leather, Carpet, Knit, Linen, CarPaint, Rubber, Plastic, Satin, Varnish, Ceramic, Wicker, Soil, Bark, Paper, Siding, Shingles, TintedGlass
 };
-enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody };
+enum Body : uint { MatteBody, MetalBody, MirrorBody, GlassBody, LeafBody, WindowBody, ClothBody };
 enum Plane : uint { Sharp, Cover, Soft, Gloss, Shine, Open };
 
 struct Eye { packed_float3 place; float scale, sine, cosine, rise, run; float2 offset; uint2 size; };
@@ -305,7 +305,8 @@ inline float herringboneEdge(float x, float y) {
 
 inline float4 grain(float3 across, float3 along, float footprint) {
     float fine = shown(118, footprint), broad = shown(44, footprint);
-    float3 pore = smoothed(0.62, 0.92, noise(across * 118, along * 2.6)) * fine, ridge = (noise(across * 44, along * 0.9) - 0.5) * broad;
+    float3 pore = fine > 0 ? smoothed(0.62, 0.92, noise(across * 118, along * 2.6)) * fine : float3(0);
+    float3 ridge = broad > 0 ? (noise(across * 44, along * 0.9) - 0.5) * broad : float3(0);
     return float4(ridge * 0.0022 + (noise(across * 9, along * 0.35) - 0.5) * 0.003 - pore * 0.002, ridge.x * 0.16 - pore.x * 0.22);
 }
 
@@ -315,7 +316,9 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
     switch (f) {
         case Brick: {
             float3 low = floor(z / 0.36), u = along + (low - floor(low * 0.5) * 2) * 0.47;
-            float3 joint = max(seam(u, 0.94, 0.008, 0.019, footprint), seam(z, 0.36, 0.008, 0.018, footprint)), rough = (layered(along * 20, z * 20, 2) - 0.375) * shown(40, footprint);
+            float3 joint = max(seam(u, 0.94, 0.008, 0.019, footprint), seam(z, 0.36, 0.008, 0.018, footprint));
+            float rw = shown(40, footprint);
+            float3 rough = rw > 0 ? (layered(along * 20, z * 20, 2) - 0.375) * rw : float3(0);
             return float4(rough * 0.009 - joint * 0.022, rough.x * 0.3 - joint.x * 0.25);
         }
         case JadeTile: case ClayTile: case NavyTile: {
@@ -325,7 +328,9 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
         }
         case Ashlar: {
             float3 u = along + floor(z * 0.91) * 1.1025641;
-            float3 joint = max(seam(u, 2.5641026, 0.01, 0.031, footprint), seam(z, 1.0989011, 0.009, 0.024, footprint)), rough = (layered(along * 9, z * 9, 3) - 0.44) * shown(27, footprint);
+            float3 joint = max(seam(u, 2.5641026, 0.01, 0.031, footprint), seam(z, 1.0989011, 0.009, 0.024, footprint));
+            float rw = shown(27, footprint);
+            float3 rough = rw > 0 ? (layered(along * 9, z * 9, 3) - 0.44) * rw : float3(0);
             return float4(rough * 0.014 - joint * 0.02, rough.x * 0.3 - joint.x * 0.35);
         }
         case Oak: {
@@ -337,12 +342,16 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
         }
         case Timber: return grain(along, z, footprint);
         case Slat: {
-            float3 strip = fract(along * 6.35), top = smoothed(0.2, 0.3, strip) * (1 - smoothed(0.95, 1.0, strip)) - 1;
             float near = shown(18, footprint);
-            return float4(top * (0.03 * near), top.x * 0.3 * near) + grain(along, z, footprint) * 0.6;
+            float4 g = grain(along, z, footprint) * 0.6;
+            if (near <= 0) return g;
+            float3 strip = fract(along * 6.35), top = smoothed(0.2, 0.3, strip) * (1 - smoothed(0.95, 1.0, strip)) - 1;
+            return float4(top * (0.03 * near), top.x * 0.3 * near) + g;
         }
         case TileRoofAlongX: case TileRoofAlongY: {
-            float3 row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65, rough = (noise(along * 16, z * 16) - 0.5) * shown(16, footprint);
+            float3 row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65;
+            float rw = shown(16, footprint);
+            float3 rough = rw > 0 ? (noise(along * 16, z * 16) - 0.5) * rw : float3(0);
             u = u - floor(u) - 0.5;
             float3 dome = sqrt(max(0.26 - u * u, 0.0));
             return float4(dome * 0.12 + (1 - row + floor(row)) * 0.05 + rough * 0.008, dome.x * 0.5 - 0.22 + rough.x * 0.2);
@@ -353,61 +362,90 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
         }
         case Fabric: {
             float3 u = x + z, s = y - z;
-            float near = shown(220, footprint);
-            float3 slub = (noise(u * 23, s * 37) - 0.5) * shown(37, footprint);
-            h = float4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0007, slub.x * 0.05);
+            float near = shown(220, footprint), sw = shown(37, footprint);
+            float3 slub = sw > 0 ? (noise(u * 23, s * 37) - 0.5) * sw : float3(0);
+            h = float4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0004, slub.x * 0.05 + (noise(along.x * 2.3, z.x * 2.3) - 0.5) * 0.09);
             if (near <= 0) return h;
             float3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
             return h + float4(yarn * 0.0022, yarn.x * 0.16);
         }
         case Plaster: {
-            float3 s = z + (x - y) * 0.45, fine = (layered(along * 21, s * 21, 2) - 0.375) * shown(42, footprint);
+            float3 s = z + (x - y) * 0.45;
+            float fw = shown(42, footprint);
+            float3 fine = fw > 0 ? (layered(along * 21, s * 21, 2) - 0.375) * fw : float3(0);
             return float4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.0016 + fine * 0.0007, fine.x * 0.025);
         }
         case Grass: {
-            float3 tuft = (layered(x * 9, y * 9, 3) - 0.44) * shown(9, footprint), blade = (noise(x * 46, y * 46) - 0.5) * shown(46, footprint);
-            return float4(tuft * 0.06 + blade * 0.018, tuft.x * 0.7 + blade.x * 0.4);
+            float tw = shown(9, footprint), bw = shown(46, footprint);
+            float3 tuft = tw > 0 ? (layered(x * 9, y * 9, 3) - 0.44) * tw : float3(0);
+            float3 blade = bw > 0 ? (noise(x * 58 + y * 14, y * 21 - x * 9) - 0.5) * bw : float3(0);
+            return float4(tuft * 0.07 + blade * 0.03, tuft.x * 0.8 + blade.x * 0.55);
         }
         case Road: {
-            float3 rough = (layered(x * 24, y * 24, 2) - 0.375) * shown(48, footprint);
+            float rw = shown(48, footprint);
+            if (rw <= 0) return float4(0);
+            float3 rough = (layered(x * 24, y * 24, 2) - 0.375) * rw;
             return float4(rough * 0.014, rough.x * 0.3);
         }
         case Siding: {
             float3 row = z * 2, board = floor(row), lap = seam(z + 0.024, 0.5, 0.012, 0.02, footprint), joint = seam(along + board * 4.7, 12, 0.004, 0.006, footprint);
-            float3 fine = (noise(along * 2.2, z * 64) - 0.5) * shown(64, footprint);
+            float fw = shown(64, footprint);
+            float3 fine = fw > 0 ? (noise(along * 2.2, z * 64) - 0.5) * fw : float3(0);
             return float4((board - row) * (0.045 * shown(4, footprint)) - lap * 0.016 - joint * 0.006 + fine * 0.0014, fine.x * 0.06 - lap.x * 0.45 - joint.x * 0.25);
         }
         case Shingles: {
             float3 row = z * 2.4, course = floor(row), u = x + (course - floor(course * 0.5) * 2) * 0.5 + noise(course, float3(3)) * 0.16;
-            float3 lap = seam(z + 0.022, 0.41666667, 0.012, 0.02, footprint), slot = seam(u, 1, 0.01, 0.012, footprint), grit = (layered(x * 60, z * 60, 2) - 0.375) * shown(120, footprint);
+            float3 lap = seam(z + 0.022, 0.41666667, 0.012, 0.02, footprint), slot = seam(u, 1, 0.01, 0.012, footprint);
+            float gw = shown(120, footprint);
+            float3 grit = gw > 0 ? (layered(x * 60, z * 60, 2) - 0.375) * gw : float3(0);
             return float4((course - row) * (0.02 * shown(4.8, footprint)) - lap * 0.01 - slot * 0.014 + grit * 0.004, grit.x * 0.3 - lap.x * 0.45 - slot.x * 0.4);
         }
-        case Steel: return float4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * shown(150, footprint)), 0);
+        case Steel: {
+            float sw = shown(150, footprint);
+            return sw > 0 ? float4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * sw), 0) : float4(0);
+        }
         case Stone: {
-            float3 fine = (noise(along * 38, (y + z) * 38) - 0.5) * shown(38, footprint);
+            float fw = shown(38, footprint);
+            float3 fine = fw > 0 ? (noise(along * 38, (y + z) * 38) - 0.5) * fw : float3(0);
             h = float4((layered(along * 4, (y + z) * 4, 2) - 0.375) * 0.004 + fine * 0.0022, fine.x * 0.08);
             break;
         }
-        case Granite: h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * shown(70, footprint)); break;
+        case Granite: {
+            float gw = shown(70, footprint);
+            if (gw > 0) h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * gw);
+            break;
+        }
         case Kota: {
-            float3 cleft = (layered(x * 5, (y + z) * 5, 3) - 0.44) * shown(20, footprint);
-            h = float4(cleft * 0.008, cleft.x * 0.2);
+            float cw = shown(20, footprint);
+            if (cw > 0) {
+                float3 cleft = (layered(x * 5, (y + z) * 5, 3) - 0.44) * cw;
+                h = float4(cleft * 0.008, cleft.x * 0.2);
+            }
             break;
         }
         case Terracotta: {
-            float3 fine = (layered(along * 34, (y + z) * 34, 2) - 0.375) * shown(68, footprint);
+            float fw = shown(68, footprint);
+            float3 fine = fw > 0 ? (layered(along * 34, (y + z) * 34, 2) - 0.375) * fw : float3(0);
             h = float4((noise(along * 6, (y + z) * 6) - 0.5) * 0.007 + fine * 0.0034, fine.x * 0.16);
             break;
         }
-        case Cement: h.xyz = (noise(x * 34, y * 34) - 0.5) * (0.0016 * shown(34, footprint)); break;
+        case Cement: {
+            float cw = shown(34, footprint);
+            if (cw > 0) h.xyz = (noise(x * 34, y * 34) - 0.5) * (0.0016 * cw);
+            break;
+        }
         case Concrete: {
-            float3 pit = smoothed(0.86, 0.96, noise(x * 31 + z * 31, y * 31 + 5)) * shown(40, footprint), fine = (noise(along * 40, (y + z) * 40) - 0.5) * shown(40, footprint);
+            float fw = shown(40, footprint);
+            float3 pit = fw > 0 ? smoothed(0.86, 0.96, noise(x * 31 + z * 31, y * 31 + 5)) * fw : float3(0);
+            float3 fine = fw > 0 ? (noise(along * 40, (y + z) * 40) - 0.5) * fw : float3(0);
             return float4((layered(along * 3, (y + z) * 3, 3) - 0.44) * 0.007 + fine * 0.0016 - pit * 0.004, fine.x * 0.06 - pit.x * 0.16);
         }
         case Herringbone: {
+            float hw = shown(24, footprint);
+            if (hw <= 0) return float4(0);
             float3 joint;
             for (int i = 0; i < 3; ++i) joint[i] = 1 - smoothed(0.008, 0.02 + footprint, herringboneEdge(x[i], y[i]));
-            joint *= shown(24, footprint);
+            joint *= hw;
             return float4(joint * -0.005, joint.x * -0.2);
         }
     }
@@ -515,13 +553,17 @@ inline float variation(uint f, float3 p, bool roomed, float2 corner) {
             float2 wide = noise(across * float2(1.3, 7.8), along * float2(0.53, 0.86));
             float grain = across + 0.065 * wide.x + 0.012 * wide.y;
             float2 fine = noise(grain * float2(24, 91), along * float2(0.73, 1.3));
-            return offset + (wide.x - 0.5) * 9 + (fine.x - 0.5) * 13 + (fine.y - 0.5) * 13;
+            float ring = fract(grain * 5.3 + wide.x * 1.7 + along * 0.06), late = smooth(0.25, 0.85, ring) * (1 - smooth(0.85, 1.0, ring));
+            return offset + (wide.x - 0.5) * 12 + (fine.x - 0.5) * 12 + (fine.y - 0.5) * 13 + 4 - late * 14;
         }
         case Marble: {
-            float length = x + y * 0.61 + z * 0.82, cross = y + z * 1.13 - x * 0.54;
-            float vein = length * 0.44 + abs(fract(cross * 0.54) - 0.5) * 0.29 + abs(fract(cross * 0.99) - 0.5) * 0.095;
-            float distance = abs(fract(vein) - 0.5), grain = int(hash(int(length * 67), int(cross * 41)) & 7) - 4;
-            return grain - saturate(1 - distance * 55) * 18 - saturate(1 - distance * 11) * 10;
+            float2 u = float2(x + z * 0.61, y + z * 0.83);
+            float across = u.x * 0.86 + u.y * 0.51, along = u.y * 0.86 - u.x * 0.51;
+            float4 bend = noise(across * float4(0.33, 0.41, 1.5, 3.7) + float4(0, 19, 7, 41), along * float4(0.27, 0.23, 0.9, 2.6) + float4(5, 0, 23, 11)) - 0.5;
+            float4 cover = noise(across * float4(0.23, 0.37, 0.7, 2.3) + float4(3, 13, 29, 17), along * float4(0.31, 0.44, 0.5, 1.9) + float4(47, 31, 17, 2));
+            float turn = bend.z * 0.17 + bend.w * 0.045;
+            float2 away = abs(fract(float2(across * 0.31 + bend.x * 0.9 + turn, across * 0.47 - along * 0.38 + bend.y * 1.2 - turn * 1.4)) - 0.5), part = float2(smooth(0.2, 0.75, cover.x), smooth(0.3, 0.8, cover.y));
+            return (cover.z - 0.5) * 9 + (cover.w - 0.5) * 4 - (saturate(1 - away.x * 75) * 30 + saturate(1 - away.x * 11) * 9) * (0.25 + 0.75 * part.x) - (saturate(1 - away.y * 80) * 19 + saturate(1 - away.y * 16) * 5) * part.y;
         }
         case Brick: case JadeTile: case ClayTile: case NavyTile: {
             float2 t = tiling(f);
@@ -588,8 +630,9 @@ inline float2 glossOf(uint f) {
         case Enamel: return float2(0.055, 0.04);
         case Polished: return float2(0.05, 0.07);
         case Glazed: return float2(0.055, 0.05);
-        case Oak: return float2(0.04, 0.36);
-        case Timber: case Slat: return float2(0.04, 0.42);
+        case Oak: return float2(0.04, 0.33);
+        case Timber: return float2(0.038, 0.36);
+        case Slat: return float2(0.04, 0.42);
         case Marble: return float2(0.05, 0.08);
         case Chip: return float2(0.045, 0.24);
         case Stone: return float2(0.04, 0.34);
@@ -602,6 +645,7 @@ inline float2 glossOf(uint f) {
         case Herringbone: return float2(0.04, 0.33);
         case JadeTile: case ClayTile: case NavyTile: return float2(0.055, 0.09);
         case ZincRoofAlongX: case ZincRoofAlongY: return float2(0.16, 0.42);
+        case Plaster: return float2(0.03, 0.7);
         case Plain: case Siding: return float2(0.035, 0.46);
         case Leather: return float2(0.042, 0.42);
         case CarPaint: case Ceramic: return float2(0.055, 0.05);
@@ -640,9 +684,11 @@ inline Rounded bent(Rounding r, float3 p, float3 flat) {
     return {p + lift * side, unitOr(sum * side, flat)};
 }
 
-inline float3 lawn(float3 c, float3 p, float fine) {
-    float3 n = noise(float3(p.x * 0.23, p.x * 0.9, p.x * 3.7 + p.y), float3(p.y * 0.23 + 7, p.y * 0.9 + 3, p.y * 3.7 - p.x));
-    return mix(mix(c, c * float3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * float3(0.7, 0.86, 0.72), mix(0.25, n.z * 0.5, fine));
+inline float3 lawn(float3 c, float3 p, float footprint) {
+    float4 scales = float4(0.013, 0.071, 0.43, 3.7), seen = float4(shown(0.013, footprint), shown(0.071, footprint), shown(0.43, footprint), shown(3.7, footprint));
+    float4 n = (noise(p.x * scales + p.y * float4(0, 0, 0.05, 1) + float4(3, 0, 0, 0), p.y * scales - p.x * float4(0, 0, 0.05, 1) + float4(0, 7, 3, 0)) - 0.5) * seen;
+    float dry = saturate(0.36 + n.x * 0.8 + n.y * 0.75 + n.z * 0.45);
+    return c * mix(float3(0.5, 0.66, 0.31), float3(0.98, 0.9, 0.52), dry) * (1 + n.w * 0.75 + n.z * 0.35);
 }
 
 inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
@@ -665,15 +711,18 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     float3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(v, skin, p, n);
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
+    float polish = 1;
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
         int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
-            if (f == Grass) s.colour = mix(float3(skin.flat), lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - smooth(0.2, 0.6, footprint));
+            if (f == Grass) s.colour = mix(float3(skin.flat), greyed(s.colour, 0.25) * 0.46, 1 - smooth(0.2, 0.6, footprint));
             if (pattern == Road) s.colour *= 0.62;
         }
     }
+    if (f == Grass) s.colour = lawn(s.colour, p, footprint);
     if (f == Cement) s.colour = mix(s.colour, cementColour(p.xy, footprint), min(0.12 / footprint, 1.0));
     if (f == Brick && footprint < 0.2) {
         float row = p.z / 0.36, u = (p.x + p.y) / 0.94 + (whole(row) & 1) * 0.5, blur = footprint / 0.36;
@@ -702,7 +751,12 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = float3(0.24, 0.168, 0.0912); break;
         case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
-        default: { float2 g = glossOf(f); s.shine = g.x; s.rough = g.y; }
+        case Fabric: case Carpet: case Knit: case Linen: s.body = ClothBody; break;
+        default: {
+            float2 g = glossOf(f);
+            s.shine = g.x * polish * min(r.hollow, 1.0);
+            s.rough = f == Oak || f == Timber ? clamp(g.y + (1 - r.hollow) * 0.3, 0.3, 0.39) : g.y;
+        }
     }
     return s;
 }
@@ -737,7 +791,7 @@ inline float3 glossyDirection(float3 view, float3 n, float rough, float2 u) {
     return facing * (2 * dot(view, facing)) - view;
 }
 
-constant float hazeStart = 80, hazeRate = 0.0009, outdoors = 0.17;
+constant float hazeStart = 80, hazeRate = 0.00028, outdoors = 0.14, bounceShare = 0.56, windowShare = 2;
 
 inline float3 skyColour(constant View &v, float3 d) {
     if (d.z < 0) return v.ground;
@@ -749,7 +803,7 @@ inline float3 skyColour(constant View &v, float3 d) {
 
 inline float3 skyLight(constant View &v, float3 d) {
     float3 c = skyColour(v, d);
-    return v.flags & night ? c : mix(c, float3(1.04, 1, 0.95) * luminance(c), 0.6);
+    return v.flags & night ? c : mix(c, float3(1.04, 1, 0.95) * luminance(c), 0.3);
 }
 
 inline float studioShade(float3 key, float3 d) { float g = max(dot(d, key), 0.0); return 0.36 + 0.38 * d.z + 2.35 * g * g * g * g; }
@@ -763,47 +817,77 @@ inline float star(float3 d) {
     return (h & 511) < 3 && dot(a, a) < 0.1 ? ((h >> 9) & 7) * 0.09 : 0;
 }
 
-inline float3 hazeColour(constant View &v) { return float3(v.horizon) * (v.flags & (night | sunset) ? float3(0.62) : float3(0.67, 0.64, 0.6)); }
+inline float3 hazeColour(constant View &v) { return float3(v.horizon) * ((v.flags & night) || (v.flags & sunset) ? float3(0.62) : float3(0.52, 0.57, 0.6)); }
 
-inline float3 ridges(constant View &v, float3 c, float angle, float slope) {
-    float3 horizon = v.horizon;
-    float glow = luminance(horizon);
-    const float tall[] = {1, 0.62, 0.34}, part[] = {0.52, 0.34, 0.17};
-    const float3 tones[] = {float3(0.42, 0.52, 0.62), float3(0.29, 0.38, 0.38), float3(0.19, 0.26, 0.19)};
-    for (uint i = 0; i < 3; ++i) {
-        float a = angle + i * 1.34;
-        float ridge = (0.05 + 0.02 * cos(7 * a) + 0.012 * sin(21 * a) + 0.004 * sin(53 * a) + 0.002 * cos(137 * a)) * tall[i];
-        float cover = smooth(-0.0009, 0.0009, ridge - slope);
+inline float3 daylight(constant View &v) { return float3(v.sunlight) * (max(float3(v.sun).z, 0.0) * inversePi) + float3(v.horizon) * 0.5; }
+
+inline float4 hills(constant View &v, float2 way, float slope, float rise) {
+    const float4 far = float4(42000, 15000, 5600, 1700), tall = float4(0.088, 0.05, 0.027, 0.008), turns = float4(2.3, 3.4, 5.2, 9), haze = float4(0.72, 0.46, 0.22, 0.05);
+    const float3 high = float3(0.075, 0.12, 0.085), low = float3(0.042, 0.066, 0.02);
+    float3 light = daylight(v), air = mix(hazeColour(v), float3(v.zenith), (v.flags & night) ? 0.0 : 0.3), c = float3(0);
+    float clear = 1;
+    float facing = (v.flags & night) ? 1 : 0.86 - 0.3 * dot(way, float3(v.sun).xy);
+    for (int i = 3; i >= 0 && clear > 0; --i) {
+        float base = -rise / far[i];
+        if (slope < base || slope > base + tall[i] * 1.33 + 0.012) continue;
+        float crest = tall[i] * (0.2 + 1.2 * layered(way.x * turns[i] + i * 9.0, way.y * turns[i], 4));
+        if (i > 1) crest += (i == 2 ? 0.0024 : 0.012) * layered(way.x * (i == 2 ? 170.0 : 62.0), way.y * (i == 2 ? 170.0 : 62.0) + 4, 3);
+        float cover = smooth(-0.0007, 0.0007, base + crest - slope);
         if (cover == 0) continue;
-        float3 haze = mix(tones[i] * glow, horizon, part[i]);
-        if (i == 2) haze *= 0.86 + 0.3 * layered(a * 160, slope * 420, 3);
-        c = mix(c, haze * 0.8, cover);
+        float part = (slope - base) / crest;
+        float2 at = way * (1 + slope) * (i == 3 ? 210.0 : i == 2 ? 120.0 : 34.0);
+        float rough = layered(at.x, at.y, 3), open = i == 3 ? 0 : smooth(0.5, 0.62, layered(at.x * 0.13 + 5, at.y * 0.13, 2) + 0.12 - 0.2 * part);
+        float3 tone = mix(mix(high, low, haze.x - haze[i]), float3(0.16, 0.2, 0.07), open * 0.75) * (facing * (0.5 + (1 - open * 0.6) * (rough - 0.44) * 1.7 + 0.45 * part));
+        c += mix(tone * light, air, haze[i] + (1 - haze[i]) * 0.35 * (1 - part) * (i == 3 ? 0.0 : 1.0)) * (clear * cover);
+        clear *= 1 - cover;
     }
-    return mix(c, hazeColour(v), exp(-90 * slope));
+    return float4(c, clear);
+}
+
+inline float3 distantGround(constant View &v, float3 d, float slope, float rise) {
+    float far = rise / max(-slope, 1e-5);
+    float3 p = float3(v.eye.place) + d * (rise / max(-d.z, 1e-5)), tone = lawn(float3(0.195, 0.235, 0.13), p, far / v.eye.scale / max(-slope * 8, 0.1));
+    return mix(tone * daylight(v), hazeColour(v), 1 - exp(min(hazeRate * (hazeStart - far), 0.0)));
+}
+
+inline float4 clouds(constant View &v, float3 d, uint steps, uint octaves) {
+    float clear = 1, bright = 0;
+    for (uint k = 0; k < steps && clear > 0.02; ++k) {
+        float height = (k + 0.5) / steps, reach = (1 + 0.22 * height) * 1.25 / (d.z + 0.14);
+        float body = layered(d.x * reach + 7.3, d.y * reach + 2.1, octaves), part = smooth(0.0, 0.15, body - 0.48 - 0.13 * height * height) * min(5.0 / steps, 1.0);
+        bright += clear * part * (0.2 + 0.8 * height + 1.6 * (body - 0.55));
+        clear *= 1 - part;
+    }
+    float cover = 1 - clear;
+    return float4(mix(float3(v.horizon) * float3(0.44, 0.5, 0.6), float3(v.sunlight) * 0.23 + float3(v.horizon) * 0.28, saturate(1.25 * bright / max(cover, 1e-3) - 0.2)), cover);
 }
 
 inline float3 skyPicture(constant View &v, float3 d, bool direct) {
-    if (d.z < 0) return mix(hazeColour(v), float3(v.ground) * float3(0.5, 0.62, 0.42), exp(min(hazeRate * (hazeStart + (v.eye.place[2] - v.level) / d.z), 0.0)));
-    float3 sun = v.sun, sunlight = v.sunlight, c = skyColour(v, d);
-    bool dark = v.flags & night;
-    if (!(v.flags & (night | sunset))) c *= mix(float3(0.76, 0.88, 1), float3(1), sqrt(d.z));
-    if (d.z > 0) {
-        float reach = 1.1 / (d.z + 0.11), x = d.x * reach + 7.3, y = d.y * reach + 2.1;
-        float density = layered(x, y, direct ? 6 : 3), cover = smooth(0.5, 0.74, density) * smooth(0.01, 0.2, d.z);
-        if (cover > 0) {
-            float toward = layered(x + sun.x * 0.22, y + sun.y * 0.22, direct ? 5 : 2), bright = saturate(0.62 + 2.4 * (density - toward));
-            c = mix(c, sunlight * (0.2 * bright) + float3(v.horizon) * 0.62, cover * (dark ? 0.5 : 0.86));
-        }
-        float g = dot(d, sun);
+    float level = sqrt(d.x * d.x + d.y * d.y + 1e-9), slope = d.z / level, rise = max(v.eye.place[2] - v.level, 1.0);
+    float2 way = d.xy / level;
+    if (slope < -rise / 1700) return distantGround(v, d, slope, rise);
+    float4 land = slope < 0.13 ? hills(v, way, slope, rise) : float4(0, 0, 0, 1);
+    if (land.w <= 0) return land.xyz;
+    float up = max(d.z, 0.0);
+    bool dark = (v.flags & night);
+    float3 c = float3(v.horizon);
+    if (dark) c = mix(float3(v.horizon), float3(v.zenith), sqrt(up));
+    else {
+        float g = max(dot(d, float3(v.sun)), 0.0);
+        c = mix(float3(v.horizon) * float3(0.6, 0.74, 0.9), float3(v.zenith) * float3(0.3, 0.52, 0.8), 1 - exp(-5 * up)) + float3(v.sunlight) * (0.03 * g * g * g * g + 0.022 * exp(-14 * up));
+    }
+    if (up > 0.02) {
+        float4 cloud = clouds(v, d, direct ? 8 : 3, direct ? 4 : 3);
+        c = mix(c, cloud.xyz, cloud.w * smooth(0.02, 0.13, up) * (dark ? 0.5 : 0.94));
+        float g = dot(d, float3(v.sun));
         if (dark) {
-            if (direct) c += float3(0.5, 0.55, 0.7) * star(d);
+            if (direct) c += float3(0.5, 0.55, 0.7) * star(d) * (1 - cloud.w);
         } else if (g > 0.93) {
-            c += sunlight * (0.34 * exp(220 * log(g)));
-            if (direct && g > 0.99985) c += sunlight * 6;
+            c += float3(v.sunlight) * (0.34 * exp(220 * log(g)));
+            if (direct && g > 0.99985) c += float3(v.sunlight) * 6;
         }
     }
-    float slope = d.z / sqrt(d.x * d.x + d.y * d.y + 1e-9);
-    return slope < 0.09 ? ridges(v, c, atan2(d.x, -d.y), slope) : c;
+    return land.xyz + c * land.w;
 }
 
 inline float3 reflectedSky(constant View &v, float3 d) { return v.flags & studio ? studioLight(v, v.key, d) : skyPicture(v, d, false); }
@@ -813,13 +897,15 @@ inline uint2 sourcesOf(constant View &v, uint room) {
     return uint2(v.roomRows[room].first, v.roomRows[room].count);
 }
 
+inline float lampShare(constant View &v) { return v.flags & (night | sunset) ? 1 : 0.5; }
+
 inline float weightOf(constant View &v, device const Source &s, float3 p, float3 n) {
     float3 to = float3(s.place) - p;
     float square = dot(to, to);
-    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(square) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8;
+    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(square) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8 * lampShare(v);
     if (s.kind == openWindow) {
         float size = 1 / sqrt(square), facing = dot(to, float3(s.outward)) * size;
-        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon[1];
+        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon[1] * windowShare;
     }
     return square < 3000 && dot(to, n) > 0 ? s.power * 6 / (square + 0.4) : 0;
 }
@@ -848,7 +934,7 @@ inline Beacon beaconOf(constant View &v, Source s, float3 p, float2 u, float lif
         float3 to = float3(s.place) + float3(radius * cosine, radius * sine, s.kind == ceilingLamp ? 0 : 0.3 * (lift - 0.5)) - p;
         float square = dot(to, to), far = sqrt(square);
         float3 along = to / far;
-        float power = s.power / (square + 0.05) * (s.kind == ceilingLamp ? saturate(along.z * 1.1) : 1);
+        float power = lampShare(v) * s.power / (square + 0.05) * (s.kind == ceilingLamp ? saturate(along.z * 1.1) : 1);
         return {along, float3(s.outward) * power, far - s.cut, canopyFace | glassFace | lampFace, true};
     }
     if (s.kind == openWindow) {
@@ -857,7 +943,7 @@ inline Beacon beaconOf(constant View &v, Source s, float3 p, float2 u, float lif
         float3 along = to / sqrt(square);
         float facing = dot(along, float3(s.outward));
         if (facing <= 0 || along.z <= -0.01) return dark;
-        return {along, skyLight(v, along) * (s.power * facing / (square + 0.25) * 0.88), 2000, canopyFace | glassFace | leafFace, false};
+        return {along, skyLight(v, along) * (s.power * facing / (square + 0.25) * windowShare), 2000, canopyFace | glassFace | leafFace, false};
     }
     float3 to = float3(s.place) - p;
     float square = dot(to, to), far = sqrt(square);
@@ -928,7 +1014,7 @@ inline float3 bounced(World w, float3 from, float3 along, Hit hit, uint skip) {
     if (finish == Lamp) return 0;
     float3 p = from + along * hit.distance, n = skin.normal, sun = v.sun;
     if (dot(n, along) > 0) n = -n;
-    float3 arriving = v.flags & lit ? stored(v, p, n, skin.link & 0xfff) : 0;
+    float3 arriving = v.flags & lit ? stored(v, p, n, skin.link & 0xfff) * bounceShare : 0;
     float slope = dot(n, sun);
     if ((v.flags & sunny) && slope > 0 && !blocked(w, nudge(p, n), sun, 2000, (skip & shaftFace) | glassFace)) arriving += float3(v.sunlight) * (slope * inversePi);
     float3 light = nightGlow(v, finish) + float3(skin.flat) * arriving;
@@ -1059,7 +1145,7 @@ template<bool live> float4 placeOf(constant View &v, uint i) {
     return far < 0 ? float4(0, 0, 0, far) : float4(float3(((device packed_float3 *)v.places)[i]), far);
 }
 
-constant float contactReach = 1.5, leastContact = 0.2, halfTurn = 1.5707963;
+constant float contactReach = 1.5, leastContact = 0.14, halfTurn = 1.5707963;
 constant uint contactSteps = 4;
 
 inline uint pixelOf(constant View &v, uint2 cell) {
@@ -1067,7 +1153,16 @@ inline uint pixelOf(constant View &v, uint2 cell) {
     return u.y * v.eye.size.x + u.x;
 }
 
-inline float opening(float horizon, float lean) { return (cos(lean) + 2 * horizon * sin(lean) - cos(2 * horizon - lean)) * 0.25; }
+inline float nearAcos(float value) {
+    float a = abs(value);
+    float part = (1.5707963 - 0.156583 * a) * sqrt(max(1.0 - a, 0.0));
+    return value < 0 ? 3.1415927 - part : part;
+}
+
+inline float openingFast(float rise, float side, float cosLean, float sinLean) {
+    float across = 2 * rise * sqrt(max(1.0 - rise * rise, 0.0)) * side;
+    return (cosLean * (2 - 2 * rise * rise) + sinLean * (2 * side * nearAcos(rise) - across)) * 0.25;
+}
 
 template<bool live> float contactAt(constant View &v, constant Task &t, uint2 cell) {
     uint i = pixelOf(v, cell);
@@ -1082,31 +1177,34 @@ template<bool live> float contactAt(constant View &v, constant Task &t, uint2 ce
     uint order = (cell.x & 3) * 4 + (cell.y & 3);
     float turn = fract(float((order * 7 + 3) & 15) / 16 + t.step * 0.618034), start = fract(float((order * 11 + 5) & 15) / 16 + t.step * 0.754878) + 0.03, sum = 0;
     float2 center = float2(i % e.size.x, i / e.size.x) + ((v.flags & detailed) ? 0.5 : 0.0);
+    float2 bounds = float2(e.size);
+    float invReach = 1.0 / (0.7 * contactReach);
+    float angleStep = 2 * halfTurn / t.count;
     for (uint slice = 0; slice < t.count; ++slice) {
-        float angle = (slice + turn) * 2 * halfTurn / t.count;
-        float2 way = float2(cos(angle), sin(angle));
+        float angle = (slice + turn) * angleStep;
+        float ca, sa = sincos(angle, ca);
+        float2 way = float2(ca, sa);
         float3 along = right * way.x + down * way.y;
         along -= view * dot(along, view);
         float3 axis = normalize(cross(along, view)), flattened = n - axis * dot(n, axis);
         float size = length(flattened);
         if (size < 1e-4) continue;
-        float lean = acos(clamp(dot(flattened, view) / size, -1.0, 1.0)) * (dot(flattened, along) < 0 ? -1 : 1);
+        float cosLean = clamp(dot(flattened, view) / size, -1.0, 1.0);
+        float sinLean = sqrt(max(1.0 - cosLean * cosLean, 0.0)) * (dot(flattened, along) < 0 ? -1 : 1);
         for (int side = -1; side <= 1; side += 2) {
-            float lowest = cos(lean + side * halfTurn), highest = lowest;
+            float lowest = -side * sinLean, highest = lowest;
             for (uint k = 0; k < contactSteps; ++k) {
-                float part = (k + start) / contactSteps;
+                float part = (k + start) * 0.25;
                 float2 at = center + way * (side * max(part * part * radius, k + 1.0));
-                if (any(at < 0) || any(at >= float2(e.size))) break;
+                if (any(at < 0) || any(at >= bounds)) break;
                 uint2 u = uint2(at);
                 float4 other = placeOf<live>(v, u.y * e.size.x + u.x);
                 if (other.w <= 0) continue;
                 float3 away = other.xyz - p;
                 float far = length(away);
-                highest = max(highest, mix(lowest, dot(away, view) / max(far, 1e-4), saturate((contactReach - far) / (0.7 * contactReach))));
+                highest = max(highest, mix(lowest, dot(away, view) / max(far, 1e-4), saturate((contactReach - far) * invReach)));
             }
-            float horizon = side * acos(clamp(highest, -1.0, 1.0));
-            horizon = lean + clamp(horizon - lean, -halfTurn, halfTurn);
-            sum += size * opening(horizon, lean);
+            sum += size * openingFast(clamp(highest, -1.0, 1.0), float(side), cosLean, sinLean);
         }
     }
     return mix(1.0, saturate(sum / t.count), fade);
@@ -1134,6 +1232,8 @@ template<bool live> float contactNear(constant View &v, device const half *from,
     }
     return max(sum / total, leastContact);
 }
+
+inline float grounded(float contact) { float hidden = 1 - contact; return contact * (1 - 0.7 * hidden * hidden); }
 
 inline uint edgeSamples(constant View &v) { return (v.flags & detailed) ? 5u : 3u; }
 
@@ -1224,7 +1324,7 @@ template<bool live> Memory remembered(constant View &v, float3 place, float3 n) 
 
 struct Spot { float3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; float3 through, light; float travelled; };
 
-constant float relievedShare = 1.6, clearRough = 0.105;
+constant float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55;
 
 inline float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
 
@@ -1271,7 +1371,7 @@ template<bool live> void backdrop(World w, Moment s, thread Pixel &x, float3 fro
     x.sharp.w += 1;
     if (wide) {
         float3 c = skyPicture(v, d, bounce == 0);
-        if (bounce == 0) c *= v.flags & night ? 0.3 : v.flags & sunset ? 0.72 : 1;
+        if (bounce == 0) c *= v.flags & night ? (v.flags & indoors ? 1.8 : 0.3) : v.flags & sunset ? 0.72 : 1;
         if (v.flags & indoors) c *= outdoors;
         x.open.xyz += light + through * c;
         x.cover.w += 1;
@@ -1334,11 +1434,15 @@ template<bool live> void lightUp(World w, Moment s, thread Pixel &x, Spot a, flo
     float3 n = m.normal, through = a.through;
     bool metal = m.body == MetalBody;
     float dim = (v.flags & indoors) && (a.room == nowhere || !v.roomRows[a.room].enclosed) && !withinHome(v, a.p, 0.9) ? outdoors : 1;
-    float reflect = metal ? 1 : m.shine > 0 ? fresnel(m.shine, max(1 - m.rough, m.shine), a.facing) : 0;
+    float smoothness = 1 - m.rough, reflect = metal ? 1 : m.shine > 0 ? fresnel(m.shine, max(m.rough > 0.4 ? smoothness : smoothness * smoothness, m.shine), a.facing) : 0;
     float3 tint = metal ? through * m.colour : through, extra = a.light + through * m.glow;
     float3 matte = metal || a.lamp ? float3(0) : through * m.colour * ((1 - reflect) * dim);
     bool crisp = m.rough < clearRough, plain = m.rough > 0.4 && !metal, glossy = !crisp && !plain && reflect > 0;
     if (plain) matte += tint * (reflect * dim);
+    if (m.body == ClothBody) {
+        float rim = 1 - a.facing;
+        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * rim);
+    }
     float3 softened = matte;
     float sheen = 1;
     if (m.raised) {
@@ -1797,7 +1901,7 @@ struct Light { float3 soft, gloss; };
 template<bool live> inline Light nearby(constant View &v, device const Received *film, uint2 at, float4 place, float3 n, bool edge) {
     if (v.coarse == 1) {
         uint c = at.y * v.film.x + at.x;
-        return {float3(film[c].soft.xyz) * float(v.contacts[c]), float3(film[c].gloss.xyz)};
+        return {float3(film[c].soft.xyz) * grounded(float(v.contacts[c])), float3(film[c].gloss.xyz)};
     }
     float2 q = (float2(at) - float2(v.shift)) / v.coarse, low = floor(q), part = q - low;
     float3 soft = 0, gloss = 0;
@@ -1816,7 +1920,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
         }
         soft += float3(film[c].soft.xyz) * weight;
         gloss += float3(film[c].gloss.xyz) * weight;
-        contact += float(v.contacts[c]) * weight;
+        contact += grounded(float(v.contacts[c])) * weight;
         total += weight;
     }
     const float support = 1.93, detailWidth = 0.077;
@@ -1847,7 +1951,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
                 float weight = missing * rest / (1 + dot(d, d));
                 if (turn < 0.5) {
                     if (total == 0 && turn > -0.9) {
-                        adjacent += float3(film[c].soft.xyz) * (float(v.contacts[c]) * weight);
+                        adjacent += float3(film[c].soft.xyz) * (grounded(float(v.contacts[c])) * weight);
                         available += weight;
                     }
                     continue;
@@ -1855,7 +1959,7 @@ template<bool live> inline Light nearby(constant View &v, device const Received 
                 weight *= turn * turn * turn * turn;
                 soft += float3(film[c].soft.xyz) * weight;
                 gloss += float3(film[c].gloss.xyz) * weight;
-                contact += float(v.contacts[c]) * weight;
+                contact += grounded(float(v.contacts[c])) * weight;
                 total += weight;
             }
         }
@@ -1907,7 +2011,7 @@ template<bool live> Light leaning(constant View &v, device const Received *film,
 
 struct Tally { float3 light, albedo, sky; float cover, shade; bool solid; };
 
-constant float neutrality = 0.5;
+constant float neutrality = 0.19;
 
 template<bool live> Tally tallyOf(constant View &v, device const Received *film, uint2 at, bool every, float3 gain, float calm) {
     Pixel x = load<live>(v, at.y * v.eye.size.x + at.x);
@@ -1932,10 +2036,13 @@ template<bool live> [[kernel]] void sampleLight(SCENE, uint k [[thread_position_
     Tally y = tallyOf<live>(v, (device const Received *)t.from, uint2(at % t.count, at / t.count) + (v.eye.size - uint2(t.count, t.first)) / 2, true, 1, 0);
     float3 bare = luminance(y.albedo) > 0 ? y.light / max(y.albedo, 0.03) : y.light;
     v.readings[k] = {half4(half3(y.light), 0), half4(half3(bare), y.solid ? 1 : 0)};
-    if (!y.solid) return;
-    float3 c = bare / (luminance(bare) + 0.02);
-    for (uint i = 0; i < 3; ++i) atomic_fetch_add_explicit(&v.desk->sum[i], c[i], memory_order_relaxed);
-    atomic_fetch_add_explicit(&v.desk->count, 1, memory_order_relaxed);
+    float3 c = y.solid ? bare / (luminance(bare) + 0.02) : float3(0);
+    float3 sum = float3(simd_sum(c.x), simd_sum(c.y), simd_sum(c.z));
+    uint count = simd_sum(uint(y.solid));
+    if (count > 0 && simd_is_first()) {
+        for (uint i = 0; i < 3; ++i) atomic_fetch_add_explicit(&v.desk->sum[i], sum[i], memory_order_relaxed);
+        atomic_fetch_add_explicit(&v.desk->count, count, memory_order_relaxed);
+    }
 }
 template [[host_name("sampleLight")]] [[kernel]] void sampleLight<false>(SCENE, uint);
 template [[host_name("sampleLightLive")]] [[kernel]] void sampleLight<true>(SCENE, uint);
@@ -2184,13 +2291,12 @@ template [[host_name("composeLive")]] [[kernel]] void compose<true>(SCENE, uint2
     t.to[at.y * size.x + at.x] = half4(sum / total);
 }
 
+inline float3 filmic(float3 c) { return c * (0.5966 * c + 0.0249) / (c * (0.5855 * c + 0.0716) + 0.14); }
+
 inline float3 toned(float3 from) {
-    float least = min3(from.x, from.y, from.z);
-    float3 c = from - (least < 0.08 ? least - 6.25 * least * least : 0.04);
-    float peak = max3(c.x, c.y, c.z);
-    if (peak < 0.76) return c;
-    float next = 1 - 0.24 * 0.24 / (peak + 0.24 - 0.76), part = 1 - 1 / (0.9 * (peak - next) + 1);
-    return mix(c * (next / peak), float3(next), part);
+    float3 c = max(greyed(from, -0.12), 0.0), each = filmic(c);
+    float peak = max(max3(c.x, c.y, c.z), 1e-4), top = filmic(float3(peak)).x, bleached = 1 - 1 / (0.2 * max(peak - 1.6, 0.0) + 1);
+    return mix(mix(each, c * (top / peak), 0.2 + 0.4 * top), top * float3(1, 0.99, 0.97), bleached);
 }
 
 inline float dither(uint2 at) {
@@ -2200,9 +2306,7 @@ inline float dither(uint2 at) {
     return (float(grain & 1023) - 511.5) / 1023;
 }
 
-constant float localContrast = 0.16, brightest = 0.6, shoulder = 0.35, sharpening = 1.05;
-
-inline float rolledOff(float value) { return value < brightest ? 1 : (brightest + shoulder * log(1 + (value - brightest) / shoulder)) / value; }
+constant float localContrast = 0.16, sharpening = 1.05;
 
 [[kernel]] void develop(SCENE, uint2 at [[thread_position_in_grid]]) {
     uint2 size = (v.eye.size + 3) / 4;
@@ -2215,15 +2319,25 @@ inline float rolledOff(float value) { return value < brightest ? 1 : (brightest 
     float4 below = mix(float4(t.from[high.y * size.x + low.x]), float4(t.from[high.y * size.x + high.x]), part.x);
     float4 glow = mix(above, below, part.y);
     if (v.flags & fan) {
-        float value = luminance(line.xyz), contrast = exp2(clamp(log2(max(value, 0.01)) - glow.w, -3.0, 1.0) * localContrast);
-        line.xyz *= contrast * rolledOff(value * contrast);
+        line.xyz *= exp2(clamp(log2(max(luminance(line.xyz), 0.01)) - glow.w, -3.0, 1.0) * localContrast);
     }
     float3 c = graded(t, saturate(toned(line.xyz + glow.xyz * 0.14)));
     float3 ink = 255 * select(1.055 * powr(c, 1 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308) + dither(at);
     float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (v.flags & overhead ? 0.4 : 0.62) * (1 - float(v.veils[i]))) * 255 + 0.5;
     uint3 seen = uint3(clamp(ink * cover + 0.5, 0, most));
+    uint mode = t.first & 255u;
+    if (mode >= 2) {
+        uint h = 2 * i, a = v.history[h], b = v.history[h + 1];
+        float4 before = float4(unpack_unorm2x16_to_float(a), (b & 0xffff) / 65535.0, ((b >> 16) & 255) / 255.0);
+        float4 now = float4(float(seen.z), float(seen.y), float(seen.x), float(uint(most))) / 255.0;
+        float4 whole = mix(before, now, 1.0 / float(t.first >> 8));
+        v.fresh[h] = pack_float_to_unorm2x16(whole.xy);
+        v.fresh[h + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
+        if (mode == 3) ((device uint *)t.to)[i] = pack_float_to_unorm4x8(whole);
+        return;
+    }
     ((device uint *)t.to)[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
-    if (t.first) {
+    if (mode == 1) {
         v.fresh[2 * i] = (seen.z | seen.y << 16) * 257;
         v.fresh[2 * i + 1] = seen.x * 257 | uint(most) << 16 | 24u << 24;
     }
@@ -2311,7 +2425,7 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     float4 whole = mix(float4(unpack_unorm2x16_to_float(a), (b & 0xffff) / 65535.0, ((b >> 16) & 255) / 255.0), float4(unpack_unorm2x16_to_float(c), (d & 0xffff) / 65535.0, ((d >> 16) & 255) / 255.0), share);
     v.fresh[i] = pack_float_to_unorm2x16(whole.xy);
     v.fresh[i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
-    ((device uint *)t.to)[i / 2] = pack_float_to_unorm4x8(whole);
+    if (t.step != 0) ((device uint *)t.to)[i / 2] = pack_float_to_unorm4x8(whole);
 }
 
 [[kernel]] void resolve(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {

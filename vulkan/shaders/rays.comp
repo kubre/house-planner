@@ -28,7 +28,7 @@ bool throughShaft(vec3 from, vec3 along) {
     return false;
 }
 
-const float hazeStart = 80, hazeRate = 0.0009, outdoors = 0.17;
+const float hazeStart = 80, hazeRate = 0.00028, outdoors = 0.14, bounceShare = 0.56, windowShare = 2;
 
 vec3 skyColour(vec3 d) {
     if (d.z < 0) return v.ground;
@@ -39,7 +39,7 @@ vec3 skyColour(vec3 d) {
 }
 vec3 skyLight(vec3 d) {
     vec3 c = skyColour(d);
-    return has(night) ? c : mix(c, vec3(1.04, 1, 0.95) * luminance(c), 0.6);
+    return has(night) ? c : mix(c, vec3(1.04, 1, 0.95) * luminance(c), 0.3);
 }
 float studioShade(vec3 key, vec3 d) { float g = max(dot(d, key), 0.0); return 0.36 + 0.38 * d.z + 2.35 * g * g * g * g; }
 vec3 studioLight(vec3 key, vec3 d) { return v.tint * (d.z < 0 ? 0.38 : studioShade(key, d)); }
@@ -52,60 +52,93 @@ float star(vec3 d) {
     return (h & 511) < 3 && dot(a, a) < 0.1 ? ((h >> 9) & 7) * 0.09 : 0;
 }
 
-vec3 hazeColour() { return v.horizon * (has(night) || has(sunset) ? vec3(0.62) : vec3(0.67, 0.64, 0.6)); }
+vec3 hazeColour() { return v.horizon * (has(night) || has(sunset) ? vec3(0.62) : vec3(0.52, 0.57, 0.6)); }
 
-vec3 ridges(vec3 c, float angle, float slope) {
-    float glow = luminance(v.horizon);
-    const float tall[3] = float[](1, 0.62, 0.34), part[3] = float[](0.52, 0.34, 0.17);
-    const vec3 tones[3] = vec3[](vec3(0.42, 0.52, 0.62), vec3(0.29, 0.38, 0.38), vec3(0.19, 0.26, 0.19));
-    for (uint i = 0; i < 3; ++i) {
-        float a = angle + i * 1.34;
-        float ridge = (0.05 + 0.02 * cos(7 * a) + 0.012 * sin(21 * a) + 0.004 * sin(53 * a) + 0.002 * cos(137 * a)) * tall[i];
-        float cover = eased(-0.0009, 0.0009, ridge - slope);
+vec3 daylight() { return v.sunlight * (max(v.sun.z, 0.0) * inversePi) + v.horizon * 0.5; }
+
+vec4 hills(vec2 way, float slope, float rise) {
+    const vec4 far = vec4(42000, 15000, 5600, 1700), tall = vec4(0.088, 0.05, 0.027, 0.008), turns = vec4(2.3, 3.4, 5.2, 9), haze = vec4(0.72, 0.46, 0.22, 0.05);
+    const vec3 high = vec3(0.075, 0.12, 0.085), low = vec3(0.042, 0.066, 0.02);
+    vec3 light = daylight(), air = mix(hazeColour(), v.zenith, has(night) ? 0.0 : 0.3), c = vec3(0);
+    float clear = 1;
+    float facing = has(night) ? 1 : 0.86 - 0.3 * dot(way, v.sun.xy);
+    for (int i = 3; i >= 0 && clear > 0; --i) {
+        float base = -rise / far[i];
+        if (slope < base || slope > base + tall[i] * 1.33 + 0.012) continue;
+        float crest = tall[i] * (0.2 + 1.2 * layered(way.x * turns[i] + i * 9.0, way.y * turns[i], 4));
+        if (i > 1) crest += (i == 2 ? 0.0024 : 0.012) * layered(way.x * (i == 2 ? 170.0 : 62.0), way.y * (i == 2 ? 170.0 : 62.0) + 4, 3);
+        float cover = eased(-0.0007, 0.0007, base + crest - slope);
         if (cover == 0) continue;
-        vec3 haze = mix(tones[i] * glow, v.horizon, part[i]);
-        if (i == 2) haze *= 0.86 + 0.3 * layered(a * 160, slope * 420, 3);
-        c = mix(c, haze * 0.8, cover);
+        float part = (slope - base) / crest;
+        vec2 at = way * (1 + slope) * (i == 3 ? 210.0 : i == 2 ? 120.0 : 34.0);
+        float rough = layered(at.x, at.y, 3), open = i == 3 ? 0 : eased(0.5, 0.62, layered(at.x * 0.13 + 5, at.y * 0.13, 2) + 0.12 - 0.2 * part);
+        vec3 tone = mix(mix(high, low, haze.x - haze[i]), vec3(0.16, 0.2, 0.07), open * 0.75) * (facing * (0.5 + (1 - open * 0.6) * (rough - 0.44) * 1.7 + 0.45 * part));
+        c += mix(tone * light, air, haze[i] + (1 - haze[i]) * 0.35 * (1 - part) * (i == 3 ? 0.0 : 1.0)) * (clear * cover);
+        clear *= 1 - cover;
     }
-    return mix(c, hazeColour(), exp(-90 * slope));
+    return vec4(c, clear);
+}
+
+vec3 distantGround(vec3 d, float slope, float rise) {
+    float far = rise / max(-slope, 1e-5);
+    vec3 p = v.eye.place + d * (rise / max(-d.z, 1e-5)), tone = lawn(vec3(0.195, 0.235, 0.13), p, far / v.eye.scale / max(-slope * 8, 0.1));
+    return mix(tone * daylight(), hazeColour(), 1 - exp(min(hazeRate * (hazeStart - far), 0.0)));
+}
+
+vec4 clouds(vec3 d, uint steps, uint octaves) {
+    float clear = 1, bright = 0;
+    for (uint k = 0; k < steps && clear > 0.02; ++k) {
+        float height = (k + 0.5) / steps, reach = (1 + 0.22 * height) * 1.25 / (d.z + 0.14);
+        float body = layered(d.x * reach + 7.3, d.y * reach + 2.1, octaves), part = eased(0.0, 0.15, body - 0.48 - 0.13 * height * height) * min(5.0 / steps, 1.0);
+        bright += clear * part * (0.2 + 0.8 * height + 1.6 * (body - 0.55));
+        clear *= 1 - part;
+    }
+    float cover = 1 - clear;
+    return vec4(mix(v.horizon * vec3(0.44, 0.5, 0.6), v.sunlight * 0.23 + v.horizon * 0.28, unit(1.25 * bright / max(cover, 1e-3) - 0.2)), cover);
 }
 
 vec3 skyPicture(vec3 d, bool direct) {
-    if (d.z < 0) return mix(hazeColour(), v.ground * vec3(0.5, 0.62, 0.42), exp(min(hazeRate * (hazeStart + (v.eye.place.z - v.level) / d.z), 0.0)));
-    vec3 c = skyColour(d);
+    float level = sqrt(d.x * d.x + d.y * d.y + 1e-9), slope = d.z / level, rise = max(v.eye.place.z - v.level, 1.0);
+    vec2 way = d.xy / level;
+    if (slope < -rise / 1700) return distantGround(d, slope, rise);
+    vec4 land = slope < 0.13 ? hills(way, slope, rise) : vec4(0, 0, 0, 1);
+    if (land.w <= 0) return land.xyz;
+    float up = max(d.z, 0.0);
     bool dark = has(night);
-    if (!dark && !has(sunset)) c *= mix(vec3(0.76, 0.88, 1), vec3(1), sqrt(d.z));
-    if (d.z > 0) {
-        float reach = 1.1 / (d.z + 0.11), x = d.x * reach + 7.3, y = d.y * reach + 2.1;
-        float density = layered(x, y, direct ? 6 : 3), cover = eased(0.5, 0.74, density) * eased(0.01, 0.2, d.z);
-        if (cover > 0) {
-            float toward = layered(x + v.sun.x * 0.22, y + v.sun.y * 0.22, direct ? 5 : 2), bright = unit(0.62 + 2.4 * (density - toward));
-            c = mix(c, v.sunlight * (0.2 * bright) + v.horizon * 0.62, cover * (dark ? 0.5 : 0.86));
-        }
+    vec3 c = v.horizon;
+    if (dark) c = mix(v.horizon, v.zenith, sqrt(up));
+    else {
+        float g = max(dot(d, v.sun), 0.0);
+        c = mix(v.horizon * vec3(0.6, 0.74, 0.9), v.zenith * vec3(0.3, 0.52, 0.8), 1 - exp(-5 * up)) + v.sunlight * (0.03 * g * g * g * g + 0.022 * exp(-14 * up));
+    }
+    if (up > 0.02) {
+        vec4 cloud = clouds(d, direct ? 8 : 3, direct ? 4 : 3);
+        c = mix(c, cloud.xyz, cloud.w * eased(0.02, 0.13, up) * (dark ? 0.5 : 0.94));
         float g = dot(d, v.sun);
         if (dark) {
-            if (direct) c += vec3(0.5, 0.55, 0.7) * star(d);
+            if (direct) c += vec3(0.5, 0.55, 0.7) * star(d) * (1 - cloud.w);
         } else if (g > 0.93) {
             c += v.sunlight * (0.34 * exp(220 * log(g)));
             if (direct && g > 0.99985) c += v.sunlight * 6;
         }
     }
-    float slope = d.z / sqrt(d.x * d.x + d.y * d.y + 1e-9);
-    return slope < 0.09 ? ridges(c, bearing(d.x, -d.y), slope) : c;
+    return land.xyz + c * land.w;
 }
 
 vec3 reflectedSky(vec3 d) { return has(studio) ? studioLight(v.key, d) : skyPicture(d, false); }
 
 uvec2 sourcesOf(uint room) { return room == nowhere ? uvec2(0, v.porch) : uvec2(v.roomRows.at[room].first, v.roomRows.at[room].count); }
 
+float lampShare() { return has(night) || has(sunset) ? 1 : 0.5; }
+
 float weightOf(uint k, vec3 p, vec3 n) {
     Source s = v.sources.at[k];
     vec3 to = s.place - p;
     float square = dot(to, to);
-    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(max(square, 1e-12)) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8;
+    if (s.kind <= roomLamp) return max(dot(to, n) / sqrt(max(square, 1e-12)) + 0.12, 0.0) * s.power / (square + 0.6) * 0.8 * lampShare();
     if (s.kind == openWindow) {
         float size = 1 / sqrt(max(square, 1e-12)), facing = dot(to, s.outward) * size;
-        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon.y;
+        return (max(facing, 0.0) + 0.05) * max(dot(to, n) * size + min(s.span * size, 0.6), 0.0) * s.power / (square + 1) * v.horizon.y * windowShare;
     }
     return square < 3000 && dot(to, n) > 0 ? s.power * 6 / (square + 0.4) : 0;
 }
@@ -136,7 +169,7 @@ Beacon beaconOf(uint k, vec3 p, vec2 u, float lift) {
         vec3 to = s.place + vec3(radius * cos(circle * u.y), radius * sin(circle * u.y), s.kind == ceilingLamp ? 0 : 0.3 * (lift - 0.5)) - p;
         float square = max(dot(to, to), 1e-12), far = sqrt(square);
         vec3 along = to / far;
-        float power = s.power / (square + 0.05) * (s.kind == ceilingLamp ? unit(along.z * 1.1) : 1);
+        float power = lampShare() * s.power / (square + 0.05) * (s.kind == ceilingLamp ? unit(along.z * 1.1) : 1);
         return Beacon(along, s.outward * power, far - s.cut, canopyFace | glassFace | lampFace, true);
     }
     if (s.kind == openWindow) {
@@ -145,7 +178,7 @@ Beacon beaconOf(uint k, vec3 p, vec2 u, float lift) {
         vec3 along = to / sqrt(square);
         float facing = dot(along, s.outward);
         if (facing <= 0 || along.z <= -0.01) return dark;
-        return Beacon(along, skyLight(along) * (s.power * facing / (square + 0.25) * 0.88), 2000, canopyFace | glassFace | leafFace, false);
+        return Beacon(along, skyLight(along) * (s.power * facing / (square + 0.25) * windowShare), 2000, canopyFace | glassFace | leafFace, false);
     }
     vec3 to = s.place - p;
     float square = max(dot(to, to), 1e-12), far = sqrt(square);
@@ -179,7 +212,7 @@ vec3 bounced(vec3 from, vec3 along, Hit hit, uint skip) {
     if (finish == Lamp) return vec3(0);
     vec3 p = from + along * hit.distance, n = skin.normal;
     if (dot(n, along) > 0) n = -n;
-    vec3 arriving = has(lit) ? stored(p, n, skin.link & 0xfff) : vec3(0);
+    vec3 arriving = has(lit) ? stored(p, n, skin.link & 0xfff) * bounceShare : vec3(0);
     float slope = dot(n, v.sun);
     if (has(sunny) && slope > 0 && !blocked(nudge(p, n), v.sun, 2000, (skip & shaftFace) | glassFace)) arriving += v.sunlight * (slope * inversePi);
     vec3 light = nightGlow(finish) + skin.tone * arriving;
@@ -328,7 +361,7 @@ Memory remembered(vec3 place, vec3 n) {
 
 struct Spot { vec3 p, geometric, view; float facing; Surface m; uint room; bool lamp; uint skip; vec3 through, light; float travelled; };
 
-const float relievedShare = 1.6, clearRough = 0.105;
+const float relievedShare = 1.6, clearRough = 0.105, clothSheen = 0.55;
 
 float leafSlope(float slope) { return slope > 0 ? 0.25 + 0.75 * slope : 0.25 - 0.3 * slope; }
 
@@ -372,7 +405,7 @@ void backdrop(Moment s, inout Pixel x, vec3 from, vec3 d, uint bounce, vec3 thro
     x.sharp.w += 1;
     if (wide) {
         vec3 c = skyPicture(d, bounce == 0);
-        if (bounce == 0) c *= has(night) ? 0.3 : has(sunset) ? 0.72 : 1;
+        if (bounce == 0) c *= has(night) ? (has(indoors) ? 1.8 : 0.3) : has(sunset) ? 0.72 : 1;
         if (has(indoors)) c *= outdoors;
         x.open.xyz += light + through * c;
         x.cover.w += 1;
@@ -433,11 +466,15 @@ void lightUp(Moment s, inout Pixel x, Spot a, vec2 lean) {
     vec3 n = m.normal, through = a.through;
     bool metal = m.body == MetalBody;
     float dim = has(indoors) && (a.room == nowhere || v.roomRows.at[a.room].enclosed == 0) && !withinHome(a.p, 0.9) ? outdoors : 1;
-    float reflected = metal ? 1 : m.shine > 0 ? fresnel(m.shine, max(1 - m.rough, m.shine), a.facing) : 0;
+    float smoothness = 1 - m.rough, reflected = metal ? 1 : m.shine > 0 ? fresnel(m.shine, max(m.rough > 0.4 ? smoothness : smoothness * smoothness, m.shine), a.facing) : 0;
     vec3 tint = metal ? through * m.colour : through, extra = a.light + through * m.glow;
     vec3 matte = metal || a.lamp ? vec3(0) : through * m.colour * ((1 - reflected) * dim);
     bool crisp = m.rough < clearRough, plain = m.rough > 0.4 && !metal, glossy = !crisp && !plain && reflected > 0;
     if (plain) matte += tint * (reflected * dim);
+    if (m.body == ClothBody) {
+        float rim = 1 - a.facing;
+        matte += mix(matte, tint * dim, 0.12) * (clothSheen * rim * rim * rim);
+    }
     vec3 softened = matte;
     float sheen = 1;
     if (m.raised) {

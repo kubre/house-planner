@@ -9,6 +9,11 @@ const COMPLETED: u64 = 4
 const GROUP: u64 = 8
 const HEADER: u64 = 3
 const FILTER_SLOT: u64 = 5
+const TRACING: [u64; 8] = [0, 1, 2, 5, 6, 22, 24, 28]
+const WIDE_GROUP: [u64; 5] = [15, 16, 19, 20, 27]
+
+fn is_tracing(kernel: u64) -> bool { TRACING.any({ k => k == kernel }) }
+fn is_wide(kernel: u64) -> bool { WIDE_GROUP.any({ k => k == kernel }) }
 
 @derive(Copy)
 pub struct Device {
@@ -77,27 +82,36 @@ fn compile_kernel(programs: u64, index: u64) needs { Host } {
     let pool = Objects.open_pool()
     let problem: [u64; 1] = [0]
     let place = programs + 8 * (HEADER + index)
-    let filter = Objects.word(programs + 16)
-    let linked = Objects.ask(Objects.class(c"MTLLinkedFunctions"), c"linkedFunctions")
-    let _ = Objects.ask_for(linked, c"setFunctions:", Objects.ask_for(Objects.class(c"NSArray"), c"arrayWithObject:", filter))
+    let tracing = is_tracing(index)
     let descriptor = Objects.ask(Objects.class(c"MTLComputePipelineDescriptor"), c"new")
     let _ = Objects.ask_for(descriptor, c"setComputeFunction:", Objects.word(place))
-    let _ = Objects.ask_for(descriptor, c"setLinkedFunctions:", linked)
+    if tracing {
+        let filter = Objects.word(programs + 16)
+        let linked = Objects.ask(Objects.class(c"MTLLinkedFunctions"), c"linkedFunctions")
+        let _ = Objects.ask_for(linked, c"setFunctions:", Objects.ask_for(Objects.class(c"NSArray"), c"arrayWithObject:", filter))
+        let _ = Objects.ask_for(descriptor, c"setLinkedFunctions:", linked)
+    }
     let pipeline = Objects.send_pipeline(Objects.word(programs), Objects.selector(c"newComputePipelineStateWithDescriptor:options:reflection:error:"), descriptor, 0, 0, mut problem)
-    let single = Objects.ask(Objects.class(c"MTLIntersectionFunctionTableDescriptor"), c"new")
-    let _ = Objects.ask_for(single, c"setFunctionCount:", 1)
-    let table = Objects.ask_for(pipeline, c"newIntersectionFunctionTableWithDescriptor:", single)
-    let _ = Objects.ask_two(table, c"setFunction:atIndex:", Objects.ask_for(pipeline, c"functionHandleWithFunction:", filter), 0)
+    let table = 0u64
+    if tracing {
+        let filter = Objects.word(programs + 16)
+        let single = Objects.ask(Objects.class(c"MTLIntersectionFunctionTableDescriptor"), c"new")
+        let _ = Objects.ask_for(single, c"setFunctionCount:", 1)
+        table = Objects.ask_for(pipeline, c"newIntersectionFunctionTableWithDescriptor:", single)
+        let _ = Objects.ask_two(table, c"setFunction:atIndex:", Objects.ask_for(pipeline, c"functionHandleWithFunction:", filter), 0)
+        let _ = Objects.ask(single, c"release")
+    }
     Objects.set_word(place, pipeline)
-    Objects.set_word(place + 8 * Objects.word(programs + 8), table)
+    Objects.set_word(place + 8 * Objects.word(programs + 8), if tracing { table } else { 1 })
     let _ = Objects.ask(descriptor, c"release")
-    let _ = Objects.ask(single, c"release")
     Objects.close_pool(pool)
 }
 
 fn Device.choose(d: Device, work: light.Work, kernel: u64) needs { Objects } {
     let _ = Objects.ask_for(work.encoder, c"setComputePipelineState:", Objects.word(d.pipeline(kernel)))
-    let _ = Objects.ask_two(work.encoder, c"setIntersectionFunctionTable:atBufferIndex:", Objects.word(d.pipeline(d.count + kernel)), FILTER_SLOT)
+    if is_tracing(kernel) {
+        let _ = Objects.ask_two(work.encoder, c"setIntersectionFunctionTable:atBufferIndex:", Objects.word(d.pipeline(d.count + kernel)), FILTER_SLOT)
+    }
 }
 
 fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
@@ -197,7 +211,8 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
 
     fn run(work: light.Work, kernel: u64, width: u64, height: u64) {
         d.choose(work, kernel)
-        Objects.send_sizes(work.encoder, Objects.selector(c"dispatchThreads:threadsPerThreadgroup:"), Size { width, height }, if height > 1 { Size { width: GROUP, height: GROUP } } else { Size { width: GROUP * GROUP } })
+        let group = if height == 1 { Size { width: GROUP * GROUP } } else if is_wide(kernel) { Size { width: 32, height: 2 } } else { Size { width: GROUP, height: GROUP } }
+        Objects.send_sizes(work.encoder, Objects.selector(c"dispatchThreads:threadsPerThreadgroup:"), Size { width, height }, group)
     }
 
     fn run_counted(work: light.Work, kernel: u64, counts: u64, offset: u64) {

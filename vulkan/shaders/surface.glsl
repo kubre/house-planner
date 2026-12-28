@@ -49,7 +49,8 @@ float herringboneEdge(float x, float y) {
 
 vec4 grain(vec3 across, vec3 along, float footprint) {
     float fine = shown(118, footprint), broad = shown(44, footprint);
-    vec3 pore = smoothed(0.62, 0.92, noise(across * 118, along * 2.6)) * fine, ridge = (noise(across * 44, along * 0.9) - 0.5) * broad;
+    vec3 pore = fine > 0 ? smoothed(0.62, 0.92, noise(across * 118, along * 2.6)) * fine : vec3(0);
+    vec3 ridge = broad > 0 ? (noise(across * 44, along * 0.9) - 0.5) * broad : vec3(0);
     return vec4(ridge * 0.0022 + (noise(across * 9, along * 0.35) - 0.5) * 0.003 - pore * 0.002, ridge.x * 0.16 - pore.x * 0.22);
 }
 
@@ -61,7 +62,9 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
     switch (f) {
         case Brick: {
             vec3 low = floor(z / 0.36), u = along + (low - floor(low * 0.5) * 2) * 0.47;
-            vec3 joint = max(seam(u, 0.94, 0.008, 0.019, footprint), seam(z, 0.36, 0.008, 0.018, footprint)), rough = (layered(along * 20, z * 20, 2) - 0.375) * shown(40, footprint);
+            vec3 joint = max(seam(u, 0.94, 0.008, 0.019, footprint), seam(z, 0.36, 0.008, 0.018, footprint));
+            float rw = shown(40, footprint);
+            vec3 rough = rw > 0 ? (layered(along * 20, z * 20, 2) - 0.375) * rw : vec3(0);
             return vec4(rough * 0.009 - joint * 0.022, rough.x * 0.3 - joint.x * 0.25);
         }
         case JadeTile: case ClayTile: case NavyTile: {
@@ -71,7 +74,9 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
         }
         case Ashlar: {
             vec3 u = along + floor(z * 0.91) * 1.1025641;
-            vec3 joint = max(seam(u, 2.5641026, 0.01, 0.031, footprint), seam(z, 1.0989011, 0.009, 0.024, footprint)), rough = (layered(along * 9, z * 9, 3) - 0.44) * shown(27, footprint);
+            vec3 joint = max(seam(u, 2.5641026, 0.01, 0.031, footprint), seam(z, 1.0989011, 0.009, 0.024, footprint));
+            float rw = shown(27, footprint);
+            vec3 rough = rw > 0 ? (layered(along * 9, z * 9, 3) - 0.44) * rw : vec3(0);
             return vec4(rough * 0.014 - joint * 0.02, rough.x * 0.3 - joint.x * 0.35);
         }
         case Oak: {
@@ -83,12 +88,16 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
         }
         case Timber: return grain(along, z, footprint);
         case Slat: {
-            vec3 strip = fract(along * 6.35), top = smoothed(0.2, 0.3, strip) * (1 - smoothed(0.95, 1.0, strip)) - 1;
             float near = shown(18, footprint);
-            return vec4(top * (0.03 * near), top.x * 0.3 * near) + grain(along, z, footprint) * 0.6;
+            vec4 g = grain(along, z, footprint) * 0.6;
+            if (near <= 0) return g;
+            vec3 strip = fract(along * 6.35), top = smoothed(0.2, 0.3, strip) * (1 - smoothed(0.95, 1.0, strip)) - 1;
+            return vec4(top * (0.03 * near), top.x * 0.3 * near) + g;
         }
         case TileRoofAlongX: case TileRoofAlongY: {
-            vec3 row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65, rough = (noise(along * 16, z * 16) - 0.5) * shown(16, footprint);
+            vec3 row = z * 3.12, u = (f == TileRoofAlongX ? x : y) * 1.65;
+            float rw = shown(16, footprint);
+            vec3 rough = rw > 0 ? (noise(along * 16, z * 16) - 0.5) * rw : vec3(0);
             u = u - floor(u) - 0.5;
             vec3 dome = sqrt(max(0.26 - u * u, 0.0));
             return vec4(dome * 0.12 + (1 - row + floor(row)) * 0.05 + rough * 0.008, dome.x * 0.5 - 0.22 + rough.x * 0.2);
@@ -99,61 +108,90 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
         }
         case Fabric: {
             vec3 u = x + z, s = y - z;
-            float near = shown(220, footprint);
-            vec3 slub = (noise(u * 23, s * 37) - 0.5) * shown(37, footprint);
-            h = vec4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0007, slub.x * 0.05);
+            float near = shown(220, footprint), sw = shown(37, footprint);
+            vec3 slub = sw > 0 ? (noise(u * 23, s * 37) - 0.5) * sw : vec3(0);
+            h = vec4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0004, slub.x * 0.05 + (noise(along.x * 2.3, z.x * 2.3) - 0.5) * 0.09);
             if (near <= 0) return h;
             vec3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
             return h + vec4(yarn * 0.0022, yarn.x * 0.16);
         }
         case Plaster: {
-            vec3 s = z + (x - y) * 0.45, fine = (layered(along * 21, s * 21, 2) - 0.375) * shown(42, footprint);
+            vec3 s = z + (x - y) * 0.45;
+            float fw = shown(42, footprint);
+            vec3 fine = fw > 0 ? (layered(along * 21, s * 21, 2) - 0.375) * fw : vec3(0);
             return vec4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.0016 + fine * 0.0007, fine.x * 0.025);
         }
         case Grass: {
-            vec3 tuft = (layered(x * 9, y * 9, 3) - 0.44) * shown(9, footprint), blade = (noise(x * 46, y * 46) - 0.5) * shown(46, footprint);
-            return vec4(tuft * 0.06 + blade * 0.018, tuft.x * 0.7 + blade.x * 0.4);
+            float tw = shown(9, footprint), bw = shown(46, footprint);
+            vec3 tuft = tw > 0 ? (layered(x * 9, y * 9, 3) - 0.44) * tw : vec3(0);
+            vec3 blade = bw > 0 ? (noise(x * 58 + y * 14, y * 21 - x * 9) - 0.5) * bw : vec3(0);
+            return vec4(tuft * 0.07 + blade * 0.03, tuft.x * 0.8 + blade.x * 0.55);
         }
         case Road: {
-            vec3 rough = (layered(x * 24, y * 24, 2) - 0.375) * shown(48, footprint);
+            float rw = shown(48, footprint);
+            if (rw <= 0) return vec4(0);
+            vec3 rough = (layered(x * 24, y * 24, 2) - 0.375) * rw;
             return vec4(rough * 0.014, rough.x * 0.3);
         }
         case Siding: {
             vec3 row = z * 2, board = floor(row), lap = seam(z + 0.024, 0.5, 0.012, 0.02, footprint), joint = seam(along + board * 4.7, 12, 0.004, 0.006, footprint);
-            vec3 fine = (noise(along * 2.2, z * 64) - 0.5) * shown(64, footprint);
+            float fw = shown(64, footprint);
+            vec3 fine = fw > 0 ? (noise(along * 2.2, z * 64) - 0.5) * fw : vec3(0);
             return vec4((board - row) * (0.045 * shown(4, footprint)) - lap * 0.016 - joint * 0.006 + fine * 0.0014, fine.x * 0.06 - lap.x * 0.45 - joint.x * 0.25);
         }
         case Shingles: {
             vec3 row = z * 2.4, course = floor(row), u = x + (course - floor(course * 0.5) * 2) * 0.5 + noise(course, vec3(3)) * 0.16;
-            vec3 lap = seam(z + 0.022, 0.41666667, 0.012, 0.02, footprint), slot = seam(u, 1, 0.01, 0.012, footprint), grit = (layered(x * 60, z * 60, 2) - 0.375) * shown(120, footprint);
+            vec3 lap = seam(z + 0.022, 0.41666667, 0.012, 0.02, footprint), slot = seam(u, 1, 0.01, 0.012, footprint);
+            float gw = shown(120, footprint);
+            vec3 grit = gw > 0 ? (layered(x * 60, z * 60, 2) - 0.375) * gw : vec3(0);
             return vec4((course - row) * (0.02 * shown(4.8, footprint)) - lap * 0.01 - slot * 0.014 + grit * 0.004, grit.x * 0.3 - lap.x * 0.45 - slot.x * 0.4);
         }
-        case Steel: return vec4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * shown(150, footprint)), 0);
+        case Steel: {
+            float sw = shown(150, footprint);
+            return sw > 0 ? vec4((noise(along * 1.4, z * 150) - 0.5) * (0.0011 * sw), 0) : vec4(0);
+        }
         case Stone: {
-            vec3 fine = (noise(along * 38, (y + z) * 38) - 0.5) * shown(38, footprint);
+            float fw = shown(38, footprint);
+            vec3 fine = fw > 0 ? (noise(along * 38, (y + z) * 38) - 0.5) * fw : vec3(0);
             h = vec4((layered(along * 4, (y + z) * 4, 2) - 0.375) * 0.004 + fine * 0.0022, fine.x * 0.08);
             break;
         }
-        case Granite: h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * shown(70, footprint)); break;
+        case Granite: {
+            float gw = shown(70, footprint);
+            if (gw > 0) h.xyz = (noise(along * 70, (y + z) * 70) - 0.5) * (0.0009 * gw);
+            break;
+        }
         case Kota: {
-            vec3 cleft = (layered(x * 5, (y + z) * 5, 3) - 0.44) * shown(20, footprint);
-            h = vec4(cleft * 0.008, cleft.x * 0.2);
+            float cw = shown(20, footprint);
+            if (cw > 0) {
+                vec3 cleft = (layered(x * 5, (y + z) * 5, 3) - 0.44) * cw;
+                h = vec4(cleft * 0.008, cleft.x * 0.2);
+            }
             break;
         }
         case Terracotta: {
-            vec3 fine = (layered(along * 34, (y + z) * 34, 2) - 0.375) * shown(68, footprint);
+            float fw = shown(68, footprint);
+            vec3 fine = fw > 0 ? (layered(along * 34, (y + z) * 34, 2) - 0.375) * fw : vec3(0);
             h = vec4((noise(along * 6, (y + z) * 6) - 0.5) * 0.007 + fine * 0.0034, fine.x * 0.16);
             break;
         }
-        case Cement: h.xyz = (noise(x * 34, y * 34) - 0.5) * (0.0016 * shown(34, footprint)); break;
+        case Cement: {
+            float cw = shown(34, footprint);
+            if (cw > 0) h.xyz = (noise(x * 34, y * 34) - 0.5) * (0.0016 * cw);
+            break;
+        }
         case Concrete: {
-            vec3 pit = smoothed(0.86, 0.96, noise(x * 31 + z * 31, y * 31 + 5)) * shown(40, footprint), fine = (noise(along * 40, (y + z) * 40) - 0.5) * shown(40, footprint);
+            float fw = shown(40, footprint);
+            vec3 pit = fw > 0 ? smoothed(0.86, 0.96, noise(x * 31 + z * 31, y * 31 + 5)) * fw : vec3(0);
+            vec3 fine = fw > 0 ? (noise(along * 40, (y + z) * 40) - 0.5) * fw : vec3(0);
             return vec4((layered(along * 3, (y + z) * 3, 3) - 0.44) * 0.007 + fine * 0.0016 - pit * 0.004, fine.x * 0.06 - pit.x * 0.16);
         }
         case Herringbone: {
+            float hw = shown(24, footprint);
+            if (hw <= 0) return vec4(0);
             vec3 joint;
             for (int i = 0; i < 3; ++i) joint[i] = 1 - eased(0.008, 0.02 + footprint, herringboneEdge(x[i], y[i]));
-            joint *= shown(24, footprint);
+            joint *= hw;
             return vec4(joint * -0.005, joint.x * -0.2);
         }
     }
@@ -259,13 +297,17 @@ float variation(uint f, vec3 p, bool roomed, vec2 corner) {
             vec2 wide = noise(across * vec2(1.3, 7.8), along * vec2(0.53, 0.86));
             float grain = across + 0.065 * wide.x + 0.012 * wide.y;
             vec2 fine = noise(grain * vec2(24, 91), along * vec2(0.73, 1.3));
-            return offset + (wide.x - 0.5) * 9 + (fine.x - 0.5) * 13 + (fine.y - 0.5) * 13;
+            float ring = fract(grain * 5.3 + wide.x * 1.7 + along * 0.06), late = eased(0.25, 0.85, ring) * (1 - eased(0.85, 1.0, ring));
+            return offset + (wide.x - 0.5) * 12 + (fine.x - 0.5) * 12 + (fine.y - 0.5) * 13 + 4 - late * 14;
         }
         case Marble: {
-            float length = x + y * 0.61 + z * 0.82, cross = y + z * 1.13 - x * 0.54;
-            float vein = length * 0.44 + abs(fract(cross * 0.54) - 0.5) * 0.29 + abs(fract(cross * 0.99) - 0.5) * 0.095;
-            float away = abs(fract(vein) - 0.5), grain = int(hash(int(length * 67), int(cross * 41)) & 7) - 4;
-            return grain - unit(1 - away * 55) * 18 - unit(1 - away * 11) * 10;
+            vec2 u = vec2(x + z * 0.61, y + z * 0.83);
+            float across = u.x * 0.86 + u.y * 0.51, along = u.y * 0.86 - u.x * 0.51;
+            vec4 bend = noise(across * vec4(0.33, 0.41, 1.5, 3.7) + vec4(0, 19, 7, 41), along * vec4(0.27, 0.23, 0.9, 2.6) + vec4(5, 0, 23, 11)) - 0.5;
+            vec4 cover = noise(across * vec4(0.23, 0.37, 0.7, 2.3) + vec4(3, 13, 29, 17), along * vec4(0.31, 0.44, 0.5, 1.9) + vec4(47, 31, 17, 2));
+            float turn = bend.z * 0.17 + bend.w * 0.045;
+            vec2 away = abs(fract(vec2(across * 0.31 + bend.x * 0.9 + turn, across * 0.47 - along * 0.38 + bend.y * 1.2 - turn * 1.4)) - 0.5), part = vec2(eased(0.2, 0.75, cover.x), eased(0.3, 0.8, cover.y));
+            return (cover.z - 0.5) * 9 + (cover.w - 0.5) * 4 - (unit(1 - away.x * 75) * 30 + unit(1 - away.x * 11) * 9) * (0.25 + 0.75 * part.x) - (unit(1 - away.y * 80) * 19 + unit(1 - away.y * 16) * 5) * part.y;
         }
         case Brick: case JadeTile: case ClayTile: case NavyTile: {
             vec2 size = tiling(f);
@@ -332,8 +374,9 @@ vec2 glossOf(uint f) {
         case Enamel: return vec2(0.055, 0.04);
         case Polished: return vec2(0.05, 0.07);
         case Glazed: return vec2(0.055, 0.05);
-        case Oak: return vec2(0.04, 0.36);
-        case Timber: case Slat: return vec2(0.04, 0.42);
+        case Oak: return vec2(0.04, 0.33);
+        case Timber: return vec2(0.038, 0.36);
+        case Slat: return vec2(0.04, 0.42);
         case Marble: return vec2(0.05, 0.08);
         case Chip: return vec2(0.045, 0.24);
         case Stone: return vec2(0.04, 0.34);
@@ -346,6 +389,7 @@ vec2 glossOf(uint f) {
         case Herringbone: return vec2(0.04, 0.33);
         case JadeTile: case ClayTile: case NavyTile: return vec2(0.055, 0.09);
         case ZincRoofAlongX: case ZincRoofAlongY: return vec2(0.16, 0.42);
+        case Plaster: return vec2(0.03, 0.7);
         case Plain: case Siding: return vec2(0.035, 0.46);
         case Leather: return vec2(0.042, 0.42);
         case CarPaint: case Ceramic: return vec2(0.055, 0.05);
@@ -384,9 +428,11 @@ Rounded bent(Rounding r, vec3 p, vec3 straight) {
     return Rounded(p + lift * side, unitOr(sum * side, straight));
 }
 
-vec3 lawn(vec3 c, vec3 p, float fine) {
-    vec3 n = noise(vec3(p.x * 0.23, p.x * 0.9, p.x * 3.7 + p.y), vec3(p.y * 0.23 + 7, p.y * 0.9 + 3, p.y * 3.7 - p.x));
-    return mix(mix(c, c * vec3(1.32, 1.12, 0.78), n.x * 0.6 + n.y * 0.4), c * vec3(0.7, 0.86, 0.72), mix(0.25, n.z * 0.5, fine));
+vec3 lawn(vec3 c, vec3 p, float footprint) {
+    vec4 scales = vec4(0.013, 0.071, 0.43, 3.7), seen = vec4(shown(0.013, footprint), shown(0.071, footprint), shown(0.43, footprint), shown(3.7, footprint));
+    vec4 n = (noise(p.x * scales + p.y * vec4(0, 0, 0.05, 1) + vec4(3, 0, 0, 0), p.y * scales - p.x * vec4(0, 0, 0.05, 1) + vec4(0, 7, 3, 0)) - 0.5) * seen;
+    float dry = unit(0.36 + n.x * 0.8 + n.y * 0.75 + n.z * 0.45);
+    return c * mix(vec3(0.5, 0.66, 0.31), vec3(0.98, 0.9, 0.52), dry) * (1 + n.w * 0.75 + n.z * 0.35);
 }
 
 Surface leafSurface(Skin skin, vec3 p, vec3 n) {
@@ -413,15 +459,18 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     vec3 point = direction != 0u ? grainCoordinates(p, direction) : f == Shingles ? laid(p, n) : f == Granite ? folded(p, n) : p;
     if (f == Leaf) return leafSurface(skin, p, n);
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
+    float polish = 1;
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
         int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
+        if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
-            if (f == Grass) s.colour = mix(skin.tone, lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - eased(0.2, 0.6, footprint));
+            if (f == Grass) s.colour = mix(skin.tone, greyed(s.colour, 0.25) * 0.46, 1 - eased(0.2, 0.6, footprint));
             if (pattern == Road) s.colour *= 0.62;
         }
     }
+    if (f == Grass) s.colour = lawn(s.colour, p, footprint);
     if (f == Cement) s.colour = mix(s.colour, cementColour(p.xy, footprint), min(0.12 / footprint, 1.0));
     if (f == Brick && footprint < 0.2) {
         float row = p.z / 0.36, u = (p.x + p.y) / 0.94 + (whole(row) & 1) * 0.5, blur = footprint / 0.36;
@@ -450,7 +499,12 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
         }
         case Frosted: s.shine = 0.05; s.rough = 0.35; if (dark) s.glow = vec3(0.24, 0.168, 0.0912); break;
         case Steel: case Satin: s.body = MetalBody; s.rough = 0.27; break;
-        default: { vec2 g = glossOf(f); s.shine = g.x; s.rough = g.y; }
+        case Fabric: case Carpet: case Knit: case Linen: s.body = ClothBody; break;
+        default: {
+            vec2 g = glossOf(f);
+            s.shine = g.x * polish * min(r.hollow, 1.0);
+            s.rough = f == Oak || f == Timber ? clamp(g.y + (1 - r.hollow) * 0.3, 0.3, 0.39) : g.y;
+        }
     }
     return s;
 }

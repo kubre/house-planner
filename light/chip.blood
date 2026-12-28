@@ -725,28 +725,43 @@ fn Renderer.sun_sample(r: Renderer, sun: simd<f32, 4>) -> simd<f32, 4> {
 }
 
 fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics } {
-    let index = if r.crisp { r.chip.averaged + 1 } else { 1 }
+    let first_index = if r.crisp { r.chip.averaged + 1 } else { 1 }
     r.crisp = true
-    r.chip.averaged = index
-    r.lay_out(true, CHIP_PIXELS, CHIP_PIXELS, r.film.coarse)
-    if index > 1 {
-        r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
-        let cell = index * 5 % (r.film.coarse * r.film.coarse)
-        r.film.shift_x = cell % r.film.coarse
-        r.film.shift_y = cell / r.film.coarse
-    }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
-    r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
-    if r.chip.lost {
-        Graphics.release(work.commands)
-        return r.leave_chip()
+    let batch = 0u64
+    let shows = false
+    let opened = false
+    while batch < 4 {
+        let index = first_index + batch
+        if index > AVERAGED_PICTURES { break }
+        r.chip.averaged = index
+        r.lay_out(true, CHIP_PIXELS, CHIP_PIXELS, r.film.coarse)
+        if index > 1 {
+            r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
+            let cell = index * 5 % (r.film.coarse * r.film.coarse)
+            r.film.shift_x = cell % r.film.coarse
+            r.film.shift_y = cell / r.film.coarse
+        }
+        r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
+        if r.chip.lost {
+            Graphics.release(work.commands)
+            return r.leave_chip()
+        }
+        if !opened {
+            r.open_work(mut work, true)
+            opened = true
+        } else {
+            Graphics.give(work, 0, r.chip_view(true))
+        }
+        shows = (index & (index - 1)) == 0
+        r.expose_live(work, false)
+        r.develop_on_chip(work, false, shows)
+        batch += 1
+        if shows { break }
     }
-    r.open_work(mut work, true)
-    r.expose_live(work, false)
-    r.develop_on_chip(work)
     Graphics.submit(work)
-    r.chip.flights.push(Flight { shows: (index & (index - 1)) == 0, work, passes: 1 })
+    r.chip.flights.push(Flight { shows, work, passes: 1 })
 }
 
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
@@ -872,6 +887,7 @@ fn Renderer.expose_live(r: Renderer, work: Work, trace_boundaries: bool) needs {
     Graphics.give(work, 4, pass_words(r.tick, 1, true))
     if std.os.target() is .MacOs && r.camera.perspective { r.chip.run(work, .FindSurface, Step {}, r.film.width, r.film.height) }
     r.chip.run(work, .ExposeLive, Step {}, r.film.width, r.film.height)
+    if r.chip.averaged > 1 { return }
     let details_only = !trace_boundaries && !r.direct_picture() && r.chip.resolved is .Some(_) && r.quality != .Best && !r.detailed()
     if details_only && !r.camera.perspective { return }
     let edge_mode: u64 = if trace_boundaries { 1 } else if details_only { 2 } else { 0 }
@@ -921,8 +937,8 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     let passes = r.chip.sent
     let levels: u64 = if live && r.past.most > 0.0 { 4 } else if passes < 16 { 5 } else if passes < 64 { 4 } else { 3 }
     let samples: u64 = if r.shown.supports_turn() { 4 } else { 3 }
-    let contacts: u64 = if r.crisp { samples } else if live { 1 } else { 6 }
-    let rays: u64 = if r.crisp { samples } else if r.shown.supports_turn() { 2 } else { 1 }
+    let contacts: u64 = if r.chip.averaged > 1 { 1 } else if r.crisp { samples } else if live { 1 } else { 6 }
+    let rays: u64 = if r.chip.averaged > 1 { if r.shown.supports_turn() { 2 } else { 1 } } else if r.crisp { samples } else if r.shown.supports_turn() { 2 } else { 1 }
     r.chip.run(work, .FindContact, Step { count: contacts, step: if live { r.tick % 1024 } else { 0 }, first: if live { 1 } else { 0 }, to: .Some(.NextFilm) }, f.wide, f.high)
     r.chip.run(work, if live { .GatherLight } else { .Settle }, Step { count: rays, from: .Some(.NextFilm), to: .Some(.Film) }, f.wide, f.high)
     if live {
@@ -940,25 +956,27 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
     }
 }
 
-fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool = false) needs { Graphics } {
+fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool = false, shows: bool = true) needs { Graphics } {
     let live = r.live
     r.light_on_chip(work)
     let film = Option<Table>.Some(.Film)
     let f = r.film
-    let width = if r.shown.horizontal_margin > 0 { f.width - 2 * (r.shown.horizontal_margin * f.width / r.shown.width) } else { f.width }
-    let height = if r.shown.vertical_margin > 0 { f.height - 2 * (r.shown.vertical_margin * f.height / r.shown.height) } else { f.height }
-    let count = width * height
-    let step = 1 + count / METERED
-    let metered = (count + step - 1) / step
-    let night = r.world.hour == .Night
-    let meter = Step {
-        step, count: width, first: height, from: film, change: 1.0, strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
-        target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if night { 4.0 } else { 1.0 }
+    if !live || r.chip.averaged <= 1 {
+        let width = if r.shown.horizontal_margin > 0 { f.width - 2 * (r.shown.horizontal_margin * f.width / r.shown.width) } else { f.width }
+        let height = if r.shown.vertical_margin > 0 { f.height - 2 * (r.shown.vertical_margin * f.height / r.shown.height) } else { f.height }
+        let count = width * height
+        let step = 1 + count / METERED
+        let metered = (count + step - 1) / step
+        let night = r.world.hour == .Night
+        let meter = Step {
+            step, count: width, first: height, from: film, change: 1.0, strength: if r.world.hour == .Day { 0.75 } else { 0.5 }
+            target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if night { 4.0 } else { 1.0 }
+        }
+        r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)
+        r.chip.run(work, .BalanceLight, meter, 1)
+        r.chip.run(work, .SortLight, meter, metered)
+        r.chip.run(work, .ExposeLight, meter, 1)
     }
-    r.chip.run(work, if live { .SampleLightLive } else { .SampleLight }, meter, metered)
-    r.chip.run(work, .BalanceLight, meter, 1)
-    r.chip.run(work, .SortLight, meter, metered)
-    r.chip.run(work, .ExposeLight, meter, 1)
     let hazy = r.shows_haze()
     if hazy { r.scatter_on_chip(work) }
     r.chip.run(work, if live { .ComposeLive } else { .Compose }, Step { first: if hazy { 1 } else { 0 }, from: film, to: .Some(.NextFilm) }, f.width, f.height)
@@ -974,8 +992,10 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool 
         r.chip.exchange(glow, blurred)
     }
     let direct = live && r.direct_picture()
+    let fused = direct && r.chip.averaged > 1
     let developed: Table = if direct { .Picture } else if trace_boundaries { .Normals } else if live { .Leans } else { .Image }
-    r.chip.run(work, .Develop, r.effects.tone.graded(Step { step: lines, first: if direct { 1 } else { 0 }, from: .Some(glow), to: .Some(developed) }), f.width, f.height)
+    let develop_mode: u64 = if fused { (if shows { 3 } else { 2 }) | (r.chip.averaged << 8) } else if direct { 1 } else { 0 }
+    r.chip.run(work, .Develop, r.effects.tone.graded(Step { step: lines, first: develop_mode, from: .Some(glow), to: .Some(developed) }), f.width, f.height)
     if !live { return }
     if !direct {
         let camera = r.shown.camera
@@ -989,7 +1009,7 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool 
         }
         r.chip.run(work, .Resolve, resolve, r.shown.width, r.shown.height)
     }
-    if r.chip.averaged > 1 { r.chip.run(work, .Average, Step { count: r.chip.averaged, to: .Some(.Picture) }, r.shown.width, r.shown.height) }
+    if r.chip.averaged > 1 && !fused { r.chip.run(work, .Average, Step { count: r.chip.averaged, step: if shows { 1 } else { 0 }, to: .Some(.Picture) }, r.shown.width, r.shown.height) }
     r.chip.exchange(.History, .NextHistory)
     r.chip.resolved = .Some(r.shown)
 }

@@ -1,4 +1,4 @@
-const float contactReach = 1.5, leastContact = 0.2, halfTurn = 1.5707963;
+const float contactReach = 1.5, leastContact = 0.14, halfTurn = 1.5707963;
 const uint contactSteps = 4;
 
 vec4 seenPlace(uint i, bool quick) {
@@ -12,7 +12,16 @@ uint pixelOf(uvec2 cell) {
     return u.y * v.eye.size.x + u.x;
 }
 
-float opening(float horizon, float lean) { return (cos(lean) + 2 * horizon * sin(lean) - cos(2 * horizon - lean)) * 0.25; }
+float nearAcos(float value) {
+    float a = abs(value);
+    float part = (1.5707963 - 0.156583 * a) * sqrt(max(1.0 - a, 0.0));
+    return value < 0 ? 3.1415927 - part : part;
+}
+
+float openingFast(float rise, float side, float cosLean, float sinLean) {
+    float across = 2 * rise * sqrt(max(1.0 - rise * rise, 0.0)) * side;
+    return (cosLean * (2 - 2 * rise * rise) + sinLean * (2 * side * nearAcos(rise) - across)) * 0.25;
+}
 
 float contactAt(uvec2 cell, bool quick) {
     uint i = pixelOf(cell);
@@ -27,31 +36,33 @@ float contactAt(uvec2 cell, bool quick) {
     uint order = (cell.x & 3) * 4 + (cell.y & 3);
     float turn = fract(float((order * 7 + 3) & 15) / 16 + t.step * 0.618034), start = fract(float((order * 11 + 5) & 15) / 16 + t.step * 0.754878) + 0.03, sum = 0;
     vec2 center = vec2(i % e.size.x, i / e.size.x) + (has(detailed) ? 0.5 : 0.0);
+    vec2 bounds = vec2(e.size);
+    float invReach = 1.0 / (0.7 * contactReach);
+    float angleStep = 2 * halfTurn / t.count;
     for (uint slice = 0; slice < t.count; ++slice) {
-        float angle = (slice + turn) * 2 * halfTurn / t.count;
+        float angle = (slice + turn) * angleStep;
         vec2 way = vec2(cos(angle), sin(angle));
         vec3 along = right * way.x + down * way.y;
         along -= view * dot(along, view);
         vec3 axis = normalize(cross(along, view)), flattened = n - axis * dot(n, axis);
         float size = length(flattened);
         if (size < 1e-4) continue;
-        float lean = acos(clamp(dot(flattened, view) / size, -1.0, 1.0)) * (dot(flattened, along) < 0 ? -1 : 1);
+        float cosLean = clamp(dot(flattened, view) / size, -1.0, 1.0);
+        float sinLean = sqrt(max(1.0 - cosLean * cosLean, 0.0)) * (dot(flattened, along) < 0 ? -1 : 1);
         for (int side = -1; side <= 1; side += 2) {
-            float lowest = cos(lean + side * halfTurn), highest = lowest;
+            float lowest = -side * sinLean, highest = lowest;
             for (uint k = 0; k < contactSteps; ++k) {
-                float part = (k + start) / contactSteps;
+                float part = (k + start) * 0.25;
                 vec2 at = center + way * (side * max(part * part * radius, k + 1.0));
-                if (any(lessThan(at, vec2(0))) || any(greaterThanEqual(at, vec2(e.size)))) break;
+                if (any(lessThan(at, vec2(0))) || any(greaterThanEqual(at, bounds))) break;
                 uvec2 u = uvec2(at);
                 vec4 other = seenPlace(u.y * e.size.x + u.x, quick);
                 if (other.w <= 0) continue;
                 vec3 away = other.xyz - p;
                 float far = length(away);
-                highest = max(highest, mix(lowest, dot(away, view) / max(far, 1e-4), unit((contactReach - far) / (0.7 * contactReach))));
+                highest = max(highest, mix(lowest, dot(away, view) / max(far, 1e-4), unit((contactReach - far) * invReach)));
             }
-            float horizon = side * acos(clamp(highest, -1.0, 1.0));
-            horizon = lean + clamp(horizon - lean, -halfTurn, halfTurn);
-            sum += size * opening(horizon, lean);
+            sum += size * openingFast(clamp(highest, -1.0, 1.0), float(side), cosLean, sinLean);
         }
     }
     return mix(1, unit(sum / t.count), fade);
@@ -79,6 +90,8 @@ float contactNear(uvec2 cell, Words from, bool quick) {
     }
     return max(sum / total, leastContact);
 }
+
+float grounded(float contact) { float hidden = 1 - contact; return contact * (1 - 0.7 * hidden * hidden); }
 
 float sightedFar(uint i, bool quick) {
     float far = quick ? farOf(liveWord(2, i)) : v.places.at[i].w;

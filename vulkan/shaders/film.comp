@@ -160,7 +160,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
     Film film = Film(t.from);
     if (v.coarse == 1) {
         uint c = at.y * v.film.x + at.x;
-        return Light(vec4(film.at[c].soft).xyz * float(v.contacts.at[c]), vec4(film.at[c].gloss).xyz);
+        return Light(vec4(film.at[c].soft).xyz * grounded(float(v.contacts.at[c])), vec4(film.at[c].gloss).xyz);
     }
     vec2 q = (vec2(at) - vec2(v.shift)) / v.coarse, low = floor(q), part = q - low;
     vec3 soft = vec3(0), gloss = vec3(0);
@@ -179,7 +179,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
         }
         soft += vec4(film.at[c].soft).xyz * weight;
         gloss += vec4(film.at[c].gloss).xyz * weight;
-        contact += float(v.contacts.at[c]) * weight;
+        contact += grounded(float(v.contacts.at[c])) * weight;
         total += weight;
     }
     const float support = 1.93, detailWidth = 0.077;
@@ -210,7 +210,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
                 float weight = missing * rest / (1 + dot(d, d));
                 if (turn < 0.5) {
                     if (total == 0 && turn > -0.9) {
-                        adjacent += vec4(film.at[c].soft).xyz * (float(v.contacts.at[c]) * weight);
+                        adjacent += vec4(film.at[c].soft).xyz * (grounded(float(v.contacts.at[c])) * weight);
                         available += weight;
                     }
                     continue;
@@ -218,7 +218,7 @@ Light nearby(uvec2 at, vec4 place, vec3 n, bool edge) {
                 weight *= turn * turn * turn * turn;
                 soft += vec4(film.at[c].soft).xyz * weight;
                 gloss += vec4(film.at[c].gloss).xyz * weight;
-                contact += float(v.contacts.at[c]) * weight;
+                contact += grounded(float(v.contacts.at[c])) * weight;
                 total += weight;
             }
         }
@@ -288,7 +288,7 @@ Tally tallyOf(uvec2 at, bool every, vec3 gain, float calm) {
     return Tally(x.sharp.xyz * gain / part + albedo * greyed(e.soft * gain, calm) + shine * greyed(e.gloss * gain, calm), albedo, x.open.xyz / part, part / count, shade, x.open.x == 0);
 }
 
-const float fixedPoint = 1024, neutrality = 0.5;
+const float fixedPoint = 1024, neutrality = 0.19;
 
 void samplePixel(uint k) {
     uint at = k * t.step;
@@ -461,13 +461,12 @@ void blurGlowAt(uvec2 at) {
     Lights(t.to).at[at.y * threads.x + at.x] = f16vec4(sum / total);
 }
 
+vec3 filmic(vec3 c) { return c * (0.5966 * c + 0.0249) / (c * (0.5855 * c + 0.0716) + 0.14); }
+
 vec3 toned(vec3 from) {
-    float least = min(from.x, min(from.y, from.z));
-    vec3 c = from - (least < 0.08 ? least - 6.25 * least * least : 0.04);
-    float peak = most3(c);
-    if (peak < 0.76) return c;
-    float next = 1 - 0.24 * 0.24 / (peak + 0.24 - 0.76), part = 1 - 1 / (0.9 * (peak - next) + 1);
-    return mix(c * (next / peak), vec3(next), part);
+    vec3 c = max(greyed(from, -0.12), 0.0), each = filmic(c);
+    float peak = max(most3(c), 1e-4), top = filmic(vec3(peak)).x, bleached = 1 - 1 / (0.2 * max(peak - 1.6, 0.0) + 1);
+    return mix(mix(each, c * (top / peak), 0.2 + 0.4 * top), top * vec3(1, 0.99, 0.97), bleached);
 }
 
 float dither(uvec2 at) {
@@ -477,9 +476,7 @@ float dither(uvec2 at) {
     return (float(grain & 1023) - 511.5) / 1023;
 }
 
-const float localContrast = 0.16, brightest = 0.6, shoulder = 0.35;
-
-float rolledOff(float value) { return value < brightest ? 1 : (brightest + shoulder * log(1 + (value - brightest) / shoulder)) / value; }
+const float localContrast = 0.16;
 
 vec4 glowAt(uint x, uint y, uint wide) { return vec4(Lights(t.from).at[y * wide + x]); }
 
@@ -494,17 +491,27 @@ void developPixel(uvec2 at) {
     vec4 below = mix(glowAt(low.x, high.y, size.x), glowAt(high.x, high.y, size.x), part.x);
     vec4 glow = mix(above, below, part.y);
     if (has(fan)) {
-        float value = luminance(line.xyz), contrast = exp2(clamp(log2(max(value, 0.01)) - glow.w, -3.0, 1.0) * localContrast);
-        line.xyz *= contrast * rolledOff(value * contrast);
+        line.xyz *= exp2(clamp(log2(max(luminance(line.xyz), 0.01)) - glow.w, -3.0, 1.0) * localContrast);
     }
     vec3 c = graded(clamp(toned(line.xyz + glow.xyz * 0.14), 0.0, 1.0));
     vec3 ink = 255 * mix(1.055 * pow(c, vec3(1 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308))) + dither(at);
     float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (has(overhead) ? 0.4 : 0.62) * (1 - float(v.veils.at[i]))) * 255 + 0.5;
     uvec3 seen = uvec3(clamp(ink * cover + 0.5, 0, most));
+    uint mode = t.first & 255u;
+    if (mode >= 2) {
+        uint h = 2 * i, a = v.history.at[h], b = v.history.at[h + 1];
+        vec4 before = vec4(unpackUnorm2x16(a), (b & 0xffff) / 65535.0, ((b >> 16) & 255) / 255.0);
+        vec4 now = vec4(float(seen.z), float(seen.y), float(seen.x), float(uint(most))) / 255.0;
+        vec4 whole = mix(before, now, 1.0 / float(t.first >> 8));
+        v.fresh.at[h] = packUnorm2x16(whole.xy);
+        v.fresh.at[h + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
+        if (mode == 3) t.to.at[i] = packUnorm4x8(whole);
+        return;
+    }
     t.to.at[i] = uint(most) << 24 | seen.x << 16 | seen.y << 8 | seen.z;
-    if (t.first != 0) {
+    if (mode == 1) {
         v.fresh.at[2 * i] = (seen.z | seen.y << 16) * 257;
-        v.fresh.at[2 * i+1] = seen.x * 257 | uint(most) << 16 | 24u << 24;
+        v.fresh.at[2 * i + 1] = seen.x * 257 | uint(most) << 16 | 24u << 24;
     }
 }
 
@@ -697,7 +704,7 @@ void averagePixel(uvec2 at) {
     vec4 whole = mix(before, now, 1.0 / t.count);
     v.fresh.at[i] = packUnorm2x16(whole.xy);
     v.fresh.at[i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
-    t.to.at[i / 2] = packUnorm4x8(whole);
+    if (t.step != 0) t.to.at[i / 2] = packUnorm4x8(whole);
 }
 
 void main() {

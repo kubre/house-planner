@@ -116,7 +116,7 @@ fn Builder.blade(mut b: Builder, root: Spot, blade: Blade, s: Skin) {
 fn Builder.potted_plant(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {
     let base = z + 0.91 * size
     let ceramic = skin(0xd7a57e, .Ceramic)
-    b.loft([ring(x, y, z, 0.313 * size, 0.313 * size), ring(x, y, z + 0.068 * size, 0.313 * size, 0.313 * size), ring(x, y, z + 0.117 * size, 0.391 * size, 0.391 * size), ring(x, y, base, 0.494 * size, 0.494 * size)], ceramic, 22)
+    b.loft([ring(x, y, z, 0.313 * size, 0.313 * size), ring(x, y, z + 0.068 * size, 0.313 * size, 0.313 * size), ring(x, y, z + 0.117 * size, 0.391 * size, 0.391 * size), ring(x, y, base, 0.494 * size, 0.494 * size)], ceramic, 36)
     b.rim(x, y, base - 0.052 * size, 0.51 * size, 0.51 * size, 0.062 * size, 0.078 * size, skin(0xf1c9a9, .Glazed))
     b.cylinder(x, y, base - 0.05 * size, 0.46 * size, 0.044 * size, SOIL)
     if size > 1.0 {

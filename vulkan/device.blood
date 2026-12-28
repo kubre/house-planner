@@ -176,7 +176,7 @@ fn Trial.finish_one(mut t: Trial) needs { System } {
 
 fn workgroup_size(kernel: u64) -> (u32, u32) {
     if LINEAR.any({ k => k == kernel }) { return (GROUP * GROUP, 1) }
-    if kernel == 19 || kernel == 20 { return (32, 2) }
+    if kernel == 15 || kernel == 16 || kernel == 19 || kernel == 20 || kernel == 27 { return (32, 2) }
     (GROUP, GROUP)
 }
 

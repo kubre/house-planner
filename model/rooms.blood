@@ -354,9 +354,9 @@ fn Builder.pendant(mut b: Builder, lamp: house.CeilingLamp, x: f64, y: f64, w: f
                 ring(x, y, 7.57, 0.854, 0.854)
                 ring(x, y, 7.75, 0.564, 0.564)
                 ring(x, y, 7.811, 0.091, 0.091)
-            ], skin(0xdfae71, .Wicker), 32)
+            ], skin(0xdfae71, .Wicker), 48)
             b.rim(x, y, 7.131, 0.822, 0.822, 0.032, 0.043, WALNUT)
-            b.ball(x, y, 7.14, 0.81, 0.81, 0.12, skin(0xfff0c1, .Lamp), 12)
+            b.ball(x, y, 7.14, 0.81, 0.81, 0.12, skin(0xfff0c1, .Lamp), 24)
         }
         .GlobeCluster => {
             b.cylinder(x, y, ceiling - 0.11, 0.49, 0.11, WINDOW_FRAME)
