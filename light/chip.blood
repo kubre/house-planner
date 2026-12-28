@@ -947,6 +947,10 @@ fn Renderer.light_on_chip(mut r: Renderer, work: Work) needs { Graphics } {
         r.chip.run(work, .SmoothLight, Step { step: 1u64 << level.to_u32(), first: moving, from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
         r.chip.exchange(.Film, .NextFilm)
     }
+    if moving == 1 {
+        r.chip.run(work, .SmoothLight, Step { count: 1, step: 1, first: moving, from: .Some(.Film), to: .Some(.NextFilm) }, f.wide, f.high)
+        r.chip.exchange(.Film, .NextFilm)
+    }
 }
 
 fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool = false, shows: bool = true) needs { Graphics } {

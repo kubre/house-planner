@@ -126,7 +126,7 @@ void smoothPixel(uvec2 at) {
     uint o = at.y * v.film.x + at.x;
     Guide g = v.guides.at[o];
     vec3 n = unpackedNormal(g.normal), p = g.place;
-    bool first = t.step == 1, glossy = g.reach > 0;
+    bool first = t.step == 1 && t.count == 0, glossy = g.reach > 0;
     float reach = 1 / (abs(g.reach) * t.step + 0.004), doubt = abs(g.doubt);
     vec4 matte = vec4(from.at[o].soft), shine = vec4(from.at[o].gloss);
     bool rough = t.first != 0 && v.coarse > 2;
@@ -687,7 +687,8 @@ void walkPixel(uvec2 at, vec2 center) {
         vec4 past = split(heldNear(from));
         held = clamp(past, low, high);
         vec4 apart = abs(past - held) / spread;
-        weight /= 1 + max(apart.x, max(apart.y, apart.z)) * 2;
+        float parallax = distance(v.eye.place, v.before.place) * v.before.scale / closest;
+        weight /= (1 + max(apart.x, max(apart.y, apart.z)) * 2) * (1 + parallax * parallax / 4096);
     }
     float share = trust * weight / (weight + 0.7);
     vec4 whole = (held * weight + sharp * share + broad * 0.3) / (weight + share + 0.3), c = clamp(joinedAgain(whole), 0, 1);

@@ -566,7 +566,7 @@ void look(Moment s, inout Pixel x, uvec2 pixel, vec2 shift) {
                 geometric = turnedTo(view, round, geometric);
             }
         }
-        Surface m = surfaceOf(skin, p, round, (has(fan) ? travelled : 1) / v.eye.scale * (live ? max(v.by, 0.65) : 1.0));
+        Surface m = surfaceOf(skin, p, round, view, (has(fan) ? travelled : 1) / v.eye.scale * (live ? max(v.by, 0.65) : 1.0));
         if (m.body != LeafBody) {
             m.normal = turnedTo(view, m.normal, geometric);
             m.plain = turnedTo(view, m.plain, geometric);
