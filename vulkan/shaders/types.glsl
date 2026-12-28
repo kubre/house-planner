@@ -7,7 +7,7 @@ layout(local_size_x_id = 1, local_size_y_id = 2) in;
 
 const uint bake = 0, expose = 1, exposeLive = 2, findEdges = 3, countEdges = 4, refineEdges = 5, gatherLight = 6, settle = 7, smoothLight = 8, keep = 9;
 const uint sampleLight = 10, sampleLightLive = 11, balanceLight = 12, sortLight = 13, exposeLight = 14, compose = 15, composeLive = 16;
-const uint findGlow = 17, blurGlow = 18, develop = 19, resolve = 20, findContact = 21, findHaze = 22, blurHaze = 23, drawDust = 24, findFocus = 25, blurFocus = 26;
+const uint findGlow = 17, blurGlow = 18, develop = 19, resolve = 20, findContact = 21, findHaze = 22, blurHaze = 23, drawDust = 24, findFocus = 25, blurFocus = 26, average = 27;
 const bool live = kernel == exposeLive || kernel == refineEdges || kernel == gatherLight || kernel == sampleLightLive || kernel == composeLive;
 
 const uint samplingMask = 3u << 13, plateSample = 3u << 13;

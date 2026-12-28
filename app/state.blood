@@ -199,8 +199,8 @@ pub struct Preferences {
     pub look_pace: Level = .Medium
     pub view: Level = .Medium
     pub inverted_look: bool = false
-    pub haze: bool = true
-    pub dust: bool = true
+    pub haze: bool = false
+    pub dust: bool = false
     pub focus: bool = false
     pub curtains: bool = false
     pub tone: light.Tone = .Natural

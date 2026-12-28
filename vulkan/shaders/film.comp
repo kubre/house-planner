@@ -691,6 +691,15 @@ void resolvePixel(uvec2 at) {
     t.to.at[o] = packUnorm4x8(vec4(min(c.xyz + dither(at) / 255, c.w), c.w));
 }
 
+void averagePixel(uvec2 at) {
+    uint i = 2 * (at.y * threads.x + at.x), a = v.history.at[i], b = v.history.at[i + 1], c = v.fresh.at[i], d = v.fresh.at[i + 1];
+    vec4 before = vec4(unpackUnorm2x16(a), (b & 0xffff) / 65535.0, ((b >> 16) & 255) / 255.0), now = vec4(unpackUnorm2x16(c), (d & 0xffff) / 65535.0, ((d >> 16) & 255) / 255.0);
+    vec4 whole = mix(before, now, 1.0 / t.count);
+    v.fresh.at[i] = packUnorm2x16(whole.xy);
+    v.fresh.at[i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
+    t.to.at[i / 2] = packUnorm4x8(whole);
+}
+
 void main() {
     uvec2 at = gl_GlobalInvocationID.xy;
     if (kernel == findEdges) {
@@ -716,6 +725,7 @@ void main() {
         case blurGlow: blurGlowAt(at); break;
         case develop: developPixel(at); break;
         case resolve: resolvePixel(at); break;
+        case average: averagePixel(at); break;
         case blurHaze: blurHazeCell(at); break;
         case findFocus: findFocusCell(at.x); break;
         case blurFocus: blurFocusCell(at); break;

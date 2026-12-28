@@ -99,16 +99,16 @@ vec4 relief(uint f, vec3 x, vec3 y, vec3 z, bool floored, vec2 corner, float foo
         }
         case Fabric: {
             vec3 u = x + z, s = y - z;
-            float near = shown(100, footprint);
+            float near = shown(220, footprint);
             vec3 slub = (noise(u * 23, s * 37) - 0.5) * shown(37, footprint);
-            h = vec4((noise(u * 4, s * 4) - 0.5) * 0.004 + (noise(u * 11, s * 11) - 0.5) * 0.002 + slub * 0.0022, slub.x * 0.14);
+            h = vec4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0007, slub.x * 0.05);
             if (near <= 0) return h;
             vec3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
-            return h + vec4(yarn * 0.0042, yarn.x * 0.28);
+            return h + vec4(yarn * 0.0022, yarn.x * 0.16);
         }
         case Plaster: {
             vec3 s = z + (x - y) * 0.45, fine = (layered(along * 21, s * 21, 2) - 0.375) * shown(42, footprint);
-            return vec4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.007 + fine * 0.0024, fine.x * 0.08);
+            return vec4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.0016 + fine * 0.0007, fine.x * 0.025);
         }
         case Grass: {
             vec3 tuft = (layered(x * 9, y * 9, 3) - 0.44) * shown(9, footprint), blade = (noise(x * 46, y * 46) - 0.5) * shown(46, footprint);
@@ -204,8 +204,8 @@ Raised raisedAt(uint f, vec3 p, vec3 n, uint room, float footprint, uint directi
 }
 
 bool hasVariation(uint f) {
-    const uint low = 1u << Oak | 1u << Stone | 1u << Chip | 1u << Fabric | 1u << Timber | 1u << Grass | 1u << Marble | 1u << Brick | 1u << JadeTile | 1u << ClayTile | 1u << NavyTile | 1u << Ashlar | 1u << TileRoofAlongX
-        | 1u << TileRoofAlongY | 1u << ZincRoofAlongX | 1u << ZincRoofAlongY | 1u << Slat | 1u << Plaster | 1u << Road | 1u << Porcelain | 1u << Granite;
+    const uint low = 1u << Oak | 1u << Stone | 1u << Chip | 1u << Timber | 1u << Grass | 1u << Marble | 1u << Brick | 1u << JadeTile | 1u << ClayTile | 1u << NavyTile | 1u << Ashlar | 1u << TileRoofAlongX
+        | 1u << TileRoofAlongY | 1u << ZincRoofAlongX | 1u << ZincRoofAlongY | 1u << Slat | 1u << Road | 1u << Porcelain | 1u << Granite;
     return f < 32 ? ((low >> f) & 1u) != 0 : (f <= Herringbone && f != Cement) || f == Siding || f == Shingles;
 }
 
@@ -242,13 +242,11 @@ vec3 cementColour(vec2 p, float footprint) {
 float variation(uint f, vec3 p, bool roomed, vec2 corner) {
     float x = p.x, y = p.y, z = p.z;
     switch (f) {
-        case Plaster: return float(int(hash(whole((x + y) * 71), whole((z + (x - y) * 0.45) * 74)) & 7) - 4);
         case Grass: case Road: {
             vec2 n = noise(x * vec2(0.19, 1.28), y * vec2(0.19, 1.28)) - 0.5;
             float speckle = int(hash(whole(x * 63), whole(y * 64)) & 31) - 16;
             return f == Grass ? n.x * 21 + n.y * 10 + speckle / 3 : n.x * 9 + n.y * 4 + speckle * 0.25;
         }
-        case Fabric: return (int(hash(int((x + z) * 62), int((y - z) * 62)) & 31) - 16) * 0.25;
         case Oak: case Timber: {
             float along = f == Oak ? y : z, across = f == Oak ? x : x + y, offset = 0;
             if (f == Oak && roomed) {
@@ -417,8 +415,7 @@ Surface surfaceOf(Skin skin, vec3 p, vec3 n, float footprint) {
     Surface s = Surface(n, n, skin.tone, vec3(0), 1, 0, 1, MatteBody, false);
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         vec2 corner = room == nowhere ? vec2(0) : floorCorner(room);
-        float grain = has(detailed) && (pattern == Plaster || pattern == Fabric) ? 0.008 : 0.05;
-        int change = int(variation(pattern, point, room != nowhere, corner) * min(grain / footprint, 1.0));
+        int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
             if (f == Grass) s.colour = mix(skin.tone, lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - eased(0.2, 0.6, footprint));

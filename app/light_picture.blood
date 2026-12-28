@@ -219,7 +219,7 @@ pub fn LightPicture.advance(mut p: LightPicture, budget: f32, time: f64) -> ligh
                     angular_distance(last, target.camera) < angular_distance(incoming.camera, target.camera) {
                     return light.Progress { fresh: false, ..progress }
                 }
-                if coverage > TURN_ACCEPT && p.renderer.accept_turn() {
+                if coverage > TURN_ACCEPT && projection is .Some(_) && p.renderer.accept_turn() {
                     progress.done = true
                     p.done = true
                 }

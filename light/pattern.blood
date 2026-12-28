@@ -237,16 +237,16 @@ fn Finish.relief(f: Finish, x: simd<f32, 4>, y: simd<f32, 4>, z: simd<f32, 4>, f
             let u = x + z
             let v = y - z
             let slub = grit4(u.scaled(23.0), v.scaled(37.0), shown(37.0, footprint))
-            let height = grit4(u.scaled(4.0), v.scaled(4.0), 0.004) + grit4(u.scaled(11.0), v.scaled(11.0), 0.002) + slub.scaled(0.0022)
-            let near = shown(100.0, footprint)
-            if near <= 0.0 { return Relief { height, shade: slub.x() * 0.14 } }
+            let height = grit4(along.scaled(5.0), z.scaled(5.0), 0.0012) + slub.scaled(0.0007)
+            let near = shown(220.0, footprint)
+            if near <= 0.0 { return Relief { height, shade: slub.x() * 0.05 } }
             let yarn = (beads4(u.scaled(32.0), v.scaled(64.0)) - all(0.44)).scaled(near)
-            return Relief { height: height + yarn.scaled(0.0042), shade: slub.x() * 0.14 + yarn.x() * 0.28 }
+            return Relief { height: height + yarn.scaled(0.0022), shade: slub.x() * 0.05 + yarn.x() * 0.16 }
         }
         .Plaster => {
             let v = z + (x - y).scaled(0.45)
             let fine = rubble4(along.scaled(21.0), v.scaled(21.0), 2, shown(42.0, footprint))
-            return Relief { height: rubble4(along.scaled(3.6), v.scaled(3.6), 2, 0.007) + fine.scaled(0.0024), shade: fine.x() * 0.08 }
+            return Relief { height: rubble4(along.scaled(3.6), v.scaled(3.6), 2, 0.0016) + fine.scaled(0.0007), shade: fine.x() * 0.025 }
         }
         .Grass => {
             let tuft = rubble4(x.scaled(9.0), y.scaled(9.0), 3, shown(9.0, footprint))
@@ -314,7 +314,7 @@ fn Finish.relief(f: Finish, x: simd<f32, 4>, y: simd<f32, 4>, z: simd<f32, 4>, f
     Relief { height: r.height - joint.scaled(if fired { 0.012 } else { 0.005 }), shade: r.shade - joint.x() * if fired { 0.3 } else { 0.16 } }
 }
 
-fn Finish.has_variation(f: Finish) -> bool { f != .Steel && f != .Cement && f.is_raised(true) }
+fn Finish.has_variation(f: Finish) -> bool { !(f is .Steel | .Cement | .Plaster | .Fabric) && f.is_raised(true) }
 
 @derive(Copy)
 struct Basis { across: simd<f32, 4>, up: simd<f32, 4> }
@@ -422,14 +422,12 @@ fn Finish.variation(f: Finish, p: simd<f32, 4>, corner: Option<simd<f32, 4>>) ->
     let y = p.y()
     let z = p.z()
     match f {
-        .Plaster => ((hash(whole((x + y) * 71.0), whole((z + (x - y) * 0.45) * 74.0)) & 7) - 4).to_f32()
         .Grass | .Road => {
             let lawn = f == .Grass
             let n = noise4(std.simd.f32x4.from_array([x * 0.19, x * 1.28, 0.0, 0.0]), std.simd.f32x4.from_array([y * 0.19, y * 1.28, 0.0, 0.0]))
             let speckle = ((hash(whole(x * 63.0), whole(y * 64.0)) & 31) - 16).to_f32()
             if lawn { (n.x() - 0.5) * 21.0 + (n.y() - 0.5) * 10.0 + speckle / 3.0 } else { (n.x() - 0.5) * 9.0 + (n.y() - 0.5) * 4.0 + speckle * 0.25 }
         }
-        .Fabric => ((hash(((x + z) * 62.0).to_i32(), ((y - z) * 62.0).to_i32()) & 31) - 16).to_f32() * 0.25
         .Oak | .Timber => {
             let along = if f == .Oak { y } else { z }
             let across = if f == .Oak { x } else { x + y }

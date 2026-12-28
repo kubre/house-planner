@@ -353,16 +353,16 @@ inline float4 relief(uint f, float3 x, float3 y, float3 z, bool floored, float2 
         }
         case Fabric: {
             float3 u = x + z, s = y - z;
-            float near = shown(100, footprint);
+            float near = shown(220, footprint);
             float3 slub = (noise(u * 23, s * 37) - 0.5) * shown(37, footprint);
-            h = float4((noise(u * 4, s * 4) - 0.5) * 0.004 + (noise(u * 11, s * 11) - 0.5) * 0.002 + slub * 0.0022, slub.x * 0.14);
+            h = float4((noise(along * 5, z * 5) - 0.5) * 0.0012 + slub * 0.0007, slub.x * 0.05);
             if (near <= 0) return h;
             float3 yarn = (beads(u * 32, s * 64) - 0.44) * near;
-            return h + float4(yarn * 0.0042, yarn.x * 0.28);
+            return h + float4(yarn * 0.0022, yarn.x * 0.16);
         }
         case Plaster: {
             float3 s = z + (x - y) * 0.45, fine = (layered(along * 21, s * 21, 2) - 0.375) * shown(42, footprint);
-            return float4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.007 + fine * 0.0024, fine.x * 0.08);
+            return float4((layered(along * 3.6, s * 3.6, 2) - 0.375) * 0.0016 + fine * 0.0007, fine.x * 0.025);
         }
         case Grass: {
             float3 tuft = (layered(x * 9, y * 9, 3) - 0.44) * shown(9, footprint), blade = (noise(x * 46, y * 46) - 0.5) * shown(46, footprint);
@@ -464,7 +464,7 @@ inline Raised raisedAt(constant View &v, uint f, float3 p, float3 n, uint room, 
     return r;
 }
 
-inline bool hasVariation(uint f) { return f != Steel && f != Cement && isRaised(f, true); }
+inline bool hasVariation(uint f) { return f != Steel && f != Cement && f != Plaster && f != Fabric && isRaised(f, true); }
 
 inline float cloud(float2 p, float4 scales, float4 shares) { return dot(noise(p.x * scales, p.y * scales) - 0.5, shares); }
 
@@ -498,13 +498,11 @@ inline float3 cementColour(float2 p, float footprint) {
 inline float variation(uint f, float3 p, bool roomed, float2 corner) {
     float x = p.x, y = p.y, z = p.z;
     switch (f) {
-        case Plaster: return float(int(hash(whole((x + y) * 71), whole((z + (x - y) * 0.45) * 74)) & 7) - 4);
         case Grass: case Road: {
             float2 n = noise(x * float2(0.19, 1.28), y * float2(0.19, 1.28)) - 0.5;
             float speckle = int(hash(whole(x * 63), whole(y * 64)) & 31) - 16;
             return f == Grass ? n.x * 21 + n.y * 10 + speckle / 3 : n.x * 9 + n.y * 4 + speckle * 0.25;
         }
-        case Fabric: return (int(hash(int((x + z) * 62), int((y - z) * 62)) & 31) - 16) * 0.25;
         case Oak: case Timber: {
             float along = f == Oak ? y : z, across = f == Oak ? x : x + y, offset = 0;
             if (f == Oak && roomed) {
@@ -669,8 +667,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float 
     Surface s = {n, n, float3(skin.flat), 0, 1, 0, 1, MatteBody, false};
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
-        float grain = (v.flags & detailed) && (pattern == Plaster || pattern == Fabric) ? 0.008 : 0.05;
-        int change = int(variation(pattern, point, room != nowhere, corner) * min(grain / footprint, 1.0));
+        int change = int(variation(pattern, point, room != nowhere, corner) * min(0.05 / footprint, 1.0));
         if (change != 0 || f == Grass) {
             s.colour = greyed(decoded(clamp(channels(skin.paint) + change, 0, 255)) * 0.86, 0.1);
             if (f == Grass) s.colour = mix(float3(skin.flat), lawn(greyed(s.colour, 0.25) * 0.46, p, shown(3.7, footprint)), 1 - smooth(0.2, 0.6, footprint));
@@ -2306,6 +2303,15 @@ inline bool turnPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     v.fresh[2 * i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
     ((device uint *)t.to)[i] = pack_float_to_unorm4x8(crisp);
     return true;
+}
+
+[[kernel]] void average(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {
+    uint i = 2 * (at.y * size.x + at.x), a = v.history[i], b = v.history[i + 1], c = v.fresh[i], d = v.fresh[i + 1];
+    float share = 1.0 / t.count;
+    float4 whole = mix(float4(unpack_unorm2x16_to_float(a), (b & 0xffff) / 65535.0, ((b >> 16) & 255) / 255.0), float4(unpack_unorm2x16_to_float(c), (d & 0xffff) / 65535.0, ((d >> 16) & 255) / 255.0), share);
+    v.fresh[i] = pack_float_to_unorm2x16(whole.xy);
+    v.fresh[i + 1] = uint(whole.z * 65535 + 0.5) | uint(whole.w * 255 + 0.5) << 16 | 24u << 24;
+    ((device uint *)t.to)[i / 2] = pack_float_to_unorm4x8(whole);
 }
 
 [[kernel]] void resolve(SCENE, uint2 at [[thread_position_in_grid]], uint2 size [[threads_per_grid]]) {

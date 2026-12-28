@@ -14,6 +14,8 @@ const CHIP_QUEUE: u64 = 2
 const FIRST_COST: f32 = 1e-8
 const METERED: u64 = 16_000
 const HELD_PICTURES: f32 = 9.0
+const AVERAGED_PICTURES: u64 = 32
+const SUN_RADIUS: f32 = 0.011
 const DESK_SIZE: u64 = 576
 const DESK_BALANCE: u64 = 544
 const PLANE_LISTS: u64 = 65_536
@@ -25,15 +27,15 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, FindSurface
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average, FindSurface
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const KERNEL_NAMES: [str; 28] = [
+pub const KERNEL_NAMES: [str; 29] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
     "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact",
-    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "findSurface"
+    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "average", "findSurface"
 ]
 
 @derive(Copy, Eq, std.Enum)
@@ -71,6 +73,7 @@ struct Chip {
     parts: Option<Vec<Face>> = .None
     lit: u64 = 0
     measured: bool = false
+    averaged: u64 = 0
     sent: u64 = 0
     row: u64 = 0
     cost: f32 = FIRST_COST
@@ -513,7 +516,7 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
     let bits: u64 = 0
     for i in 0..flags.len() { if flags[i] { bits |= 1u64 << i.to_u32() } }
     let tint = match w.hour { .Day => vec3(1.0, 0.985, 0.96), .Sunset => vec3(0.5, 0.395, 0.31), .Night => vec3(0.03025, 0.0396, 0.055) }
-    p.vector(sky.sun)
+    p.vector(r.sun_sample(sky.sun))
     p.count(bits)
     p.vector(sky.climate.sun)
     p.number(w.ground)
@@ -536,7 +539,7 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> {
     p.number(r.film.start.a)
     p.number(r.film.start.b)
     p.number(r.camera.scale / r.shown.camera.scale)
-    p.number(if r.chip.resolved is .Some(_) { HELD_PICTURES } else { 0.0 })
+    p.number(if r.chip.resolved is .Some(_) && r.chip.averaged < 2 { HELD_PICTURES } else { 0.0 })
     for i in 0..VIEWED_TABLES { p.address(c.stores[i].address) }
     p.data
 }
@@ -698,7 +701,11 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         r.submit_view([])
         return true
     }
-    if r.live { return false }
+    if r.live {
+        if !r.is_averaging() || now < r.changed + QUIET { return false }
+        r.average_on_chip()
+        return true
+    }
     if r.pass >= r.limits.passes {
         r.chip.release()
         return false
@@ -707,8 +714,44 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     true
 }
 
+fn Renderer.is_averaging(r: Renderer) -> bool { r.live && r.quality != .Fast && r.chip.averaged < AVERAGED_PICTURES }
+
+fn Renderer.sun_sample(r: Renderer, sun: simd<f32, 4>) -> simd<f32, 4> {
+    if r.chip.averaged < 2 { return sun }
+    let b = basis(sun)
+    let angle = std.f32.TAU * turned(r.chip.averaged, 5)
+    let radius = SUN_RADIUS * turned(r.chip.averaged, 7).sqrt()
+    (sun + b.across.scaled(radius * angle.cos()) + b.up.scaled(radius * angle.sin())).unit()
+}
+
+fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics } {
+    let index = if r.crisp { r.chip.averaged + 1 } else { 1 }
+    r.crisp = true
+    r.chip.averaged = index
+    r.lay_out(true, CHIP_PIXELS, CHIP_PIXELS, r.film.coarse)
+    if index > 1 {
+        r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
+        let cell = index * 5 % (r.film.coarse * r.film.coarse)
+        r.film.shift_x = cell % r.film.coarse
+        r.film.shift_y = cell / r.film.coarse
+    }
+    let work = r.chip.begin()
+    if work.commands == 0 { return r.leave_chip() }
+    r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
+    if r.chip.lost {
+        Graphics.release(work.commands)
+        return r.leave_chip()
+    }
+    r.open_work(mut work, true)
+    r.expose_live(work, false)
+    r.develop_on_chip(work)
+    Graphics.submit(work)
+    r.chip.flights.push(Flight { shows: (index & (index - 1)) == 0, work, passes: 1 })
+}
+
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
     let live = r.limits.live > 0.0
+    r.chip.averaged = 0
     r.crisp = live && (!r.quick || !r.kept || !r.shown.same_viewport(r.view) || (r.released && r.quality != .Fast))
     if live && r.quick && !r.view.camera.perspective {
         if r.view.horizontal_margin == 0 { r.view.extend(if !r.crisp || r.released { .Medium } else { .Wide }) }
@@ -720,6 +763,7 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
     let spacing: u64 = if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
         else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
     r.lay_out(live, most, most, spacing)
+    if r.crisp { r.chip.averaged = 1 }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     let faces = std.mem.take(mut r.chip.faces)
@@ -945,6 +989,7 @@ fn Renderer.develop_on_chip(mut r: Renderer, work: Work, trace_boundaries: bool 
         }
         r.chip.run(work, .Resolve, resolve, r.shown.width, r.shown.height)
     }
+    if r.chip.averaged > 1 { r.chip.run(work, .Average, Step { count: r.chip.averaged, to: .Some(.Picture) }, r.shown.width, r.shown.height) }
     r.chip.exchange(.History, .NextHistory)
     r.chip.resolved = .Some(r.shown)
 }

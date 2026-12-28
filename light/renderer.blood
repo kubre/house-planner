@@ -264,8 +264,10 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
     if r.crew.helpers > 0 { return r.advance_shared(now) }
     if r.live && r.chip.event != 0 {
         let visible = r.pass != 0
-        let done = visible && (!busy || fresh) && !r.stale() && !r.renewed
-        return Progress { fresh, done, part: if visible { 1.0 } else { 0.0 }, pause: 0.0 }
+        let resting = visible && (!busy || fresh) && !r.stale() && !r.renewed
+        let averaging = r.is_averaging()
+        let pause = if resting && averaging && now < r.changed + QUIET { (r.changed + QUIET - now).to_f32() * 1e-6 } else { 0.0 }
+        return Progress { fresh, done: resting && !averaging && r.chip.flights.is_empty(), part: if visible { 1.0 } else { 0.0 }, pause }
     }
     let done = !busy && !r.live && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes
     let pause = if busy || done { 0.0 } else if r.starting_device(now) { 6.0 }
