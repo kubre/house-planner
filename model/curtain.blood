@@ -5,7 +5,7 @@ const FABRIC_ROWS: [f64; 8] = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0]
 const FABRIC_STEP: f64 = 1.0 / 120.0
 const MOST_STEPS: u64 = 8
 const LINK_ROUNDS: u64 = 3
-const SWAY_REACH: f64 = 3.2
+const SWAY_REACH: f64 = 1.4
 const SWAY_SPEED: f32 = 0.05
 const SWAY_OFFSET: f32 = 0.02
 const WALL_CLEARANCE: f32 = 0.18
@@ -115,7 +115,7 @@ fn Sway.step(mut s: Sway, c: Curtain, walker: simd<f32, 4>, pace: simd<f32, 4>) 
         for k in 0..free {
             let j = i * CURTAIN_ROWS + k
             let p = s.points[j]
-            let speed = (p - s.before[j]).scaled(0.982)
+            let speed = (p - s.before[j]).scaled(0.95)
             let away = p - walker
             let flat = light.vec3(away.x(), away.y(), 0.0)
             let share = (1.0 - flat.length() / SWAY_REACH.to_f32()).max(0.0)

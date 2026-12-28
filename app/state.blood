@@ -201,7 +201,8 @@ pub struct Preferences {
     pub inverted_look: bool = false
     pub haze: bool = true
     pub dust: bool = true
-    pub focus: bool = true
+    pub focus: bool = false
+    pub curtains: bool = false
     pub tone: light.Tone = .Natural
     pub outlines: bool = false
 }

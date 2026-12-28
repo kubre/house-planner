@@ -1,7 +1,7 @@
 namespace app
 
 @derive(Copy, Eq)
-pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, FloorActions, Rendered, FixMarks, WallSnap, CornerSnap, InvertedLook, Haze, Dust, Focus, Outlines }
+pub enum Switch { Grid, Furniture, Sizes, InsideSizes, FloorBelow, SharedWalls, EqualGaps, Limits, Silent, FloorActions, Rendered, FixMarks, WallSnap, CornerSnap, InvertedLook, Haze, Dust, Focus, Curtains, Outlines }
 
 @derive(Copy, Eq)
 pub enum EdgePick { Width, Depth, Edge(house.Side), Notch, Gap(house.Side) }

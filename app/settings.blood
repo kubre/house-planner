@@ -72,6 +72,7 @@ fn Preferences.values(p: Preferences) -> Vec<(str, i32)> {
         ("dust", flag(p.dust))
         ("lens blur", flag(p.focus))
         ("tone", p.tone.index().to_i32())
+        ("moving curtains", flag(p.curtains))
         ("obstacles", flag(p.outlines))
     ]
 }
@@ -106,6 +107,7 @@ fn Preferences.read(mut p: Preferences, name: str, value: i32) {
         "dust" => { p.dust = on }
         "lens blur" => { p.focus = on }
         "tone" => { p.tone = light.Tone.at(at) ?? .Natural }
+        "moving curtains" => { p.curtains = on }
         "obstacles" => { p.outlines = on }
         _ => {}
     }
@@ -209,7 +211,8 @@ fn App.setting_rows(app: App, tab: SettingsTab) -> Vec<SettingRow> {
             SettingRow { title: "Color", note: "In 3D and Walk", control: .Choices([Choice { title: match tone { .Natural => "Natural", .Warm => "Warm", .Cool => "Cool", .Film => "Film" }, action: .Settings(.Tone(tone)), active: p.tone == tone } for tone in light.Tone.values()]) }
             switch("Light beams", p.haze, .Haze, "Haze in Walk where sun and lamps shine")
             switch("Dust in sunlight", p.dust, .Dust)
-            switch("Lens blur", p.focus, .Focus, "Sharp where you look, soft nearer and farther")
+            switch("Lens blur", p.focus, .Focus, "Soft nearer and farther than you look. Slower")
+            switch("Moving curtains", p.curtains, .Curtains, "Swing as you brush past. Slower")
             switch("Show obstacles", p.outlines, .Outlines, "Outline what stops you in Walk")
         ]
     }

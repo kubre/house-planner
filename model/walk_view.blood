@@ -21,7 +21,6 @@ pub fn Walk.picture(w: Walk, p: house.Plan, hour: light.Hour, lights: bool = tru
         furniture: w.furnished
         open_entrance: !p.plot.is_flat()
         window_marks: false
-        moving_curtains: w.viewpoint == .Eyes
     }
 }
 

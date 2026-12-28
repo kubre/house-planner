@@ -962,7 +962,7 @@ fn Renderer.fit_step(mut r: Renderer, seconds: f32) {
     r.chip.steady += 1
     let (limit, spare): (f32, f32) = match r.quality {
         .Fast => (0.0085, 0.007)
-        .Balanced => if r.shown.supports_turn() { (0.0162, 0.0155) } else { (0.014, 0.012) }
+        .Balanced => if r.shown.supports_turn() { (0.020, 0.0155) } else { (0.014, 0.012) }
         .Best => (0.021, 0.018)
     }
     if r.step > 1 && seconds > limit && r.chip.took > limit && r.chip.steady > DRAIN {

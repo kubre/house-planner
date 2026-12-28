@@ -20,6 +20,7 @@ fn Preferences.flip(mut p: Preferences, option: Switch) {
         .Haze => { p.haze = !p.haze }
         .Dust => { p.dust = !p.dust }
         .Focus => { p.focus = !p.focus }
+        .Curtains => { p.curtains = !p.curtains }
         .Outlines => { p.outlines = !p.outlines }
     }
 }
