@@ -89,6 +89,7 @@ struct Builder {
     swings: Vec<house.DoorSwing> = []
     hangs_curtains: bool = false
     curtains: Vec<Curtain> = []
+    models: Models = Models {}
 }
 
 fn Builder.mark(mut b: Builder, subject: Subject) {

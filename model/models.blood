@@ -1,0 +1,84 @@
+namespace model
+
+const MODELS_MARK: u32 = 0x314d_5048
+const CORNER_SIZE: u64 = 10
+const MOST_MODELS: u64 = 64
+
+@derive(Copy, Eq, std.Enum)
+enum Form { SofaSeat, SofaBack, SofaArm, Armchair, Bed, BedPillow, ThrowPillow, DiningChair, OfficeChair, Succulent, LeafyPlant, TallPlant, Vase, LampShade }
+
+@derive(Copy, Eq, std.Enum)
+enum Role { PrimaryFabric, AccentFabric, Sheet, Wood, DarkWood, Metal, DarkMetal, Shell, Ceramic, LampShade, Leaf, ShadedLeaf, SunlitLeaf, Stem, Soil }
+
+@derive(Copy)
+struct Corner { place: simd<f32, 4>, normal: simd<f32, 4> }
+
+@derive(Copy)
+struct Span { role: u64, end: u64 }
+
+struct SculptedModel { corners: Vec<Corner> = [], faces: Vec<[u16; 3]> = [], spans: Vec<Span> = [] }
+
+@derive(std.Default)
+pub struct Models { all: Vec<SculptedModel> = [] }
+
+fn half_number(word: u16) -> f32 {
+    let value = word.to_i32()
+    (if value > 32767 { value - 65536 } else { value }).to_f32() / 32767.0
+}
+
+fn packed_corner(bytes: [u8], at: u64) -> Corner {
+    let word = [std.bytes.load_u16_le(bytes, at + 2 * k) for k in 0..5]
+    let x = half_number(word[3])
+    let y = half_number(word[4])
+    let z = 1.0 - x.abs() - y.abs()
+    let normal = if z >= 0.0 { light.vec3(x, y, z) } else {
+        light.vec3((1.0 - y.abs()) * (if x < 0.0 { -1.0 } else { 1.0 }), (1.0 - x.abs()) * (if y < 0.0 { -1.0 } else { 1.0 }), z)
+    }
+    Corner { place: light.vec3(word[0].to_f32(), word[1].to_f32(), word[2].to_f32()).scaled(1.0 / 65535.0), normal }
+}
+
+fn unpacked_models(bytes: [u8]) -> Option<Models> {
+    if bytes.len() < 8 || std.bytes.load_u32_le(bytes, 0) != MODELS_MARK { return .None }
+    let count = std.bytes.load_u32_le(bytes, 4).to_u64()
+    if count != Form.values().len() { return .None }
+    let start: u64 = 8
+    let sizes: Vec<(u64, u64)> = []
+    let models = Models {}
+    for _ in 0..count {
+        if start + 12 > bytes.len() { return .None }
+        let spans = std.bytes.load_u32_le(bytes, start).to_u64()
+        sizes.push((std.bytes.load_u32_le(bytes, start + 4).to_u64(), std.bytes.load_u32_le(bytes, start + 8).to_u64()))
+        start += 12
+        if spans > MOST_MODELS || start + 8 * spans > bytes.len() { return .None }
+        let model = SculptedModel {}
+        let end: u64 = 0
+        for k in 0..spans {
+            let role = std.bytes.load_u32_le(bytes, start + 8 * k).to_u64()
+            end += std.bytes.load_u32_le(bytes, start + 8 * k + 4).to_u64()
+            if role >= Role.values().len() { return .None }
+            model.spans.push(Span { role, end })
+        }
+        if end != sizes[sizes.len() - 1].1 { return .None }
+        start += 8 * spans
+        models.all.push(move model)
+    }
+    for i in 0..count {
+        let (corners, faces) = sizes[i]
+        if start + CORNER_SIZE * corners + 6 * faces > bytes.len() { return .None }
+        models.all[i].corners = [packed_corner(bytes, start + CORNER_SIZE * k) for k in 0..corners]
+        start += CORNER_SIZE * corners
+        for k in 0..faces {
+            let face = [std.bytes.load_u16_le(bytes, start + 6 * k), std.bytes.load_u16_le(bytes, start + 6 * k + 2), std.bytes.load_u16_le(bytes, start + 6 * k + 4)]
+            if face.any({ corner => corner.to_u64() >= corners }) { return .None }
+            models.all[i].faces.push(face)
+        }
+        start += 6 * faces
+    }
+    .Some(move models)
+}
+
+pub fn read_models(path: str) -> Models needs { std.sys.Fs } {
+    if path == "" { return Models {} }
+    let bytes = std.sys.Fs.read(path) catch { _ => return Models {} }
+    unpacked_models(bytes) ?? Models {}
+}

@@ -38,7 +38,7 @@ pub fn SamplePictures.image(s: SamplePictures, purpose: SampleUse, index: u64) -
     if s.tiles[index].image is .Some(image) { .Some(image) } else { .None }
 }
 
-fn SamplePictures.begin(mut s: SamplePictures, frame: SampleFrame, move plans: Vec<Option<house.Plan>>, move samples: Vec<Option<Sample>>) {
+fn SamplePictures.begin(mut s: SamplePictures, frame: SampleFrame, move plans: Vec<Option<house.Plan>>, move samples: Vec<Option<Sample>>, mut models: model.Models) {
     let before = std.mem.take(mut s.tiles)
     let same_frame = s.frame == .Some(frame)
     let same_use = s.frame is .Some(known) && known.purpose == frame.purpose && frame.purpose != .Shelf
@@ -51,10 +51,10 @@ fn SamplePictures.begin(mut s: SamplePictures, frame: SampleFrame, move plans: V
     s.frame = .Some(frame)
     s.plans = move plans
     s.picture.abandon()
-    s.show_next()
+    s.show_next(mut models)
 }
 
-fn SamplePictures.show_next(mut s: SamplePictures) {
+fn SamplePictures.show_next(mut s: SamplePictures, mut models: model.Models) {
     s.next = s.tiles.find_index { tile => !tile.ready }
     let next = s.next ?? return
     let frame = s.frame ?? return
@@ -62,15 +62,15 @@ fn SamplePictures.show_next(mut s: SamplePictures) {
     let width = frame.size.width
     let height = frame.size.depth
     let camera = sample.picture.camera(sample.plan, sample.orbit, model.Frame { width, height, clear: house.rect(3.0, 3.0, width - 6.0, height - 6.0), around: sample.around, close: sample.close })
-    s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale)
+    s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale, mut models)
 }
 
-pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32) -> bool needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
+pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32, mut models: model.Models) -> bool needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let next = s.next ?? return false
     if !s.picture.advance(budget, 0.0).done { return false }
     s.tiles[next].image = .Some(s.picture.take_image())
     s.tiles[next].ready = true
-    s.show_next()
+    s.show_next(mut models)
     true
 }
 
@@ -190,5 +190,5 @@ pub fn App.request_samples(mut app: App, scale: f64) {
     if app.has_samples(frame) { return }
     let plans: Vec<Option<house.Plan>> = [if app.sampled_plan(purpose, i) is .Some(plan) { .Some(plan.to_owned()) } else { .None } for i in 0..app.sampled_plans(purpose)]
     let samples = app.samples_of(purpose)
-    app.samples.begin(frame, plans, samples)
+    app.samples.begin(frame, plans, samples, mut app.models)
 }

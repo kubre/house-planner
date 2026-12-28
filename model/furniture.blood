@@ -12,6 +12,7 @@ const LAMPSHADE: Skin = Skin { colour: 0xffedc4, finish: .Lamp }
 const BOOKS: [u32; 7] = [0xaf7259, 0x688b86, 0xd5b583, 0x496376, 0xefe8cd, 0x995e57, 0x4b6165]
 
 fn Builder.standing_lamp(mut b: Builder, x: f64, y: f64, z: f64, height: f64, radius: f64, metal: Skin) {
+    if b.is_sculpted() { return b.sculpted_lamp(x, y, z, height, radius, metal) }
     b.cylinder(x, y, z, radius * 0.62, 0.081, metal)
     b.cylinder(x, y, z + 0.07, 0.032, height - 0.07, metal)
     b.cylinder(x, y, z + height, 0.12, 0.19, metal)
@@ -28,6 +29,11 @@ fn Builder.standing_lamp(mut b: Builder, x: f64, y: f64, z: f64, height: f64, ra
 }
 
 fn Builder.pillow(mut b: Builder, x: f64, y: f64, z: f64, w: f64, h: f64, depth: f64, tilt: f64, s: Skin) {
+    if b.is_sculpted() {
+        let skins = NO_SKINS
+        skins[Role.AccentFabric.index()] = s
+        return b.sculpture(.ThrowPillow, at(x - w * 0.5, y - depth * 0.5, z - h * 0.5), at(w, depth, h), skins, 0.3)
+    }
     let lean = -0.31
     let half = at(w * 0.5, depth * 0.5, h * 0.5)
     let panels = [vertex(b.at.put(x, y, z), s); 390]
@@ -90,6 +96,7 @@ fn Builder.bedding(mut b: Builder, width: f64, end: f64, cover: Skin, turn: Skin
 }
 
 fn Builder.bed(mut b: Builder, w: f64, d: f64, m: house.Materials) {
+    if b.is_sculpted() { return b.sculpted_bed(w, d, m) }
     let end = d - 0.06
     let linen = skin(m.textile, .Linen)
     let accent = skin(m.accent, .Knit)
@@ -116,6 +123,7 @@ fn Builder.bed(mut b: Builder, w: f64, d: f64, m: house.Materials) {
 }
 
 fn Builder.sofa(mut b: Builder, w: f64, d: f64, m: house.Materials, extension: f64 = 0.0) {
+    if b.is_sculpted() { return b.sculpted_sofa(w, d, m, extension) }
     let cover = skin(m.textile, .Linen)
     b.legs(house.rect(0.0, 0.0, w, d), 0.47, WALNUT)
     b.block(0.088, 0.104, 0.314, w - 0.176, d - 0.212, 0.16, WALNUT, 0.117)
@@ -262,10 +270,16 @@ fn Builder.table(mut b: Builder, w: f64, d: f64, article: house.Article, m: hous
 }
 
 fn Builder.table_place(mut b: Builder, u: f64, v: f64, plate_x: f64, plate_y: f64, out: Spot, m: house.Materials) {
-    b.legs(house.rect(u - 0.71, v - 0.71, 1.42, 1.42), 1.43, WALNUT, 0.16)
-    b.upholstery(u - 0.71, v - 0.71, 1.34, 1.42, 1.42, 0.2, at(0.24, 0.24, 0.085), at(0.0, 0.0, 0.045), 0.0, skin(m.textile, .Fabric))
     let frame = b.at
     b.at = Placement { u: frame.u * out.y + frame.v * out.x, v: frame.v * out.y - frame.u * out.x, ..frame.moved(u, v) }
+    if b.is_sculpted() { b.sculpture(.DiningChair, at(-0.72, -1.06, 0.0), at(1.44, 1.78, 3.15), role_skins(m), 0.0, true) } else { b.wooden_chair(m) }
+    b.at = frame
+    b.tableware(plate_x, plate_y, out, m)
+}
+
+fn Builder.wooden_chair(mut b: Builder, m: house.Materials) {
+    b.legs(house.rect(-0.71, -0.71, 1.42, 1.42), 1.43, WALNUT, 0.16)
+    b.upholstery(-0.71, -0.71, 1.34, 1.42, 1.42, 0.2, at(0.24, 0.24, 0.085), at(0.0, 0.0, 0.045), 0.0, skin(m.textile, .Fabric))
     for x in [-0.528f64, 0.528] { b.tube(at(x, 0.479, 1.38), at(x, 0.458, 2.52), 0.041, WALNUT) }
     let wood = skin(m.cabinet, .Varnish)
     let rim = wood.oriented(b.at.u, b.at.v)
@@ -283,7 +297,9 @@ fn Builder.table_place(mut b: Builder, u: f64, v: f64, plate_x: f64, plate_y: f6
         }
     }
     b.surface(mut back, 13, true)
-    b.at = frame
+}
+
+fn Builder.tableware(mut b: Builder, plate_x: f64, plate_y: f64, out: Spot, m: house.Materials) {
     b.loft([ring(plate_x, plate_y, 2.538, 0.23, 0.23), ring(plate_x, plate_y, 2.55, 0.27, 0.27), ring(plate_x, plate_y, 2.581, 0.391, 0.391), ring(plate_x, plate_y, 2.588, 0.397, 0.397)
         ring(plate_x, plate_y, 2.587, 0.387, 0.387), ring(plate_x, plate_y, 2.569, 0.292, 0.292), ring(plate_x, plate_y, 2.558, 0.262, 0.262)], PORCELAIN, 40)
     b.cylinder(plate_x, plate_y, 2.558, 0.264, 0.0, skin(0xeae0ce, .Ceramic), 40)
@@ -325,10 +341,16 @@ fn Builder.desk(mut b: Builder, w: f64, d: f64, m: house.Materials) {
     b.block(x - 0.83, 1.06, 2.534, 1.66, 0.574, 0.055, IRON, 0.041)
     for j in 0..4u64 { b.block(x - 0.773, 1.113 + j.to_f64() * 0.117, 2.591, 1.546, 0.078, 0.011, STEEL) }
     b.ball(x + 1.17, 1.34, 2.592, 0.135, 0.219, 0.069, skin(m.textile, .Fabric))
-    b.office_chair(x, y, m)
+    b.office_chair(x, if b.is_sculpted() { y - 0.25 } else { y }, m)
 }
 
 fn Builder.office_chair(mut b: Builder, x: f64, y: f64, m: house.Materials) {
+    if b.is_sculpted() {
+        let skins = role_skins(m)
+        skins[Role.AccentFabric.index()] = skin(m.accent, .Leather)
+        skins[Role.Shell.index()] = skin(m.accent, .Leather).toned(0.8)
+        return b.sculpture(.OfficeChair, at(x - 1.1, y - 1.17, 0.0), at(2.2, 2.34, 3.7), skins, 0.0, true)
+    }
     for i in 0..5u64 {
         let (s, c) = std.f64.sin_cos(i.to_f64() * std.f64.PI * 0.4)
         let u = x + 0.77 * c
@@ -510,6 +532,7 @@ fn Builder.furniture(mut b: Builder, item: house.Fitting, m: house.Materials, si
         .HotTub => b.hot_tub(w, m)
         .PatioUmbrella => b.umbrella(x, m)
         .ChildBed | .SingleFrame | .DoubleFrame | .QueenFrame | .KingFrame => b.bed(w, d, m)
+        .Armchair if b.is_sculpted() => b.sculpted_armchair(w, d, m)
         .SmallSofa | .LargeSofa | .Armchair | .Chaise => b.sofa(w, d, m)
         .GardenChair => b.deck_chair(w, d, m)
         .Nightstand | .Wardrobe | .Chest | .Bookcase | .MediaUnit | .WideMediaUnit => b.storage(w, d, article, m)

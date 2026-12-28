@@ -124,7 +124,7 @@ fn PictureView.viewport(view: PictureView, scale: f64) -> light.View {
     light.View { camera: view.camera.sized(scale.to_f32()), width: (view.area.w * scale).round().to_u64(), height: (view.area.h * scale).round().to_u64() }
 }
 
-pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, interactive: bool = false, moving: bool = false) {
+pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureView, scale: f64, mut models: model.Models, interactive: bool = false, moving: bool = false) {
     if !p.is_ready(view) && p.before.is_ready(view) && (view.picture.scope is .Above { .. } || same_house(p.before.plan, plan)) { std.mem.swap(mut p.shown, mut p.before) }
     if !(view.picture.scope is .Above { .. }) {
         let from_plan = p.awaited is .Some(_) || (p.view is .Some(last) && last.picture.scope is .Above { .. })
@@ -145,7 +145,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     let unwanted = p.modelled is .Some(m) && !is_same_kind(m.model.picture.scope, view.picture.scope)
     if !suits && (p.drawn || unwanted) {
         p.drawn = false
-        let built = view.picture.build(plan, view.camera, interactive)
+        let built = view.picture.build(plan, view.camera, interactive, mut models)
         p.renderer.place(move built.scene)
         let switched = p.modelled is .Some(m) && (m.model.picture.lights != view.picture.lights || m.model.picture.switched != view.picture.switched)
         if unwanted || switched { p.renderer.adapt_at_once() }

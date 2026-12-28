@@ -56,7 +56,8 @@ fn shade(plan: house.Plan, floor: i32, furnished: bool, scale: f64) -> canvas.Im
     let land = plan.plot.land()
     let c = canvas.Canvas.new((land.w * scale).ceil(), (land.h * scale).ceil())
     let above = light.Camera { x: land.mid_x().to_f32(), y: land.mid_y().to_f32(), z: 0.0, sine: 0.0, cosine: 1.0, rise: 1.0, run: 0.0, scale: 1.0, offset_x: 0.0, offset_y: 0.0, perspective: true }
-    let built = (model.Picture { scope: .Inside { level: floor }, furniture: furnished }).build(plan, above)
+    let models = model.Models {}
+    let built = (model.Picture { scope: .Inside { level: floor }, furniture: furnished }).build(plan, above, false, mut models)
     let base = (plan.floor_base(floor) + FLOOR_LIFT).to_f32()
     let smallest = 0.25 / (scale * scale)
     c.scale(scale, scale)

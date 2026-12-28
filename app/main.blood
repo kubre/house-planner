@@ -16,14 +16,14 @@ pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std
     }
     let folder = window.application_folder("House Planner")
     let pipelines = "$folder/pipelines.cache"
-    let textures = provide { std.os.Libc } { light.texture_path() }
+    let (textures, models) = provide { std.os.Libc } { (light.asset_path("textures.pack"), light.asset_path("models.pack")) }
     provide { std.Unsafe } {
         provide { window.Host, window.Storage.Folder(folder), std.tasks.PoolTasks, light.PixelAccess } {
             match std.os.target() {
-                .MacOs => provide { metal.Host } { provide { light.Graphics.Metal(metal.Device.open(light.KERNELS, light.KERNEL_NAMES, light.RAY_FILTER, textures)) } { run() } }
+                .MacOs => provide { metal.Host } { provide { light.Graphics.Metal(metal.Device.open(light.KERNELS, light.KERNEL_NAMES, light.RAY_FILTER, textures)) } { run(models) } }
                 _ => provide { vulkan.Host } {
                     let chip = vulkan.Device.open(pipelines, textures)
-                    provide { light.Graphics.Vulkan(chip) } { run() }
+                    provide { light.Graphics.Vulkan(chip) } { run(models) }
                     chip.close()
                 }
             }
@@ -31,8 +31,9 @@ pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, std
     }
 }
 
-fn run() needs { window.Host, window.Storage, std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, light.Graphics } {
+fn run(models: str) needs { window.Host, window.Storage, std.tasks.Tasks, std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Clock, light.Graphics } {
     let planner = Planner.opened()
+    planner.app.models = model.read_models(models)
     window.run(options(), mut planner, { mut p, event, mut w => p.receive(event, mut w); p.develop(event, mut w) }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w, App.draw_desktop) }) catch {
         window.Unavailable { reason } => std.sys.Stdio.eprintln(reason)
     }

@@ -47,11 +47,11 @@ pub fn read_textures(path: str) -> Option<TexturePack> needs { std.sys.Fs } {
     .Some(TexturePack { bytes: move bytes, images })
 }
 
-pub fn texture_path() -> str needs { std.os.Libc, std.sys.Fs } {
+pub fn asset_path(name: str) -> str needs { std.os.Libc, std.sys.Fs } {
     let program = std.os.self_path() catch { _ => return "" }
     let folder = program[..program.rfind(if std.os.target() is .Windows { "\\" } else { "/" }) ?? 0]
     for place in ["../Resources/assets", "assets", "../assets", "../share/house-planner"] {
-        let path = "$folder/$place/textures.pack"
+        let path = "$folder/$place/$name"
         if std.sys.Fs.exists(path) ?? false { return path }
     }
     ""

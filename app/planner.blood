@@ -306,7 +306,7 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
     }
     if !p.app.walk_view.moving && (p.app.phone.grasp is .Waiting | .Key { .. } || p.app.waits_to_turn()) && view is .Some(visible) && p.app.light_picture.is_ready(visible) { return }
     if !p.app.samples.is_done() && (finished || p.app.screen is .Plans || p.app.light_picture.part >= FIRST_SAMPLE_PART) {
-        if p.app.samples.advance(PICTURE_TURN) { w.redraw() }
+        if p.app.samples.advance(PICTURE_TURN, mut p.app.models) { w.redraw() }
         return w.wake_after(0.0)
     }
     if p.app.walk_view.moving && p.app.light_picture.waits { return }
@@ -334,13 +334,13 @@ fn Planner.place_picture(mut p: Planner, view: PictureView, mut w: window.Window
             w.wake_after(rest)
             return false
         }
-        p.app.light_picture.show(plan, view, w.scale * p.app.size)
+        p.app.light_picture.show(plan, view, w.scale * p.app.size, mut p.app.models)
     } else {
         let navigating = p.app.walk_view.moving || p.app.is_looking_around()
         let interactive = p.app.screen is .Model || (p.app.screen is .Walk && navigating)
         if navigating { p.app.light_picture.renderer.set_dust_time((w.time % 4096.0).to_f32()) }
         let moving = navigating || p.app.drag is .Some(_) || p.app.phone.fingers.len() > 1 || p.zoom_until > w.time
-        p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, interactive, moving)
+        p.app.light_picture.show(p.app.design.plan, view, w.scale * p.app.size, mut p.app.models, interactive, moving)
     }
     if p.app.walk_view.walk is .Some(walk) { p.app.light_picture.follow(p.app.design.plan, walk) }
     if p.app.screen is .Interior(room) { p.app.light_picture.mark_piece(p.app.marked_piece(room)) }

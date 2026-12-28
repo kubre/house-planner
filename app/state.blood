@@ -247,6 +247,7 @@ pub struct App {
     pub export_view: ExportView = ExportView {}
     pub model_view: ModelView = ModelView {}
     pub light_picture: LightPicture
+    pub models: model.Models = model.Models {}
     pub samples: SamplePictures
     pub walk_view: WalkView = WalkView {}
     pub motion: Motion = Motion {}

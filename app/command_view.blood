@@ -30,7 +30,8 @@ fn Request.picture_view(r: Request, plan: house.Plan) -> PictureView fails { Ref
 fn Request.view(r: Request, plan: house.Plan) -> canvas.Image needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } fails { Refusal } {
     let view = r.picture_view(plan)?
     let picture = LightPicture.new(light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0, seconds: STILL_SECONDS })
-    picture.show(plan, view, 1.0)
+    let models = model.Models {}
+    picture.show(plan, view, 1.0, mut models)
     while !picture.advance(0.1, 0.0).done {}
     let c = canvas.Canvas.new(view.area.w, view.area.h)
     c.fill_rect(0.0, 0.0, view.area.w, view.area.h, canvas.rgb(0xf1f4f3))
