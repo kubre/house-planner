@@ -72,6 +72,7 @@ struct Chip {
     finished: bool = false
     resolved: Option<View> = .None
     rasterized: bool = false
+    fast_move: bool = false
     retired: Vec<u64> = []
     still: Solid = Solid {}
     moving: Solid = Solid {}
@@ -494,7 +495,7 @@ fn Renderer.detailed(r: Renderer) -> bool { r.crisp && r.quick && r.quality != .
 
 pub fn Renderer.reuse_pan(r: Renderer, mut next: View, settle: bool) -> bool {
     let from = r.view
-    if r.chip.event == 0 || !r.interactive() || (settle && (!r.crisp || r.stale())) || !from.same_viewport(next) ||
+    if r.chip.event == 0 || r.chip.fast_move || !r.interactive() || (settle && (!r.crisp || r.stale())) || !from.same_viewport(next) ||
         from.camera != (Camera { offset_x: from.camera.offset_x, offset_y: from.camera.offset_y, ..next.camera }) { return false }
     let x = from.horizontal_margin.to_f32()
     let y = from.vertical_margin.to_f32()
@@ -716,6 +717,7 @@ fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     r.stage = .Rest
     r.shown.width = 0
     r.chip.event = Graphics.event()
+    r.chip.fast_move = Graphics.is_fast_move()
     if r.chip.event != 0 { r.chip.fit(.Desk, DESK_SIZE) }
     if r.chip.event == 0 || r.chip.lost {
         r.leave_chip()
@@ -764,7 +766,7 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
         return true
     }
     if r.live {
-        if !r.is_averaging() || now < r.changed + QUIET { return false }
+        if !r.is_averaging() || now < r.refinement_time() { return false }
         r.average_on_chip()
         return true
     }
@@ -774,6 +776,14 @@ fn Renderer.advance_chip(mut r: Renderer, now: u64, deadline: u64) -> bool needs
     }
     r.send_passes()
     true
+}
+
+fn Renderer.refinement_time(r: Renderer) -> u64 {
+    if r.chip.fast_move && r.quick {
+        if r.chip.averaged == 0 { return r.developed + 450_000_000 }
+        if r.chip.averaged == 1 { return r.developed + 280_000_000 }
+    }
+    r.changed + QUIET
 }
 
 fn Renderer.is_averaging(r: Renderer) -> bool { r.live && r.quality != .Fast && r.chip.averaged < AVERAGED_PICTURES }
@@ -788,7 +798,7 @@ fn Renderer.sun_sample(r: Renderer, sun: simd<f32, 4>) -> simd<f32, 4> {
 
 fn Renderer.sample_spacing(r: Renderer) -> u64 {
     if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
-        else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
+        else if (r.view.supports_turn() || (r.chip.fast_move && r.view.camera.perspective)) && r.quality == .Balanced { 3 } else { 2 }
 }
 
 fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics } {
@@ -799,7 +809,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
     if work.commands == 0 { return r.leave_chip() }
     let batch = 0u64
     let shows = false
-    while batch < 4 {
+    while batch < (if r.chip.fast_move { 1 } else { 4 }) {
         let index = first_index + batch
         if index > AVERAGED_PICTURES { break }
         r.chip.averaged = index
@@ -828,7 +838,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
 
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
     let live = r.limits.live > 0.0
-    let fast_move = live && r.quick && Graphics.is_fast_move() && (!r.released || r.quality == .Fast)
+    let fast_move = live && r.quick && r.chip.fast_move && (r.kept || !r.released || r.quality == .Fast)
     r.chip.averaged = 0
     r.crisp = live && (!r.quick || !r.kept || !r.shown.same_viewport(r.view) || (r.released && r.quality != .Fast))
     if live && r.quick && !fast_move && !r.view.camera.perspective {
@@ -947,7 +957,7 @@ fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
         r.chip.exchange(.Probes, .NextProbes)
     }
     Graphics.give(work, 0, r.chip_view(true))
-    if r.live && Graphics.is_fast_move() { r.chip.run(work, .FilterProbes, Step { to: .Some(.NextProbes) }, count) }
+    if r.live && r.chip.fast_move { r.chip.run(work, .FilterProbes, Step { to: .Some(.NextProbes) }, count) }
     r.chip.lit = r.field.tag()
 }
 

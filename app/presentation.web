@@ -26,7 +26,7 @@ pub fn App.display_view(a: App, mut ui: Ui) -> DisplayView {
     }
     DisplayView { contents, area, parameters: [
         width, height, whole.left.to_f32(), whole.top.to_f32(),
-        origin.lane(0), origin.lane(1), origin.lane(2), 0.0,
+        origin.lane(0), origin.lane(1), origin.lane(2), if p.display.raster { 1.0 } else { 0.0 },
         across.lane(0), across.lane(1), across.lane(2), 0.0,
         down.lane(0), down.lane(1), down.lane(2), 0.0,
         clip.top.to_f32(), clip.height().to_f32(), if ui.theme.dark() { 1.0 } else { 0.0 }, (a.light_picture.scale * BACKDROP_ROW).to_f32()

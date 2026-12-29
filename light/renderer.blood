@@ -157,8 +157,10 @@ pub fn Renderer.look(mut r: Renderer, view: View, quick: bool = true, settle: bo
     r.view = view
     r.quick = quick
     r.released = settle
-    if settle && (!r.crisp || r.stale()) { r.renewed = true }
+    if settle && !r.chip.fast_move && (!r.crisp || r.stale()) { r.renewed = true }
 }
+
+pub fn Renderer.predicts_turn(r: Renderer) -> bool { r.interactive() && !r.chip.fast_move }
 
 pub fn Renderer.settles_motion(r: Renderer) -> bool { r.chip.event != 0 && r.quality != .Fast && r.interactive() }
 
@@ -210,6 +212,7 @@ pub fn Renderer.accept_turn(mut r: Renderer) -> bool {
 }
 
 pub struct Display {
+    pub raster: bool = false
     store: Store = Store {}
     count: u64 = 0
 }
@@ -224,6 +227,7 @@ pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture, mut display
         let frame = Picture { width: r.front_view.width, height: r.front_view.height }
         let previous = std.mem.replace(mut held, move frame)
         if r.front.pixels.is_empty() { r.front = move previous }
+        display.raster = r.chip.fast_move && r.chip.averaged == 0
         display.count = held.width * held.height
     } else {
         display.count = 0
@@ -269,7 +273,8 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         let visible = r.pass != 0
         let resting = visible && (!busy || fresh) && !r.stale() && !r.renewed
         let averaging = r.is_averaging()
-        let pause = if resting && averaging && now < r.changed + QUIET { (r.changed + QUIET - now).to_f32() * 1e-6 } else { 0.0 }
+        let next = r.refinement_time()
+        let pause = if resting && averaging && now < next { (next - now).to_f32() * 1e-6 } else { 0.0 }
         return Progress { fresh, done: resting && !averaging && r.chip.flights.is_empty(), part: if visible { 1.0 } else { 0.0 }, pause }
     }
     let done = !busy && !r.live && r.stage == .Rest && !r.stale() && !r.renewed && r.pass >= r.limits.passes

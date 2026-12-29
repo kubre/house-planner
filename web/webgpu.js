@@ -295,10 +295,10 @@ const startGraphics = (device, buffer, wake) => {
     if (!context) return {calls: Object.fromEntries(gpuCalls.map(name => ['gpu_' + name, () => 0]))}
     const possible = 1, ready = 2, complete = 4, textured = 8
     const viewSlot = 768, taskSlot = 256, deskSize = 576, deskWord = 118, tableWords = [...Array(28).keys(), 29, 30].map(k => 80 + 2 * k), taskWords = [8, 10], structureWord = 148, deskGroups = 532, deskBalance = 544, deskMeter = 564, header = 512, mostStamps = 62
-    const names = ['bake', 'expose', 'exposeLive', 'findEdges', 'countEdges', 'refineEdges', 'gatherLight', 'settle', 'smoothLight', 'keep', 'sampleLight', 'sampleLight', 'balanceLight', 'sortLight', 'exposeLight', 'compose', 'compose', 'findGlow', 'blurGlow', 'develop', 'resolve', 'findContact', 'findHaze', 'blurHaze', 'drawDust', 'findFocus', 'blurFocus', 'average', 'rasterMove', 'filterProbes']
-    const rays = new Set([0, 1, 2, 5, 6, 22, 24, 28, 29]), live = new Set([2, 5, 6, 11, 16]), still = new Set([1, 7, 10, 15])
+    const names = ['bake', 'expose', 'exposeLive', 'findEdges', 'countEdges', 'refineEdges', 'gatherLight', 'settle', 'smoothLight', 'keep', 'sampleLight', 'sampleLight', 'balanceLight', 'sortLight', 'exposeLight', 'compose', 'compose', 'findGlow', 'blurGlow', 'develop', 'resolve', 'findContact', 'findHaze', 'blurHaze', 'drawDust', 'findFocus', 'blurFocus', 'average', 'rasterMove', 'filterProbes', 'reflectMove']
+    const rays = new Set([0, 1, 2, 5, 6, 22, 24, 28, 29, 30]), live = new Set([2, 5, 6, 11, 16]), still = new Set([1, 7, 10, 15])
     const lines = new Set([0, 4, 5, 10, 11, 12, 13, 14, 24, 25, 29]), strips = new Set([15, 16, 19, 20, 27])
-    const exposeLive = 2, rasterMove = 28, develop = 19, average = 27, flagsWord = 27, overhead = 16
+    const exposeLive = 2, rasterMove = 28, reflectMove = 30, develop = 19, average = 27, flagsWord = 27, overhead = 16
     const {queue} = device
     const format = navigator.gpu.getPreferredCanvasFormat()
     context.configure({device, format, alphaMode: 'opaque'})
@@ -519,7 +519,13 @@ const startGraphics = (device, buffer, wake) => {
         const i = spare.findIndex(staging => staging.size >= size && staging.size <= 2 * size + 65536)
         return i < 0 ? device.createBuffer({size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST}) : spare.splice(i, 1)[0]
     }
+    let animation = 0, lastRaster
+    const stopBlend = () => {
+        if (animation) cancelAnimationFrame(animation)
+        animation = 0
+    }
     const encode = work => {
+        stopBlend()
         if (work.steps[0]?.solids) reserveMarks(work.view[10], work.view[11])
         else if (!marks) reserveMarks(1, 1)
         upload(work)
@@ -574,6 +580,10 @@ const startGraphics = (device, buffer, wake) => {
             pass.setBindGroup(0, compute, [step.view, step.task, step.passes])
             if (step.counted) pass.dispatchWorkgroupsIndirect(groups, 0)
             else pass.dispatchWorkgroups(...step.groups)
+            if (step.kernel === rasterMove) {
+                pass.setPipeline(pipelines[reflectMove])
+                pass.dispatchWorkgroups(Math.ceil(step.groups[0] / 2), Math.ceil(step.groups[1] / 2))
+            }
         }
         finish()
         encoder.copyBufferToBuffer(desk, 0, memory.buffer, deskPlace, deskSize)
@@ -613,20 +623,7 @@ const startGraphics = (device, buffer, wake) => {
         }
         work.released.forEach(free)
     }
-    let mapped = 0
-    const present = (contents, x, y, width, height, at, length) => {
-        const address = contents >>> 0
-        mapped = width ? 0 : address
-        if (!state || !width || !memory.blocks.has(address)) {
-            if (!canvas.hidden) canvas.hidden = true
-            return
-        }
-        const parameters = new Float32Array(buffer(), Number(at), Number(length))
-        queue.writeBuffer(display, 0, parameters)
-        const group = device.createBindGroup({layout: presentation.getBindGroupLayout(0), entries: [
-            {binding: 0, resource: {buffer: display}},
-            {binding: 1, resource: {buffer: memory.buffer, offset: memory.place(address), size: 4 * parameters[0] * parameters[1]}}
-        ]})
+    const draw = (group, x, y, width, height) => {
         const encoder = device.createCommandEncoder()
         const pass = encoder.beginRenderPass({colorAttachments: [{
             view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]
@@ -638,6 +635,47 @@ const startGraphics = (device, buffer, wake) => {
         pass.end()
         queue.submit([encoder.finish()])
         if (canvas.hidden) canvas.hidden = false
+    }
+
+    let mapped = 0
+    const present = (contents, x, y, width, height, at, length) => {
+        const address = contents >>> 0
+        mapped = width ? 0 : address
+        const block = memory.blocks.get(address)
+        if (!state || !width || !block) {
+            stopBlend()
+            lastRaster = null
+            if (!canvas.hidden) canvas.hidden = true
+            return
+        }
+        const parameters = new Float32Array(buffer(), Number(at), Number(length))
+        const moving = parameters[7] !== 0
+        const size = 4 * parameters[0] * parameters[1]
+        const matches = lastRaster && lastRaster.columns === parameters[0] && lastRaster.rows === parameters[1] &&
+            lastRaster.x === x && lastRaster.y === y && lastRaster.width === width && lastRaster.height === height
+        if (moving && matches && lastRaster.block === block) return
+        const previous = !moving && matches && memory.blocks.get(lastRaster.address) === lastRaster.block ? lastRaster.block : null
+        if (animation) {
+            if (!moving) return
+            stopBlend()
+        }
+        lastRaster = moving ? {address, block, x, y, width, height, columns: parameters[0], rows: parameters[1]} : null
+        const source = ({at}) => ({buffer: memory.buffer, offset: at, size})
+        const group = device.createBindGroup({layout: presentation.getBindGroupLayout(0), entries: [
+            {binding: 0, resource: {buffer: display}},
+            {binding: 1, resource: source(block)},
+            {binding: 2, resource: source(previous ?? block)}
+        ]})
+        queue.writeBuffer(display, 0, parameters)
+        if (!previous) return draw(group, x, y, width, height)
+        const start = performance.now(), blend = new Float32Array(1)
+        const fade = now => {
+            blend[0] = Math.max(0, 1 - (now - start) / 250)
+            queue.writeBuffer(display, 44, blend)
+            draw(group, x, y, width, height)
+            animation = blend[0] > 0 ? requestAnimationFrame(fade) : 0
+        }
+        animation = requestAnimationFrame(fade)
     }
 
     const showTextures = async pack => {

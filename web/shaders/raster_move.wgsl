@@ -33,11 +33,7 @@ fn sunVisibility(p: vec3f, n: vec3f) -> f32 {
     let q = sunPosition(p + bias * n);
     if (any(abs(q.xy) > vec2f(1)) || q.z < 0 || q.z > 1) { return 1; }
     let uv = q.xy * vec2f(0.5, -0.5) + 0.5;
-    let step = 0.5 / f32(textureDimensions(shadow).x);
-    return 0.25 * (textureSampleCompareLevel(shadow, comparison, uv + vec2f(step, step), q.z)
-        + textureSampleCompareLevel(shadow, comparison, uv + vec2f(step, -step), q.z)
-        + textureSampleCompareLevel(shadow, comparison, uv + vec2f(-step, step), q.z)
-        + textureSampleCompareLevel(shadow, comparison, uv - vec2f(step, step), q.z));
+    return textureSampleCompareLevel(shadow, comparison, uv, q.z);
 }
 
 fn viewDepth(at: vec2i) -> f32 {
@@ -62,13 +58,10 @@ fn ambientVisibility(at: vec2i, n: vec3f, deep: f32) -> f32 {
         select(-1.0, 1.0, wide) * (e.run * along + e.rise * n.z));
     let center = select(vec2f(0), vec2f(at) + 0.5 - e.offset, wide);
     let radius = clamp(0.14 * e.scale / select(1.0, deep, wide), 2.0, 14.0);
-    let short = i32(round(radius * 0.32));
-    let long = i32(round(radius));
-    let sum = contactTap(at, vec2i(short, 0), center, deep, normal) + contactTap(at, vec2i(-short, 0), center, deep, normal)
-        + contactTap(at, vec2i(0, short), center, deep, normal) + contactTap(at, vec2i(0, -short), center, deep, normal)
-        + contactTap(at, vec2i(long, long), center, deep, normal) + contactTap(at, vec2i(-long, -long), center, deep, normal)
-        + contactTap(at, vec2i(long, -long), center, deep, normal) + contactTap(at, vec2i(-long, long), center, deep, normal);
-    return max(0.35, 1 - sum * 0.19);
+    let step = i32(round(radius * 0.55));
+    let sum = contactTap(at, vec2i(step, 0), center, deep, normal) + contactTap(at, vec2i(-step, 0), center, deep, normal)
+        + contactTap(at, vec2i(0, step), center, deep, normal) + contactTap(at, vec2i(0, -step), center, deep, normal);
+    return max(0.35, 1 - sum * 0.38);
 }
 
 fn environment(d: vec3f, enclosed: bool, indirect: vec3f) -> vec3f {
@@ -76,12 +69,42 @@ fn environment(d: vec3f, enclosed: bool, indirect: vec3f) -> vec3f {
     return around(v.ownKey, d);
 }
 
-fn rasterLight(at: vec2u, r: Ray, mark: u32) -> vec3f {
+fn reflectedLight(start: vec3f, direction: vec3f, mirror: bool, distance: f32) -> vec3f {
+    let hit = nearest(start, direction, 400, canopyFace | clearFaces | shaftFace);
+    if (hit.face == nothing) { return reflectedSky(direction); }
+    let skin = skinAt(hit.face);
+    let finish = skin.paint >> 24;
+    if (finish == Lamp) { return linear(skin.paint) * vec3f(2.6, 2.1, 1.5); }
+    let p = start + direction * hit.distance;
+    let n = select(skin.normal, -skin.normal, dot(skin.normal, direction) > 0);
+    var room = skin.link & 0xfff;
+    if (room == nowhere && has(indoors)) { room = roomAt(p + n * 0.3, nowhere); }
+    var light = roomIrradiance(p, n, room) * select(bounceShare, 1.0, mirror);
+    let slope = dot(n, v.sun);
+    if (has(sunny) && slope > 0) { light += v.sunlight * (slope * inversePi * sunVisibility(p, n)); }
+    if (mirror) {
+        let footprint = select(1.0, distance + hit.distance, has(fan)) / v.eye.scale;
+        let m = materialAt(skin, p, -direction, footprint).m;
+        return m.glow + m.colour * m.hollow * light;
+    }
+    return nightGlow(finish) + skin.tone * light;
+}
+
+fn travel(at: vec2u, deep: f32) -> f32 {
+    if (!has(fan)) { return deep; }
+    return deep * length(vec3f((vec2f(at) + 0.5 - v.eye.offset) / v.eye.scale, 1));
+}
+
+fn movingExposure() -> f32 {
+    let previous = number(v.desk, 139);
+    let initial = select(1.0, 4.0, has(night) && !has(overhead));
+    return select(initial, previous, previous > 0);
+}
+
+fn rasterLight(at: vec2u, r: Ray, skin: Skin) -> vec3f {
     let deep = viewDepth(vec2i(at));
-    let distance = select(deep, deep * length(vec3f((vec2f(at) + 0.5 - v.eye.offset) / v.eye.scale, 1)), has(fan));
+    let distance = travel(at, deep);
     let point = r.start + r.along * distance;
-    let face = tagOfMark(mark).x & faceMask;
-    let skin = skinAt(face);
     let view = -r.along;
     let sample = materialAt(skin, point, view, select(1.0, distance, has(fan)) / v.eye.scale);
     let m = sample.m;
@@ -92,11 +115,12 @@ fn rasterLight(at: vec2u, r: Ray, mark: u32) -> vec3f {
     var dim = 1.0;
     if (has(indoors) && (room == nowhere || roomRow(room).enclosed == 0) && !withinHome(p, 0.9)) { dim = outdoors; }
     if (skin.paint >> 24 == Lamp) { return m.glow * dim * desk.balance; }
-    let visibility = ambientVisibility(vec2i(at), sample.geometric, deep);
+
     let enclosed = room != nowhere && roomRow(room).enclosed != 0 && has(ceilings);
     let reflected = reflect(r.along, n);
-    if (m.body == MirrorBody) { return stored(p, reflected, room) * vec3f(0.86, 0.88, 0.88) * desk.balance; }
-    let indirect = roomIrradiance(p, m.plain, room);
+    var visibility = 1.0;
+    if (!has(fan) || deep < hazeStart) { visibility = ambientVisibility(vec2i(at), sample.geometric, deep); }
+    let indirect = roomIrradiance(p, m.plain, room) * select(1.0, 0.92, has(fan) && has(indoors));
     let facing = unit(dot(n, view));
     let metal = m.body == MetalBody;
     let shine = select(m.shine, 0.9, metal);
@@ -110,28 +134,7 @@ fn rasterLight(at: vec2u, r: Ray, mark: u32) -> vec3f {
         if (m.rough < 0.4) { image = environment(reflected, enclosed, indirect); }
         spec = tint * image * fraction;
     }
-    var lamps = vec3f(0);
-    let list = sourcesOf(room);
-    for (var k = 0u; k < list.y; k++) {
-        let source = sourceAt(list.x + k);
-        let to = source.place - p;
-        let square = max(dot(to, to), 1e-8);
-        let d = to * inverseSqrt(square);
-        let slope = dot(n, d);
-        if (slope <= 0 || dot(sample.geometric, d) <= 0) { continue; }
-        if (source.kind == openWindow) {
-            let area = max(0.25, source.power * 0.25);
-            let share = unit(dot(d, source.outward)) * unit(0.5 + d.z * 2);
-            lamps += mix(v.horizon, v.zenith, unit(d.z)) * (share * slope * source.power * windowShare / (square + area));
-        } else {
-            var gain = lampShare() * select(1.0, unit(d.z * 1.1), source.kind == ceilingLamp);
-            if (source.kind == porchLamp) { gain = 9; }
-            let power = source.outward * (gain * slope * source.power / (square + 0.4));
-            lamps += power;
-            if (shine > 0) { spec += tint * power * specular(view, d, n, max(0.28, m.rough), shine); }
-        }
-    }
-    let diffuse = select(indirect, 0.84 * indirect + 0.22 * lamps * inversePi, list.y > 0);
+    let diffuse = indirect * (1.0 - 0.065 * m.plain.z);
     var light = (matte * greyed(diffuse * desk.balance, 0.19) + spec * desk.balance) * visibility + m.glow * desk.balance;
     let slope = dot(n, v.sun);
     if (has(sunny) && slope > 0 && dot(sample.geometric, v.sun) > 0) {
@@ -150,20 +153,25 @@ fn rasterLight(at: vec2u, r: Ray, mark: u32) -> vec3f {
     return light * dim;
 }
 
+fn rasterInk(light: vec3f, exposure: f32, at: vec2u) -> u32 {
+    let ink = vec3u(clamp(developedInk(light * exposure, at) + 0.5, vec3f(0), vec3f(255)));
+    return 0xff000000 | (ink.x << 16) | (ink.y << 8) | ink.z;
+}
+
+const reflectionFlag = 0x80000000u;
+
 @compute @workgroup_size(8, 8)
 fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
     let at = id.xy;
     if (any(at >= t.threads)) { return; }
     let i = at.y * t.threads.x + at.x;
-    let previous = number(v.desk, 139);
-    let initial = select(1.0, 4.0, has(night) && !has(overhead));
-    let exposure = select(initial, previous, previous > 0);
+    let exposure = movingExposure();
     if (i == 0 && has(fan)) {
         let count = word(v.desk, 142);
         if (count > 0) {
             let mean = exp2(f32(word(v.desk, 141)) / (256 * f32(count)) - 14);
-            let targetExposure = t.meter / (mean + 1e-4);
-            desk.exposure = mix(exposure, clamp(targetExposure, exposure * 0.5, exposure * 2), 0.25);
+            let goal = t.meter * select(1.0, 0.97, has(indoors)) / (mean + 1e-4);
+            desk.exposure = mix(exposure, clamp(goal, exposure * 0.5, exposure * 2), 0.35);
         }
     }
     let r = sight(vec2f(at) + 0.5);
@@ -171,7 +179,14 @@ fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
     let pane = textureLoad(panes, at, 0).x;
     var light = vec3f(0);
     if (mark != 0) {
-        light = rasterLight(at, r, mark);
+        let face = tagOfMark(mark).x & faceMask;
+        let skin = skinAt(face);
+        let finish = skin.paint >> 24;
+        if (finish == Mirror || finish == Glazed) {
+            put(t.to, i, reflectionFlag | face);
+            return;
+        }
+        light = rasterLight(at, r, skin);
     } else if (has(fan)) {
         light = skyPicture(r.along, pane == 0);
         if (pane == 0) { light *= select(select(1.0, 0.72, has(sunset)), select(0.3, 1.8, has(indoors)), has(night)); }
@@ -185,6 +200,10 @@ fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
         put(t.to, i, u32(shade * 255 + 0.5) << 24);
         return;
     }
+    put(t.to, i, rasterInk(throughPane(light, pane, r), exposure, at));
+}
+
+fn throughPane(light: vec3f, pane: u32, r: Ray) -> vec3f {
     if (pane != 0) {
         let skin = skinAt(tagOfMark(pane).x & faceMask);
         let fraction = fresnel(0.05, 1, abs(dot(skin.normal, r.along)));
@@ -192,8 +211,50 @@ fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
         let direction = reflect(r.along, skin.normal);
         var image = around(v.ownKey, direction);
         if (has(indoors)) { image *= outdoors; }
-        light = mix(light * tint, image, fraction);
+        return mix(light * tint, image, fraction);
     }
-    let ink = vec3u(clamp(developedInk(light * exposure, at) + 0.5, vec3f(0), vec3f(255)));
-    put(t.to, i, 0xff000000 | (ink.x << 16) | (ink.y << 8) | ink.z);
+    return light;
+}
+
+@compute @workgroup_size(8, 8)
+fn reflectMove(@builtin(global_invocation_id) id: vec3u) {
+    let origin = id.xy * 2;
+    if (any(origin >= t.threads)) { return; }
+    let first = origin.y * t.threads.x + origin.x;
+    let last = first + select(0u, t.threads.x, origin.y + 1 < t.threads.y);
+    let dx = u32(origin.x + 1 < t.threads.x);
+    let tags = vec4u(word(t.to, first), word(t.to, first + dx), word(t.to, last), word(t.to, last + dx));
+    if (all((tags & vec4u(~faceMask)) != vec4u(reflectionFlag))) { return; }
+    var previous = nothing;
+    var light = vec3f(0);
+    for (var k = 0u; k < 4; k++) {
+        let at = origin + vec2u(k & 1, k >> 1);
+        if (any(at >= t.threads)) { continue; }
+        let i = at.y * t.threads.x + at.x;
+        let tag = tags[k];
+        if ((tag & ~faceMask) != reflectionFlag) { continue; }
+        let r = sight(vec2f(at) + 0.5);
+        if (tag != previous) {
+            let skin = skinAt(tag & faceMask);
+            let deep = viewDepth(vec2i(at));
+            let distance = travel(at, deep);
+            let p = r.start + r.along * distance;
+            let n = select(skin.normal, -skin.normal, dot(skin.normal, r.along) > 0);
+            let mirror = skin.paint >> 24 == Mirror;
+            let reflection = reflectedLight(nudge(p, n), reflect(r.along, n), mirror, distance);
+            if (mirror) {
+                light = reflection * vec3f(0.86, 0.88, 0.88);
+                previous = nothing;
+            } else {
+                let gloss = glossOf(Glazed);
+                let fraction = fresnel(gloss.x, 1, abs(dot(n, r.along)));
+                light = mix(skin.tone * roomIrradiance(p, n, skin.link & 0xfff), reflection, fraction);
+                previous = tag;
+            }
+            light *= desk.balance;
+        }
+        let pane = textureLoad(panes, at, 0).x;
+        let color = throughPane(light, pane, r);
+        put(t.to, i, rasterInk(color, movingExposure(), at));
+    }
 }

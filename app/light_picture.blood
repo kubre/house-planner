@@ -180,7 +180,7 @@ pub fn LightPicture.show(mut p: LightPicture, plan: house.Plan, view: PictureVie
     let next = view.viewport(scale)
     p.view = .Some(view)
     p.scale = scale
-    if view.picture.scope is .Inside { .. } && p.renderer.interactive() {
+    if view.picture.scope is .Inside { .. } && p.renderer.predicts_turn() {
         if suits && p.drawn && p.is_ready(view) && p.shown.view.horizontal_margin > 0 {
             let (projection, coverage) = project_turn(p.shown.view, next, p.shown.image.width, p.shown.image.height)
             if coverage > 0.0 {
