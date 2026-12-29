@@ -737,7 +737,7 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
     var reach = vec4f(footprint);
     if (!has(detailed) && isRaised(pattern, true)) { reach = reachOf(n, view, footprint); }
     var polish = 1.0;
-    if (!movingSurface && hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
+    if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         var corner = vec2f(0);
         if (room != nowhere) { corner = floorCorner(room); }
         let change = i32(variation(pattern, point, room != nowhere, corner, select(reach, vec4f(1e-5), has(detailed)), width, real) * min(0.05 / footprint, 1.0));

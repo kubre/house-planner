@@ -863,7 +863,7 @@ template<bool movingView> inline Surface surfaceOf(constant View &v, Skin skin, 
     float width = pattern == Oak || pattern == Timber || pattern == Slat ? grainWidth(pattern, n, view, v.flags & detailed ? footprint * 0.5 : footprint, direction) : footprint;
     float4 reach = (v.flags & detailed) || !isRaised(pattern, true) ? float4(footprint) : reachOf(n, view, footprint);
     float polish = 1;
-    if (!movingView && hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
+    if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
         int change = int(variation(pattern, point, room != nowhere, corner, v.flags & detailed ? float4(1e-5) : reach, width, real) * min(0.05 / footprint, 1.0));
         if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
