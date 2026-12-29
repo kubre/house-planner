@@ -2,6 +2,7 @@ namespace vulkan
 
 pub layer light.Graphics.Vulkan(move d: Device): light.Graphics needs { Host, std.Unsafe, light.PixelAccess } {
     fn is_possible() -> bool { d.block != 0 && !(d.is_opened() && d.word(MACHINE) == 0) }
+    fn is_fast_move() -> bool { false }
 
     fn is_begun() -> bool { d.word(BEGUN) != 0 }
 

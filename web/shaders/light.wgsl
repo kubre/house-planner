@@ -66,3 +66,32 @@ fn stored(surface: vec3f, n: vec3f, room: u32) -> vec3f {
     if (total > 0) { return sum / total; }
     return vec3f(0);
 }
+
+fn filteredLight(k: u32, side: u32) -> vec3f {
+    return halfFour(t.source, 12 * k + 2 * side).xyz;
+}
+
+fn roomIrradiance(p: vec3f, n: vec3f, room: u32) -> vec3f {
+    let g = gridOf(room);
+    let last = lastCell(g);
+    let at = clamp((p + n * 0.35 - g.start) / g.step, vec3f(0), last);
+    let cell = min(floor(at), last - 1);
+    let part = at - cell;
+    let base = g.first + (u32(cell.z) * g.deep + u32(cell.y)) * g.wide + u32(cell.x);
+    let axis = select(select(2u, 4u, abs(n.z) > abs(n.y)), 0u, abs(n.x) > max(abs(n.y), abs(n.z)));
+    let mainSide = axis + u32(n[axis >> 1] < 0);
+    let square = n * n;
+    let side = select(vec3u(1, 3, 5), vec3u(0, 2, 4), n > vec3f(0));
+    var sum = vec3f(0);
+    for (var i = 0u; i < 8; i++) {
+        let k = base + ((i >> 2) * g.deep + ((i >> 1) & 1)) * g.wide + (i & 1);
+        let share = select(1 - part, part, cornerOf(i));
+        let weight = share.x * share.y * share.z;
+        if (most3(square) > 0.999) {
+            sum += filteredLight(k, mainSide) * weight;
+        } else {
+            sum += (filteredLight(k, side.x) * square.x + filteredLight(k, side.y) * square.y + filteredLight(k, side.z) * square.z) * weight;
+        }
+    }
+    return sum;
+}

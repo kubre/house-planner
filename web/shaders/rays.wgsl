@@ -298,13 +298,19 @@ fn directLight(p: vec3f, n: vec3f, room: u32, pick: f32, u: vec2f) -> vec3f {
     return b.power * (slope * c.share * inversePi);
 }
 
-fn bakeProbe(index: u32) {
+fn probeGrid(index: u32) -> u32 {
     var grid = 0u;
     var g = gridAt(0);
     while (grid + 1 < v.grids && index >= g.first + g.wide * g.deep * g.high) {
         grid++;
         g = gridAt(grid);
     }
+    return grid;
+}
+
+fn bakeProbe(index: u32) {
+    let grid = probeGrid(index);
+    let g = gridAt(grid);
     let i = index - g.first;
     let room = select(grid - 1, nowhere, grid == 0);
     let skip = shaftFace | canopyFace | clearFaces;
@@ -690,6 +696,46 @@ fn isRasterized(pixel: vec2u, r: Ray, skip: u32, hit: ptr<function, Hit>) -> boo
     return true;
 }
 
+struct MaterialSample { p: vec3f, geometric: vec3f, m: Surface }
+
+fn materialAt(skin: Skin, point: vec3f, view: vec3f, footprint: f32) -> MaterialSample {
+    let finish = skin.paint >> 24;
+    let shape = skin.link >> 12;
+    var p = point;
+    var geometric = select(skin.normal, -skin.normal, dot(skin.normal, view) < 0);
+    var round = geometric;
+    var spread = 0.0;
+    if (shape != 0xfffff && finish != Leaf) {
+        let bends = (shape & bentBit) != 0;
+        let width = footprint / max(dot(geometric, view), 0.25);
+        let curve = curveAt(shape & ~bentBit);
+        var place: Rounded;
+        if (bends) { place = bent(curve, p, geometric); } else { place = curved(curve, p, geometric); }
+        p = place.place;
+        round = place.normal;
+        spread = place.spread * width * width;
+        if (bends) { geometric = turnedTo(view, round, geometric); }
+    }
+    var m: Surface;
+    if (has(rasterized) && v.coarse == 1 && (finish == Plain || (finish == Plaster && has(scanned)))) {
+        let gloss = select(glossOf(Plain), glossOf(Plaster), finish == Plaster);
+        m = Surface(round, round, skin.tone, vec3f(0), gloss.y, gloss.x, 1, spread, MatteBody, false);
+        if (finish == Plaster) {
+            let b = basis(round);
+            let scan = scanOf(Plaster);
+            let at = placed(Plaster, p, b.across, b.up, round, 0, false, vec2f(0));
+            let texel = scannedAt(scan, at, round, view, footprint);
+            let lean = scan.lean * vec2f(dot(texel.xy, at.across), dot(texel.xy, at.up));
+            m.normal = normalize(round + b.across * lean.x + b.up * lean.y);
+        }
+    } else { m = surfaceOf(skin, p, round, view, footprint, spread); }
+    if (m.body != LeafBody) {
+        m.normal = turnedTo(view, m.normal, geometric);
+        m.plain = turnedTo(view, m.plain, geometric);
+    }
+    return MaterialSample(p, geometric, m);
+}
+
 fn look(s: Moment, x: ptr<function, Pixel>, pixel: vec2u, shift: vec2f) {
     var r = sight(vec2f(pixel) + shift);
     let skip = select(shaftFace, 0, throughShaft(r.start, r.along));
@@ -710,28 +756,11 @@ fn look(s: Moment, x: ptr<function, Pixel>, pixel: vec2u, shift: vec2f) {
         let skin = skinAt(hit.face);
         let view = -r.along;
         let finish = skin.paint >> 24;
-        let shape = skin.link >> 12;
-        var p = r.start + r.along * hit.distance;
-        var geometric = select(skin.normal, -skin.normal, dot(skin.normal, r.along) > 0);
-        var round = geometric;
         let footprint = select(1.0, travelled, has(fan)) / v.eye.scale * select(1.0, max(v.by, 0.65), live);
-        var spread = 0.0;
-        if (shape != 0xfffff && finish != Leaf) {
-            let bends = (shape & bentBit) != 0;
-            let width = footprint / max(dot(geometric, view), 0.25);
-            let curve = curveAt(shape & ~bentBit);
-            var place: Rounded;
-            if (bends) { place = bent(curve, p, geometric); } else { place = curved(curve, p, geometric); }
-            p = place.place;
-            round = place.normal;
-            spread = place.spread * width * width;
-            if (bends) { geometric = turnedTo(view, round, geometric); }
-        }
-        var m = surfaceOf(skin, p, round, view, footprint, spread);
-        if (m.body != LeafBody) {
-            m.normal = turnedTo(view, m.normal, geometric);
-            m.plain = turnedTo(view, m.plain, geometric);
-        }
+        let sample = materialAt(skin, r.start + r.along * hit.distance, view, footprint);
+        let p = sample.p;
+        let geometric = sample.geometric;
+        let m = sample.m;
         if (has(fan) && travelled > hazeStart) {
             let clear = exp(hazeRate * (hazeStart - travelled));
             (*x).open += vec4f(through * hazeColour() * ((1 - clear) * select(1.0, outdoors, has(indoors))), 0);

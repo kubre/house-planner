@@ -1,4 +1,4 @@
-struct Task { count: u32, step: u32, first: u32, spare: u32, change: f32, strength: f32, goal: f32, unlit: f32, source: vec2u, to: vec2u, threads: vec2u }
+struct Task { count: u32, step: u32, first: u32, meter: f32, change: f32, strength: f32, goal: f32, unlit: f32, source: vec2u, to: vec2u, threads: vec2u }
 struct Pass { points: array<vec4u, 2>, shift: vec2f, tick: u32, spare: u32 }
 struct Desk {
     sum: array<atomic<u32>, 3>,
@@ -9,6 +9,8 @@ struct Desk {
     balance: vec3f,
     exposure: f32,
     focus: f32,
+    movingLevel: atomic<u32>,
+    movingCount: atomic<u32>,
 }
 struct Guide { place: vec3f, normal: u32, doubt: f32, reach: f32 }
 

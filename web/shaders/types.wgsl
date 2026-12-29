@@ -177,6 +177,7 @@ struct View {
     movingCorners: vec2u,
     scans: vec2u,
     skies: vec2u,
+    plot: vec2f,
     structures: vec4u,
 }
 
@@ -226,3 +227,12 @@ fn gridAt(i: u32) -> Grid {
     return Grid(triple(v.gridRows, at), word(v.gridRows, at + 3), triple(v.gridRows, at + 4), word(v.gridRows, at + 7), word(v.gridRows, at + 8), word(v.gridRows, at + 9));
 }
 fn patternAt(i: u32) -> u32 { return (word(v.patterns, i >> 2) >> (8 * (i & 3))) & 255; }
+
+const nearPlane = 0.01;
+const farPlane = 1200.0;
+struct SunProjection { across: vec4f, up: vec4f, depth: vec4f, texel: f32 }
+@group(0) @binding(14) var<uniform> projection: SunProjection;
+fn sunPosition(p: vec3f) -> vec3f {
+    let point = vec4f(p, 1);
+    return vec3f(dot(projection.across, point), dot(projection.up, point), dot(projection.depth, point));
+}

@@ -457,16 +457,6 @@ fn blurFocusCell(at: vec2u) {
     putHalfFour(t.to, 2 * i, sum / total);
 }
 
-fn graded(light: vec3f) -> vec3f {
-    if (t.count == 0) { return light; }
-    var c = sqrt(saturate(light * exp2(t.change * vec3f(0.6, 0.05, -0.75))));
-    c = mix(c, c * c * (3 - 2 * c), t.goal);
-    c = mix(vec3f(luminance(c)), c, t.strength);
-    let low = 1 - c;
-    c = saturate(c + t.unlit * (low * low * low * vec3f(0.022, 0.03, 0.042) + c * c * low * vec3f(0.05, 0.015, -0.045)));
-    return c * c;
-}
-
 fn composePixel(at: vec2u) {
     let y = tallyOf(at, desk.balance, neutrality);
     let i = at.y * v.eye.size.x + at.x;
@@ -515,24 +505,6 @@ fn blurGlowAt(at: vec2u) {
     putHalfFour(t.to, 2 * (at.y * t.threads.x + at.x), sum / total);
 }
 
-fn filmic(c: vec3f) -> vec3f { return c * (0.5966 * c + 0.0249) / (c * (0.5855 * c + 0.0716) + 0.14); }
-
-fn toned(light: vec3f) -> vec3f {
-    let c = max(greyed(light, -0.12), vec3f(0));
-    let each = filmic(c);
-    let peak = max(most3(c), 1e-4);
-    let top = filmic(vec3f(peak)).x;
-    let bleached = 1 - 1 / (0.2 * max(peak - 1.6, 0.0) + 1);
-    return mix(mix(each, c * (top / peak), 0.2 + 0.4 * top), top * vec3f(1, 0.99, 0.97), bleached);
-}
-
-fn dither(at: vec2u) -> f32 {
-    var grain = at.x * 0x6c8e9cf5u + at.y * 0xba369649u;
-    grain = (grain ^ (grain >> 15)) * 0x85ebca6bu;
-    grain ^= grain >> 13;
-    return (f32(grain & 1023) - 511.5) / 1023;
-}
-
 const localContrast = 0.16;
 
 fn glowAt(x: u32, y: u32, wide: u32) -> vec4f { return halfFour(t.source, 2 * (y * wide + x)); }
@@ -564,8 +536,7 @@ fn developPixel(at: vec2u) {
     let below = mix(glowAt(low.x, high.y, size.x), glowAt(high.x, high.y, size.x), part.x);
     let glow = mix(above, below, part.y);
     if (has(fan)) { line = vec4f(line.xyz * exp2(clamp(log2(max(luminance(line.xyz), 0.01)) - glow.w, -3.0, 1.0) * localContrast), line.w); }
-    let c = graded(saturate(toned(line.xyz + glow.xyz * 0.14)));
-    let ink = 255 * select(1.055 * pow(c, vec3f(1 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308)) + dither(at);
+    let ink = developedInk(line.xyz + glow.xyz * 0.14, at);
     let cover = line.w;
     let most = select((cover + (1 - cover) * select(0.62, 0.4, has(overhead)) * (1 - veil)) * 255 + 0.5, 255.0, cover == 1);
     let seen = vec3u(clamp(ink * cover + 0.5, vec3f(0), vec3f(most)));

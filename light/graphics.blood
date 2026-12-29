@@ -56,6 +56,7 @@ pub enum Outcome { Running, Done { seconds: f64 }, Failed }
 
 pub service Graphics {
     fn is_possible() -> bool
+    fn is_fast_move() -> bool
     fn is_begun() -> bool
     fn is_ready() -> bool
     fn is_complete() -> bool
@@ -84,6 +85,7 @@ pub service Graphics {
 
 pub layer Graphics.Absent: Graphics {
     fn is_possible() -> bool { false }
+    fn is_fast_move() -> bool { false }
     fn is_begun() -> bool { false }
     fn is_ready() -> bool { false }
     fn is_complete() -> bool { false }

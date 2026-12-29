@@ -31,6 +31,7 @@ const TEXTURED: u32 = 8
 
 layer WebGpu: light.Graphics needs { Gpu } {
     fn is_possible() -> bool { (Gpu.state() & POSSIBLE) != 0 }
+    fn is_fast_move() -> bool { true }
     fn is_begun() -> bool { (Gpu.state() & POSSIBLE) != 0 }
     fn is_ready() -> bool { (Gpu.state() & READY) != 0 }
     fn is_complete() -> bool { (Gpu.state() & COMPLETE) != 0 }

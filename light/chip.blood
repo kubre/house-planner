@@ -32,7 +32,7 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average, RasterMove, FilterProbes
 }
 
 pub const RAY_FILTER: str = "stops"
@@ -555,6 +555,10 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     p.address(c.store(.Corners).address)
     p.address(c.store(.MovingCorners).address)
     for texture in c.textures { p.address(texture) }
+    if c.rasterized && r.film.coarse == 1 {
+        p.number(w.extent.x())
+        p.number(w.extent.y())
+    }
     p.data
 }
 
@@ -576,6 +580,7 @@ struct Step {
     count: u64 = 0
     step: u64 = 0
     first: u64 = 0
+    meter: f32 = 0.0
     change: f32 = 0.0
     strength: f32 = 0.0
     target: f32 = 0.0
@@ -586,8 +591,8 @@ struct Step {
 
 fn Chip.run(c: Chip, work: Work, kernel: Kernel, s: Step, width: u64, height: u64 = 1) needs { Graphics } {
     let p = Packer {}
-    for value in [s.count, s.step, s.first, 0] { p.count(value) }
-    for value in [s.change, s.strength, s.target, s.unlit] { p.number(value) }
+    for value in [s.count, s.step, s.first] { p.count(value) }
+    for value in [s.meter, s.change, s.strength, s.target, s.unlit] { p.number(value) }
     p.address(if s.from is .Some(t) { c.store(t).address } else { 0 })
     p.address(if s.to is .Some(t) { c.store(t).address } else { 0 })
     Graphics.give(work, 1, p.data)
@@ -781,9 +786,15 @@ fn Renderer.sun_sample(r: Renderer, sun: simd<f32, 4>) -> simd<f32, 4> {
     (sun + b.across.scaled(radius * angle.cos()) + b.up.scaled(radius * angle.sin())).unit()
 }
 
+fn Renderer.sample_spacing(r: Renderer) -> u64 {
+    if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
+        else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
+}
+
 fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics } {
     let first_index = if r.crisp { r.chip.averaged + 1 } else { 1 }
     r.crisp = true
+    let spacing = if r.film.coarse == 1 { r.sample_spacing() } else { r.film.coarse }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     let batch = 0u64
@@ -792,7 +803,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
         let index = first_index + batch
         if index > AVERAGED_PICTURES { break }
         r.chip.averaged = index
-        r.lay_out(true, r.chip.most, r.chip.most, r.film.coarse)
+        r.lay_out(true, r.chip.most, r.chip.most, spacing)
         if index > 1 {
             r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
             let cell = index * 5 % (r.film.coarse * r.film.coarse)
@@ -817,14 +828,15 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
 
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
     let live = r.limits.live > 0.0
+    let fast_move = live && r.quick && Graphics.is_fast_move() && (!r.released || r.quality == .Fast)
     r.chip.averaged = 0
     r.crisp = live && (!r.quick || !r.kept || !r.shown.same_viewport(r.view) || (r.released && r.quality != .Fast))
-    if live && r.quick && !r.view.camera.perspective {
+    if live && r.quick && !fast_move && !r.view.camera.perspective {
         if r.view.horizontal_margin == 0 { r.view.extend(if !r.crisp || r.released { .Medium } else { .Wide }) }
         else if r.view != r.shown { r.crisp = true }
     }
     let sky = Sky.over(r.world, r.view.camera)
-    if r.field.sky.studio != sky.studio || (sky.studio && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
+    if r.field.sky.studio != sky.studio || (!fast_move && sky.studio && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     let faces = std.mem.take(mut r.chip.faces)
@@ -854,12 +866,19 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
     }
     r.chip.textures = Graphics.textures()
     r.chip.most = r.chip.most_pixels(live, r.view, r.field.points).at_most(if live { CHIP_PIXELS } else { r.limits.pixels.to_f32() })
-    let spacing: u64 = if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
-        else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
-    r.lay_out(live, r.chip.most, r.chip.most, spacing)
+    if fast_move {
+        r.crisp = false
+        r.chip.resolved = .None
+        let pixels = (r.view.width * r.view.height).to_f32()
+        r.lay_out(true, pixels, pixels, 1)
+        r.chip.rasterized = Graphics.reserve_marks(r.film.width, r.film.height)
+        r.chip.fit(.Picture, r.film.width * r.film.height * 4)
+    } else {
+        r.lay_out(live, r.chip.most, r.chip.most, r.sample_spacing())
+    }
     if r.crisp { r.chip.averaged = 1 }
     let trace_boundaries = false
-    if live {
+    if live && !fast_move {
         if furnished || !r.kept || !r.resolved().same_viewport(r.shown) { r.chip.resolved = .None }
         if !r.direct_picture() && !r.detailed() {
             let current = r.shown.camera
@@ -876,7 +895,7 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
             }
         }
     }
-    r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
+    if !fast_move { r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus()) }
     if r.chip.resolved is .None { trace_boundaries = false }
     r.chip.measured = false
     r.chip.sent = 0
@@ -889,13 +908,17 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
         Graphics.release(work.commands)
         return r.leave_chip()
     }
-    if live {
+    if fast_move {
+        let step = Step { from: .Some(.NextProbes), meter: r.world.exposure_target(r.shot.indoors, r.camera), to: .Some(.Picture) }
+        r.chip.run(work, .RasterMove, r.effects.tone.graded(step), r.film.width, r.film.height)
+        r.chip.sent = 1
+    } else if live {
         r.expose_live(work, trace_boundaries)
         r.develop_on_chip(work, trace_boundaries)
         r.chip.sent = 1
     }
     Graphics.submit(work)
-    r.chip.flights.push(Flight { paced: live && !r.crisp && !furnished && !bakes, shows: live, work, passes: r.chip.sent })
+    r.chip.flights.push(Flight { paced: live && !fast_move && !r.crisp && !furnished && !bakes, shows: live, work, passes: r.chip.sent })
 }
 
 fn Field.layout(f: Field) -> Vec<u32> {
@@ -924,6 +947,7 @@ fn Renderer.bake_on_chip(mut r: Renderer, mut work: Work) needs { Graphics } {
         r.chip.exchange(.Probes, .NextProbes)
     }
     Graphics.give(work, 0, r.chip_view(true))
+    if r.live && Graphics.is_fast_move() { r.chip.run(work, .FilterProbes, Step { to: .Some(.NextProbes) }, count) }
     r.chip.lit = r.field.tag()
 }
 

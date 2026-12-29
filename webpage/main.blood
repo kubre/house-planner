@@ -42,9 +42,9 @@ fn filled(template: str, parts: [Part]) -> str {
 
 fn hashed(name: str, extension: str, bytes: [u8]) -> str { "$name.${std.enc.hex_str(std.crypto.sha256(bytes)[..4])}.$extension" }
 
-const RAY_MODULES: [str; 10] = ["types", "store", "math", "sight", "trace", "surface", "light", "picture", "contact", "rays"]
-const FILM_MODULES: [str; 8] = ["types", "store", "math", "sight", "light", "picture", "contact", "film"]
-const MARK_MODULES: [str; 4] = ["types", "math", "sight", "marks"]
+const RAY_MODULES: [str; 12] = ["types", "store", "math", "sight", "trace", "surface", "light", "picture", "contact", "rays", "tone", "raster_move"]
+const FILM_MODULES: [str; 9] = ["types", "store", "math", "sight", "light", "picture", "contact", "tone", "film"]
+const MARK_MODULES: [str; 5] = ["types", "math", "sight", "marks", "shadow"]
 
 fn shader(folder: str, name: str, modules: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let code = "$name: `"

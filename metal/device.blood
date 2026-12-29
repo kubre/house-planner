@@ -175,6 +175,7 @@ fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
 
 pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, light.PixelAccess, std.Unsafe } {
     fn is_possible() -> bool { d.compiled != 0 }
+    fn is_fast_move() -> bool { false }
 
     fn is_begun() -> bool { d.compiled != 0 }
 

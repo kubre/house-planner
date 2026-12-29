@@ -2,8 +2,8 @@
 
 struct Corner { @builtin(position) place: vec4f, @location(0) @interpolate(flat, either) mark: u32 }
 
-const nearPlane = 0.01;
-const farPlane = 1200.0;
+override panes: bool = false;
+override movingView: bool = false;
 const growth = 1.0 / 64;
 
 fn seen(corner: vec3f) -> vec3f {
@@ -47,13 +47,17 @@ fn placeCorner(@builtin(vertex_index) index: u32, @builtin(instance_index) insta
     let triangle = index / 3;
     let first = triangle * 3;
     let mark = (triangle + 1) | select(0, movingMark, part);
-    if (filtered && (tagOf(part, triangle).x & canopyFace) != 0) { return Corner(vec4f(0, 0, -1, 1), mark); }
+    if (filtered) {
+        let tag = tagOf(part, triangle).x;
+        if ((tag & canopyFace) != 0 || (movingView && panes != ((tag & clearFaces) != 0))) { return Corner(vec4f(0, 0, -1, 1), mark); }
+    }
     let list = select(v.corners, v.movingCorners, part);
     var own = seen(triple(list, 4 * index));
-    if (!has(fan) || own.z > nearPlane) { own = grown(own, seen(triple(list, 4 * (first + (index + 1) % 3))), seen(triple(list, 4 * (first + (index + 2) % 3)))); }
+    if (!movingView && (!has(fan) || own.z > nearPlane)) { own = grown(own, seen(triple(list, 4 * (first + (index + 1) % 3))), seen(triple(list, 4 * (first + (index + 2) % 3)))); }
     let size = vec2f(v.eye.size);
     let middle = v.eye.offset + 0.5 - v.jitter;
-    let lift = select(0.0, sharedPlane, part);
+    var lift = select(0.0, sharedPlane, part);
+    if (movingView && (tagOf(part, triangle).y & covered) != 0) { lift -= sharedPlane; }
     if (has(fan)) {
         let at = 2 * (own.xy * v.eye.scale + middle * own.z) / size - own.z;
         return Corner(vec4f(at.x, -at.y, nearPlane * (1 + lift / max(own.z, nearPlane)), own.z), mark);
@@ -62,12 +66,24 @@ fn placeCorner(@builtin(vertex_index) index: u32, @builtin(instance_index) insta
     return Corner(vec4f(at.x, -at.y, 1 - (own.z - lift) / farPlane, 1), mark);
 }
 
-@fragment
-fn cover(corner: Corner) -> @location(0) u32 {
-    if (filtered) {
+fn checkCoverage(corner: Corner) {
+    if (filtered && !panes) {
         let r = sight(floor(corner.place.xy) + v.jitter);
         let c = crossing(corner.mark, r);
         if (!isInside(c) || !stops(tagOfMark(corner.mark), c.at, r.along, canopyFace | select(shaftFace, 0, throughShaft(r.start, r.along)))) { discard; }
     }
+}
+
+@fragment
+fn cover(corner: Corner) -> @location(0) u32 {
+    checkCoverage(corner);
     return corner.mark;
+}
+
+struct Visibility { @location(0) solid: u32, @location(1) glass: u32 }
+
+@fragment
+fn coverMoving(corner: Corner) -> Visibility {
+    checkCoverage(corner);
+    return Visibility(corner.mark, corner.mark);
 }

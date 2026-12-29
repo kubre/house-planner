@@ -203,6 +203,7 @@ pub fn Renderer.picture_size(r: Renderer) -> (u64, u64) {
 }
 
 pub fn Renderer.accept_turn(mut r: Renderer) -> bool {
+    if r.chip.rasterized && r.film.coarse == 1 { return false }
     if !r.chip.finished || r.renewed || r.edition != r.shown_edition || r.parts is .Some(_) || !r.is_placed() { return false }
     r.view = r.shown
     true
@@ -504,7 +505,7 @@ fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels:
     let pixels = (r.view.width * r.view.height).to_f32()
     let still = (still_pixels / pixels).sqrt().at_most(1.0)
     let by = still
-    if r.duty.helps { by = 1.0 } else if live && !r.crisp {
+    if r.duty.helps { by = 1.0 } else if live && !r.crisp && live_coarse > 1 {
         let most = (live_pixels / pixels).sqrt().at_most(still)
         if r.pace > 0.0 {
             let budget = if r.quality == .Best { r.limits.live } else { r.limits.live.at_most(PREVIEW_BUDGET) }
@@ -533,7 +534,7 @@ fn Renderer.lay_out(mut r: Renderer, live: bool, still_pixels: f32, live_pixels:
     r.steady.phase = 0
     r.steady.row = 0
     r.steady.changed = r.edition != r.kept_edition
-    r.film.start = if live && !r.crisp && r.steady.pictures > 0 { Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) } } else { Pair { a: 0.5, b: 0.5 } }
+    r.film.start = if live && coarse > 1 && !r.crisp && r.steady.pictures > 0 { Pair { a: turned(r.tick % 16 + 1, 2), b: turned(r.tick % 16 + 1, 3) } } else { Pair { a: 0.5, b: 0.5 } }
     r.live = live
     r.shown = r.view
     r.shown_edition = r.edition
