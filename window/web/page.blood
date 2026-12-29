@@ -6,6 +6,7 @@ struct Page<A> {
     window: Window = Window {}
     picture: Vec<u32> = []
     shown: Vec<u32> = []
+    areas: Vec<Area> = []
     typing: bool = false
     accepts_text: bool = false
     saved: Vec<Event> = []
@@ -30,7 +31,19 @@ fn Page.answer<A>(mut p: Page<A>, request: Request) needs { Browser } {
     }
 }
 
-fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
+fn unpremultiply(mut pixels: [u32]) {
+    for pixel in mut pixels {
+        let alpha = pixel >> 24
+        if alpha == 255 || alpha == 0 { continue }
+        let half = alpha / 2
+        let r = std.num.min(((pixel & 255) * 255 + half) / alpha, 255)
+        let g = std.num.min(((pixel >> 8 & 255) * 255 + half) / alpha, 255)
+        let b = std.num.min(((pixel >> 16 & 255) * 255 + half) / alpha, 255)
+        pixel = alpha << 24 | b << 16 | g << 8 | r
+    }
+}
+
+fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mut Window, mut Vec<Area>) -> Area) needs { Browser } {
     let whole = p.window.whole()
     let count = whole.width.to_u64() * whole.height.to_u64()
     let stale = Area {}
@@ -41,17 +54,26 @@ fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mu
     }
     p.window.drawing = false
     let frame = Frame { width: whole.width.to_u64(), height: whole.height.to_u64(), stride: whole.width.to_u64(), scale: p.window.scale, time: p.window.time, stale }
-    let area = draw(mut p.app, mut p.picture, frame, mut p.window)
-    if area.is_empty() { return }
-    let row = area.width.to_u64()
-    for y in area.y.to_u64()..(area.y + area.height).to_u64() {
-        let from = y * frame.stride + area.x.to_u64()
-        swap_colors(mut p.shown[from..from + row], p.picture[from..from + row])
+    p.areas.clear()
+    let viewport = draw(mut p.app, mut p.picture, frame, mut p.window, mut p.areas)
+    for area in p.areas {
+        let row = area.width.to_u64()
+        for y in area.y.to_u64()..(area.y + area.height).to_u64() {
+            let from = y * frame.stride + area.x.to_u64()
+            swap_colors(mut p.shown[from..from + row], p.picture[from..from + row])
+        }
+        let overlay = area.intersection(viewport)
+        if !overlay.is_empty() {
+            for y in overlay.y.to_u64()..(overlay.y + overlay.height).to_u64() {
+                let from = y * frame.stride + overlay.x.to_u64()
+                unpremultiply(mut p.shown[from..from + overlay.width.to_u64()])
+            }
+        }
+        Browser.show(p.shown, area.x, area.y, area.width, area.height)
     }
-    Browser.show(p.shown, area.x, area.y, area.width, area.height)
 }
 
-fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
+fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window, mut Vec<Area>) -> Area) needs { Browser } {
     p.window.time = Browser.now()
     if p.window.alarm is .Some(at) && at <= p.window.time {
         p.window.alarm = .None
@@ -70,7 +92,7 @@ fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, 
     if p.window.alarm is .Some(at) { Browser.wake_at(at) }
 }
 
-pub fn turn_page<A: std.Storable>(page: u64, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {
+pub fn turn_page<A: std.Storable>(page: u64, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window, mut Vec<Area>) -> Area) needs { Browser } {
     let p = std.hot.box_take<Page<A>>(page)
     p.turn(drawing, on, draw)
     std.hot.box_put(page, move p)

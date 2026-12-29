@@ -1,0 +1,34 @@
+namespace app
+
+pub struct DisplayView {
+    pub contents: u32 = 0
+    pub area: window.Area = window.Area {}
+    pub parameters: [f32; 20] = [0.0; 20]
+}
+
+pub fn App.display_view(a: App, mut ui: Ui) -> DisplayView {
+    let p = a.light_picture.shown
+    let contents = p.display.contents()
+    if contents == 0 || p.scope is .Above { .. } { return DisplayView { contents } }
+    let (bounds, whole, clip) = ui.canvas.display_bounds(p.image) ?? return DisplayView {}
+    let area = window.Area { x: bounds.left, y: bounds.top, width: bounds.width(), height: bounds.height() }
+    let width = p.image.width.to_f32()
+    let height = p.image.height.to_f32()
+    let x = width / whole.width().to_f32()
+    let y = height / whole.height().to_f32()
+    let origin = light.vec3((x - 1.0) * 0.5, (y - 1.0) * 0.5, 1.0)
+    let across = light.vec3(x, 0.0, 0.0)
+    let down = light.vec3(0.0, y, 0.0)
+    if p.projection is .Some(turn) {
+        origin = turn.origin
+        across = turn.across
+        down = turn.down
+    }
+    DisplayView { contents, area, parameters: [
+        width, height, whole.left.to_f32(), whole.top.to_f32(),
+        origin.lane(0), origin.lane(1), origin.lane(2), 0.0,
+        across.lane(0), across.lane(1), across.lane(2), 0.0,
+        down.lane(0), down.lane(1), down.lane(2), 0.0,
+        clip.top.to_f32(), clip.height().to_f32(), if ui.theme.dark() { 1.0 } else { 0.0 }, (a.light_picture.scale * BACKDROP_ROW).to_f32()
+    ] }
+}

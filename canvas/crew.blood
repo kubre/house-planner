@@ -1,5 +1,7 @@
 namespace canvas
 
+const DIRECT_DISPLAY: bool = false
+
 @inline
 fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
     std.tasks.par_for_chunks_mut(mut items, size, work)

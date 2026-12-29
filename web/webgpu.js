@@ -1,4 +1,4 @@
-const gpuCalls = ['state', 'room', 'reserve', 'address', 'release', 'write_rows', 'write_words', 'write_bytes', 'read', 'begin', 'build', 'reserve_marks', 'rasterize', 'bind', 'give', 'run', 'run_counted', 'submit', 'outcome']
+const gpuCalls = ['state', 'room', 'reserve', 'address', 'release', 'write_rows', 'write_words', 'write_bytes', 'read', 'mapped', 'present', 'begin', 'build', 'reserve_marks', 'rasterize', 'bind', 'give', 'run', 'run_counted', 'submit', 'outcome']
 
 const requestGpu = async () => {
     try {
@@ -11,7 +11,7 @@ const requestGpu = async () => {
 }
 
 const buildTree = (corners, count) => {
-    const most = 16, travel = 1.2, least = 6
+    const binsPerAxis = 8
     const starts = new Uint32Array(count), sizes = new Uint8Array(count), boxes = new Float32Array(6 * count)
     let items = 0
     for (let i = 0; i < count; i++) {
@@ -30,7 +30,7 @@ const buildTree = (corners, count) => {
     }
     const order = new Uint32Array(items), centers = new Float32Array(3 * items)
     const numbers = new Float32Array(16 * items), words = new Uint32Array(numbers.buffer)
-    const bins = new Float64Array(8 * most), costs = new Float64Array(most)
+    const bins = new Float64Array(8 * binsPerAxis), costs = new Float64Array(binsPerAxis)
     const ranges = new Uint32Array(4 * 64), spans = new Float64Array(6 * 64)
     const root = spans.subarray(0, 6).fill(Infinity, 0, 3).fill(-Infinity, 3, 6)
     for (let i = 0; i < items; i++) {
@@ -42,50 +42,60 @@ const buildTree = (corners, count) => {
         }
     }
     ranges.set([0, 0, items, 0])
-    let waiting = 1, nodes = 1
+    const faces = new Uint32Array(count)
+    let waiting = 1, nodes = 1, placed = 0
     while (waiting) {
         waiting--
         const node = ranges[4 * waiting], start = ranges[4 * waiting + 1], end = ranges[4 * waiting + 2], depth = ranges[4 * waiting + 3]
         const span = 6 * waiting, x = spans[span + 3] - spans[span], y = spans[span + 4] - spans[span + 1], z = spans[span + 5] - spans[span + 2]
         const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2, low = spans[span + axis], wide = axis === 0 ? x : axis === 1 ? y : z
-        const length = end - start, used = Math.min(most, 2 * length), scale = wide > 0 ? used * 0.99999 / wide : 0
-        for (let at = 0; at < 8 * used; at += 8) {
-            bins[at] = bins[at + 1] = bins[at + 2] = Infinity
-            bins[at + 3] = bins[at + 4] = bins[at + 5] = -Infinity
-            bins[at + 6] = 0
-        }
-        for (let i = start; i < end; i++) {
-            const item = order[i], from = 6 * item, at = 8 * ((centers[3 * item + axis] - low) * scale | 0)
-            const a = boxes[from], b = boxes[from + 1], c = boxes[from + 2], d = boxes[from + 3], e = boxes[from + 4], f = boxes[from + 5]
-            if (a < bins[at]) bins[at] = a
-            if (b < bins[at + 1]) bins[at + 1] = b
-            if (c < bins[at + 2]) bins[at + 2] = c
-            if (d > bins[at + 3]) bins[at + 3] = d
-            if (e > bins[at + 4]) bins[at + 4] = e
-            if (f > bins[at + 5]) bins[at + 5] = f
-            bins[at + 6] += sizes[item]
-        }
-        let a = Infinity, b = Infinity, c = Infinity, d = -Infinity, e = -Infinity, f = -Infinity, triangles = 0
-        for (let bin = used - 1; bin >= 0; bin--) {
-            const at = 8 * bin
-            if (bins[at + 6]) {
-                a = Math.min(a, bins[at]); b = Math.min(b, bins[at + 1]); c = Math.min(c, bins[at + 2])
-                d = Math.max(d, bins[at + 3]); e = Math.max(e, bins[at + 4]); f = Math.max(f, bins[at + 5])
-                triangles += bins[at + 6]
+        const length = end - start, at = 8 * node
+        const scale = wide > 0 ? binsPerAxis * 0.99999 / wide : 0
+        const balanced = !scale || depth + 32 - Math.clz32(length) >= 30
+        const binned = length > 12 && !balanced
+        let chosen = binsPerAxis / 2
+        let a = Infinity, b = Infinity, c = Infinity, d = -Infinity, e = -Infinity, f = -Infinity
+        if (!binned) {
+            for (let i = start; i < end; i++) {
+                const from = 6 * order[i]
+                a = Math.min(a, boxes[from]); b = Math.min(b, boxes[from + 1]); c = Math.min(c, boxes[from + 2])
+                d = Math.max(d, boxes[from + 3]); e = Math.max(e, boxes[from + 4]); f = Math.max(f, boxes[from + 5])
             }
-            costs[bin] = triangles ? ((d - a) * (e - b) + (e - b) * (f - c) + (f - c) * (d - a)) * triangles : Infinity
+        } else {
+            for (let at = 0; at < 8 * binsPerAxis; at += 8) {
+                bins[at] = bins[at + 1] = bins[at + 2] = Infinity
+                bins[at + 3] = bins[at + 4] = bins[at + 5] = -Infinity
+                bins[at + 6] = 0
+            }
+            for (let i = start; i < end; i++) {
+                const item = order[i], from = 6 * item, at = 8 * ((centers[3 * item + axis] - low) * scale | 0)
+                const a = boxes[from], b = boxes[from + 1], c = boxes[from + 2], d = boxes[from + 3], e = boxes[from + 4], f = boxes[from + 5]
+                if (a < bins[at]) bins[at] = a
+                if (b < bins[at + 1]) bins[at + 1] = b
+                if (c < bins[at + 2]) bins[at + 2] = c
+                if (d > bins[at + 3]) bins[at + 3] = d
+                if (e > bins[at + 4]) bins[at + 4] = e
+                if (f > bins[at + 5]) bins[at + 5] = f
+                bins[at + 6] += sizes[item]
+            }
+            let triangles = 0
+            for (let bin = binsPerAxis - 1; bin >= 0; bin--) {
+                const at = 8 * bin
+                if (bins[at + 6]) {
+                    a = Math.min(a, bins[at]); b = Math.min(b, bins[at + 1]); c = Math.min(c, bins[at + 2])
+                    d = Math.max(d, bins[at + 3]); e = Math.max(e, bins[at + 4]); f = Math.max(f, bins[at + 5])
+                    triangles += bins[at + 6]
+                }
+                costs[bin] = triangles ? ((d - a) * (e - b) + (e - b) * (f - c) + (f - c) * (d - a)) * triangles : Infinity
+            }
         }
-        const at = 8 * node
         numbers[at] = a; numbers[at + 1] = b; numbers[at + 2] = c
         numbers[at + 4] = d; numbers[at + 5] = e; numbers[at + 6] = f
-        const area = costs[0] / triangles
-        let split = 0
-        const left = 6 * waiting, right = left + 6
-        if (scale && depth + 32 - Math.clz32(length) < 30) {
-            let best = triangles > least ? Infinity : costs[0] - travel * area, chosen = 0, seen = 0
+        if (binned) {
+            let best = Infinity, seen = 0
             a = b = c = Infinity
             d = e = f = -Infinity
-            for (let bin = 0; bin < used - 1; bin++) {
+            for (let bin = 0; bin < binsPerAxis - 1; bin++) {
                 const at = 8 * bin
                 if (!bins[at + 6]) continue
                 a = Math.min(a, bins[at]); b = Math.min(b, bins[at + 1]); c = Math.min(c, bins[at + 2])
@@ -94,51 +104,46 @@ const buildTree = (corners, count) => {
                 const cost = ((d - a) * (e - b) + (e - b) * (f - c) + (f - c) * (d - a)) * seen + costs[bin + 1]
                 if (cost < best) { best = cost; chosen = bin + 1 }
             }
-            if (chosen) {
-                spans[left] = spans[left + 1] = spans[left + 2] = spans[right] = spans[right + 1] = spans[right + 2] = Infinity
-                spans[left + 3] = spans[left + 4] = spans[left + 5] = spans[right + 3] = spans[right + 4] = spans[right + 5] = -Infinity
-                let i = start, j = end - 1
-                while (i <= j) {
-                    const item = order[i], from = 3 * item, first = ((centers[from + axis] - low) * scale | 0) < chosen
-                    if (first) i++
-                    else { order[i] = order[j]; order[j--] = item }
-                    const to = first ? left : right, p = centers[from], q = centers[from + 1], r = centers[from + 2]
-                    if (p < spans[to]) spans[to] = p
-                    if (q < spans[to + 1]) spans[to + 1] = q
-                    if (r < spans[to + 2]) spans[to + 2] = r
-                    if (p > spans[to + 3]) spans[to + 3] = p
-                    if (q > spans[to + 4]) spans[to + 4] = q
-                    if (r > spans[to + 5]) spans[to + 5] = r
-                }
-                split = i
+        }
+        if (length <= 3) {
+            words[at + 3] = placed
+            for (let i = start; i < end; i++) {
+                const item = order[i]
+                faces[placed++] = starts[item]
+                if (sizes[item] === 2) faces[placed++] = starts[item] + 1
             }
-        } else if (triangles > least && length > 1) {
-            order.subarray(start, end).sort((a, b) => centers[3 * a + axis] - centers[3 * b + axis])
+            words[at + 7] = placed - words[at + 3]
+            continue
+        }
+        const left = span, right = left + 6
+        let split
+        if (balanced) {
             split = start + (length >> 1)
             spans.copyWithin(right, left, left + 6)
+        } else {
+            spans[left] = spans[left + 1] = spans[left + 2] = spans[right] = spans[right + 1] = spans[right + 2] = Infinity
+            spans[left + 3] = spans[left + 4] = spans[left + 5] = spans[right + 3] = spans[right + 4] = spans[right + 5] = -Infinity
+            let i = start, j = end - 1
+            while (i <= j) {
+                const item = order[i], from = 3 * item, first = ((centers[from + axis] - low) * scale | 0) < chosen
+                if (first) i++
+                else { order[i] = order[j]; order[j--] = item }
+                const to = first ? left : right, p = centers[from], q = centers[from + 1], r = centers[from + 2]
+                if (p < spans[to]) spans[to] = p
+                if (q < spans[to + 1]) spans[to + 1] = q
+                if (r < spans[to + 2]) spans[to + 2] = r
+                if (p > spans[to + 3]) spans[to + 3] = p
+                if (q > spans[to + 4]) spans[to + 4] = q
+                if (r > spans[to + 5]) spans[to + 5] = r
+            }
+            split = i
         }
-        words[at + 3] = split ? nodes : start
-        words[at + 7] = split ? 0 : length
-        if (!split) continue
+        words[at + 3] = nodes
         const top = 4 * waiting
         ranges[top] = nodes; ranges[top + 1] = start; ranges[top + 2] = split; ranges[top + 3] = depth + 1
         ranges[top + 4] = nodes + 1; ranges[top + 5] = split; ranges[top + 6] = end; ranges[top + 7] = depth + 1
         waiting += 2
         nodes += 2
-    }
-    const faces = new Uint32Array(count), firsts = new Uint32Array(items + 1)
-    let placed = 0
-    for (let i = 0; i < items; i++) {
-        firsts[i] = placed
-        const item = order[i]
-        for (let k = 0; k < sizes[item]; k++) faces[placed++] = starts[item] + k
-    }
-    firsts[items] = placed
-    for (let at = 0; at < 8 * nodes; at += 8) {
-        const start = words[at + 3], length = words[at + 7]
-        if (!length) continue
-        words[at + 3] = firsts[start]
-        words[at + 7] = firsts[start + length] - firsts[start]
     }
     return {nodes: numbers.subarray(0, 8 * nodes), words, faces}
 }
@@ -173,6 +178,17 @@ const refitTree = ({nodes, words, faces}, corners) => {
             nodes[at + k] = low
             nodes[at + 4 + k] = high
         }
+    }
+}
+
+const buildStructure = (buildTree, packTriangles, refitTree) => {
+    onmessage = ({data: {handle, corners, count, moves, previous}}) => {
+        const tree = previous ?? buildTree(corners, count)
+        if (previous) refitTree(tree, corners)
+        const triangles = packTriangles(corners, tree.faces)
+        const transfers = [tree.nodes.buffer, triangles.buffer]
+        if (moves) transfers.push(tree.faces.buffer)
+        postMessage({handle, nodes: tree.nodes, triangles, tree: moves ? tree : null}, transfers)
     }
 }
 
@@ -254,20 +270,24 @@ const readTextures = pack => {
 }
 
 const startGraphics = (device, buffer, wake) => {
-    if (!device) return {calls: Object.fromEntries(gpuCalls.map(name => ['gpu_' + name, () => 0]))}
+    const canvas = document.getElementById('gpu'), context = device && canvas.getContext('webgpu')
+    if (!context) return {calls: Object.fromEntries(gpuCalls.map(name => ['gpu_' + name, () => 0]))}
     const possible = 1, ready = 2, complete = 4, textured = 8
     const viewSlot = 768, taskSlot = 256, deskSize = 576, deskWord = 118, tableWords = [...Array(28).keys(), 29, 30].map(k => 80 + 2 * k), taskWords = [8, 10], structureWord = 148, deskGroups = 532, deskBalance = 544, header = 512, mostStamps = 62
     const names = ['bake', 'expose', 'exposeLive', 'findEdges', 'countEdges', 'refineEdges', 'gatherLight', 'settle', 'smoothLight', 'keep', 'sampleLight', 'sampleLight', 'balanceLight', 'sortLight', 'exposeLight', 'compose', 'compose', 'findGlow', 'blurGlow', 'develop', 'resolve', 'findContact', 'findHaze', 'blurHaze', 'drawDust', 'findFocus', 'blurFocus', 'average']
     const rays = new Set([0, 1, 2, 5, 6, 22, 24]), live = new Set([2, 5, 6, 11, 16]), still = new Set([1, 7, 10, 15])
     const lines = new Set([0, 4, 5, 10, 11, 12, 13, 14, 24, 25]), strips = new Set([15, 16, 19, 20, 27])
-    const develop = 19, average = 27
+    const exposeLive = 2, develop = 19, average = 27, flagsWord = 27, overhead = 16
     const {queue} = device
+    const format = navigator.gpu.getPreferredCanvasFormat()
+    context.configure({device, format, alphaMode: 'opaque'})
     let state = possible
 
     const fail = message => {
         if (!state) return
         console.error(message)
         state = 0
+        canvas.hidden = true
         flights.forEach(flight => { flight.seconds ??= -2 })
         wake()
     }
@@ -289,6 +309,15 @@ const startGraphics = (device, buffer, wake) => {
     ]})
     const layoutOf = layout => device.createPipelineLayout({bindGroupLayouts: [layout]})
     const modules = Object.fromEntries(Object.entries(shaders).map(([name, code]) => [name, device.createShaderModule({label: name, code})]))
+    const display = device.createBuffer({size: 80, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST})
+    let presentation
+    const compileDisplay = async () => {
+        const module = modules.display
+        presentation = await device.createRenderPipelineAsync({
+            layout: 'auto', vertex: {module, entryPoint: 'corner'},
+            fragment: {module, entryPoint: 'show', targets: [{format}]}
+        })
+    }
     const pipelines = [], drawings = []
     const compile = async kernel => {
         const module = modules[rays.has(kernel) ? 'rays' : 'film'], constants = {live: live.has(kernel), marked: kernel === 2}
@@ -304,7 +333,7 @@ const startGraphics = (device, buffer, wake) => {
     }
     const computeLayouts = layoutOf(computeLayout)
     const kernels = [...names.keys()]
-    Promise.all([...kernels.filter(kernel => !still.has(kernel)).map(compile), compileDrawing(0), compileDrawing(1)]).then(() => {
+    Promise.all([...kernels.filter(kernel => !still.has(kernel)).map(compile), compileDrawing(0), compileDrawing(1), compileDisplay()]).then(() => {
         if (state) state |= ready
         wake()
         return Promise.all([...still].map(compile))
@@ -326,8 +355,26 @@ const startGraphics = (device, buffer, wake) => {
 
     const structures = new Map(), stores = new Map(), readable = new Set(), rows = new Map(), flights = new Map(), pictures = new Map(), balances = new Map(), spare = []
     let next = 1, open
+    const source = new Blob([`(${buildStructure})(${buildTree}, ${packTriangles}, ${refitTree})`], {type: 'text/javascript'})
+    const url = URL.createObjectURL(source)
+    const builder = new Worker(url)
+    URL.revokeObjectURL(url)
+    builder.onerror = event => fail(event.message)
+    builder.onmessage = ({data: {handle, nodes, triangles, tree}}) => {
+        const structure = structures.get(handle)
+        if (!structure || !state) return
+        structure.address ??= trees.reserve(nodes.byteLength + triangles.byteLength)
+        if (structure.address) {
+            structure.split = nodes.byteLength
+            structure.tree = tree
+            const at = trees.place(structure.address)
+            queue.writeBuffer(trees.buffer, at, nodes)
+            queue.writeBuffer(trees.buffer, at + structure.split, triangles)
+        }
+        structure.pending.resolve(Boolean(structure.address))
+        structure.pending = null
+    }
 
-    const bytes = (at, length) => new Uint8Array(buffer(), Number(at), Number(length))
     const copied = (at, length) => new Uint32Array(buffer(), Number(at), Number(length)).slice()
     const writeAt = size => (contents, at, length) => { if (state) queue.writeBuffer(memory.buffer, memory.place(contents), buffer(), Number(at), size * Number(length)) }
     const settle = staging => {
@@ -354,17 +401,8 @@ const startGraphics = (device, buffer, wake) => {
         const structure = structures.get(handle)
         if (!structure) return
         structures.delete(handle)
+        structure.pending?.resolve(false)
         trees.release(structure.address)
-    }
-    const place = (structure, corners) => {
-        const {nodes, faces} = structure.tree, size = nodes.byteLength + 48 * faces.length
-        structure.address ??= trees.reserve(size)
-        if (!structure.address) return false
-        structure.split = nodes.byteLength
-        const at = trees.place(structure.address)
-        queue.writeBuffer(trees.buffer, at, nodes)
-        queue.writeBuffer(trees.buffer, at + structure.split, packTriangles(corners, faces))
-        return true
     }
     const push = (words, slot, addressed = [], structures = []) => {
         const at = open.used
@@ -427,13 +465,14 @@ const startGraphics = (device, buffer, wake) => {
         return i < 0 ? device.createBuffer({size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST}) : spare.splice(i, 1)[0]
     }
     const encode = work => {
-        if (!marks) reserveMarks(1, 1)
+        if (work.steps[0]?.solids) reserveMarks(work.view[10], work.view[11])
+        else if (!marks) reserveMarks(1, 1)
         upload(work)
         const {compute, drawing} = groupsOf(), encoder = device.createCommandEncoder(), address = work.view[deskWord], deskPlace = memory.place(address)
         encoder.copyBufferToBuffer(memory.buffer, deskPlace, desk, 0, deskSize)
         let pass, used = 0
         const timed = () => {
-            if (!stamps || used === mostStamps) return {}
+            if (work.live || !stamps || used === mostStamps) return {}
             used += 2
             return {timestampWrites: {querySet: stamps, beginningOfPassWriteIndex: used - 2, endOfPassWriteIndex: used - 1}}
         }
@@ -469,27 +508,67 @@ const startGraphics = (device, buffer, wake) => {
         }
         finish()
         encoder.copyBufferToBuffer(desk, 0, memory.buffer, deskPlace, deskSize)
-        const picture = work.picture, staging = stagingOf(header + (picture?.size ?? 0))
+        const picture = work.picture, prefix = used ? header : 16
+        const size = prefix + (picture?.size ?? 0), staging = stagingOf(size)
         encoder.copyBufferToBuffer(desk, deskBalance, staging, 0, 16)
         if (used) {
             encoder.resolveQuerySet(stamps, 0, used, stamped, 0)
             encoder.copyBufferToBuffer(stamped, 0, staging, 16, 8 * used)
         }
-        if (picture) encoder.copyBufferToBuffer(memory.buffer, memory.place(picture.address), staging, header, picture.size)
+        if (picture) encoder.copyBufferToBuffer(memory.buffer, memory.place(picture.address), staging, prefix, picture.size)
         queue.submit([encoder.finish()])
-        return {address, picture, staging, used}
+        return {address, picture, staging, used, size, prefix}
     }
-    const receive = async (flight, {address, picture, staging, used}, started) => {
-        try { await staging.mapAsync(GPUMapMode.READ, 0, header + (picture?.size ?? 0)) } catch { return }
-        const front = staging.getMappedRange(0, header), times = [...new BigUint64Array(front, 16, used)].map(Number)
+    const receive = async (flight, {address, picture, staging, used, size, prefix}, started) => {
+        try { await staging.mapAsync(GPUMapMode.READ, 0, size) } catch (error) { return fail(error.message) }
+        const front = staging.getMappedRange(0, prefix)
         balances.set(address + deskBalance, new Uint32Array(front, 0, 4).slice())
-        const measured = (Math.max(...times) - Math.min(...times)) / 1e9
+        let measured = 0
+        if (used) {
+            const times = new BigUint64Array(front, 16, used)
+            measured = Number(times[used - 1] - times[0]) / 1e9
+        }
         flight.seconds = measured > 0 ? measured : (performance.now() - started) / 1000
         if (picture && readable.has(picture.address)) {
             forget(picture.address)
-            pictures.set(picture.address, {staging, words: new Uint32Array(staging.getMappedRange(header, picture.size))})
+            pictures.set(picture.address, {staging, words: new Uint32Array(staging.getMappedRange(prefix, picture.size))})
         } else settle(staging)
         wake()
+    }
+
+    const submit = (work, flight, built) => {
+        if (!state || !built || !flights.has(work.id)) flight.seconds = -2
+        else {
+            const started = performance.now()
+            receive(flight, encode(work), started)
+        }
+        work.released.forEach(free)
+    }
+    let mapped = 0
+    const present = (contents, x, y, width, height, at, length) => {
+        const address = contents >>> 0
+        mapped = width ? 0 : address
+        if (!state || !width || !memory.blocks.has(address)) {
+            if (!canvas.hidden) canvas.hidden = true
+            return
+        }
+        const parameters = new Float32Array(buffer(), Number(at), Number(length))
+        queue.writeBuffer(display, 0, parameters)
+        const group = device.createBindGroup({layout: presentation.getBindGroupLayout(0), entries: [
+            {binding: 0, resource: {buffer: display}},
+            {binding: 1, resource: {buffer: memory.buffer, offset: memory.place(address), size: 4 * parameters[0] * parameters[1]}}
+        ]})
+        const encoder = device.createCommandEncoder()
+        const pass = encoder.beginRenderPass({colorAttachments: [{
+            view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]
+        }]})
+        pass.setViewport(x, y, width, height, 0, 1)
+        pass.setPipeline(presentation)
+        pass.setBindGroup(0, group)
+        pass.draw(3)
+        pass.end()
+        queue.submit([encoder.finish()])
+        if (canvas.hidden) canvas.hidden = false
     }
 
     const showTextures = async pack => {
@@ -542,6 +621,8 @@ const startGraphics = (device, buffer, wake) => {
         },
         gpu_write_words: (contents, at, length) => writeAt(4)(contents >>> 0, at, length),
         gpu_write_bytes: (contents, at, length) => writeAt(1)(contents >>> 0, at, length),
+        gpu_present: present,
+        gpu_mapped: contents => mapped === (contents >>> 0) && pictures.has(mapped),
         gpu_read: (contents, at, length) => {
             contents >>>= 0
             const words = balances.get(contents) ?? pictures.get(contents)?.words
@@ -557,20 +638,20 @@ const startGraphics = (device, buffer, wake) => {
         gpu_build: (store, count, moves, before) => {
             const corners = rows.get(stores.get(store))
             if (!corners) return 0
-            const earlier = structures.get(before)
-            if (earlier) refitTree(earlier.tree, corners)
-            const structure = earlier ?? {tree: buildTree(corners, count)}
-            if (!place(structure, corners)) return 0
-            if (!moves) structure.tree = null
-            if (earlier) return before
-            next++
-            structures.set(next, structure)
-            return next
+            const handle = before || ++next
+            const structure = structures.get(handle) ?? {}
+            const previous = structure.tree
+            structure.pending = Promise.withResolvers()
+            structures.set(handle, structure)
+            const job = {handle, corners, count, moves, previous}
+            if (moves) {
+                const transfers = [corners.buffer]
+                if (previous) transfers.push(previous.nodes.buffer, previous.faces.buffer)
+                builder.postMessage(job, transfers)
+            } else open.fixed = job
+            return handle
         },
-        gpu_reserve_marks: (width, height) => {
-            reserveMarks(width, height)
-            return true
-        },
+        gpu_reserve_marks: () => true,
         gpu_rasterize: (at, length, ...counts) => {
             const view = push(copied(at, length), viewSlot, tableWords)
             open.steps.push({solids: [counts.slice(0, 2), counts.slice(2)], view})
@@ -589,17 +670,26 @@ const startGraphics = (device, buffer, wake) => {
             const [across, down] = lines.has(kernel) ? [64, 1] : strips.has(kernel) ? [32, 2] : [8, 8]
             open.steps.push({kernel, view: viewed(), task: task(width, height), passes: open.passesAt, groups: [Math.ceil(width / across), Math.ceil(height / down)]})
             const address = open.task[10], shown = kernel === develop ? (open.task[2] & 255) !== 2 : kernel !== average || open.task[1] !== 0
-            if (readable.has(address) && shown) open.picture = {address, size: 4 * width * height}
+            if (kernel === exposeLive) open.live = true
+            if (!readable.has(address) || !shown) return
+            if (open.live && !(open.view[flagsWord] & overhead)) forget(address)
+            else open.picture = {address, size: 4 * width * height}
         },
         gpu_run_counted: kernel => open.steps.push({kernel, view: viewed(), task: task(0xffffffff, 1), passes: open.passesAt, counted: true}),
         gpu_submit: () => {
-            const work = open, flight = {}, started = performance.now()
+            const work = open, flight = {}
             open = null
-            flights.set(work.id, flight)
-            if (!state) flight.seconds = -2
-            else receive(flight, encode(work), started)
-            work.released.forEach(free)
             rows.clear()
+            flights.set(work.id, flight)
+            if (work.fixed) builder.postMessage(work.fixed, [work.fixed.corners.buffer])
+            const fixed = structures.get(work.structures[0])?.pending
+            const moving = structures.get(work.structures[1])?.pending
+            if (fixed || moving) {
+                Promise.all([fixed?.promise, moving?.promise]).then(results => {
+                    submit(work, flight, !results.includes(false))
+                    if (flight.seconds === -2) wake()
+                }).catch(error => fail(error.message))
+            } else submit(work, flight, true)
         },
         gpu_outcome: id => {
             const {seconds = -1} = flights.get(id) ?? {seconds: -2}

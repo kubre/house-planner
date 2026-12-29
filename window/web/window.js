@@ -1,6 +1,6 @@
 const openWindow = async (module, storagePrefix, additions = () => ({})) => {
-    const canvas = document.querySelector('canvas')
-    const context = canvas.getContext('2d', {alpha: false})
+    const canvas = document.getElementById('ui'), gpu = document.getElementById('gpu')
+    const context = canvas.getContext('2d', {alpha: true})
     const chooser = Object.assign(document.createElement('input'), {type: 'file', hidden: true})
     document.body.append(chooser)
     const events = [], parts = []
@@ -56,7 +56,11 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
                 image = new ImageData(new Uint8ClampedArray(buffer, Number(at), 4 * Number(count)), canvas.width, canvas.height)
             context.putImageData(image, 0, 0, x, y, width, height)
         },
-        window_resize: (width, height) => { if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, {width, height}) },
+        window_resize: (width, height) => {
+            if (canvas.width === width && canvas.height === height) return
+            Object.assign(canvas, {width, height})
+            Object.assign(gpu, {width, height})
+        },
         window_request_frame: requestFrame,
         window_wake_at: time => { clearTimeout(timer); timer = setTimeout(turn, 1000 * time - performance.now(), false) },
         window_set_title: (at, length) => { document.title = text(at, length) },

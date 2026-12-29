@@ -12,6 +12,7 @@ define build_page
 mkdir -p $(1)/stage
 rsync -a --delete --filter='H /app/main.blood' --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGES) workspace.blood $(1)/stage/
 sed -i '/entry: "app.main"/d; /name: "metal"/d; /name: "vulkan"/d' $(1)/stage/app/package.blood
+cp app/presentation.web $(1)/stage/app/presentation.blood
 cp light/crew.web $(1)/stage/light/crew.blood
 cp canvas/crew.web $(1)/stage/canvas/crew.blood
 cp house/crew.web $(1)/stage/house/crew.blood

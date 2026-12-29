@@ -9,7 +9,7 @@ Package {
     ffi: Ffi {
         symbols: ["start", "turn", "start_helper", "help", "crew_count", "crew_post", "crew_next", "crew_take",
             "pack_models", "pack_take", "pack_textures",
-            "gpu_state", "gpu_room", "gpu_reserve", "gpu_address", "gpu_release", "gpu_write_rows", "gpu_write_words", "gpu_write_bytes", "gpu_read", "gpu_begin", "gpu_build", "gpu_reserve_marks",
+            "gpu_state", "gpu_room", "gpu_reserve", "gpu_address", "gpu_release", "gpu_write_rows", "gpu_write_words", "gpu_write_bytes", "gpu_read", "gpu_mapped", "gpu_present", "gpu_begin", "gpu_build", "gpu_reserve_marks",
             "gpu_rasterize", "gpu_bind", "gpu_give", "gpu_run", "gpu_run_counted", "gpu_submit", "gpu_outcome"]
         common: Link { ld_flags: ["--allow-undefined"] }
     }

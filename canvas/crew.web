@@ -1,5 +1,7 @@
 namespace canvas
 
+const DIRECT_DISPLAY: bool = true
+
 fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| -> () from {}) needs { std.tasks.Tasks } {
     let count = items.len()
     for part in 0..(count + size - 1) / size {
@@ -10,4 +12,36 @@ fn share_out<T: std.Portable>(mut items: [T], size: u64, work: |u64, mut [T]| ->
 
 fn Surface.paint_strips(mut s: Surface, page: Page, lent: [Bitmap], mut pixels: [u32], stride: u64) needs { std.tasks.Tasks } {
     s.paint_in_order(page, lent, mut pixels, stride)
+}
+
+pub fn Canvas.display_bounds(mut c: Canvas, image: Image) -> Option<(Box, Box, Box)> {
+    for command in mut c.page.commands {
+        if command.shape is .Picture { image: .Lent(key), x, y, w, h, .. } && key == image.key {
+            let m = command.matrix
+            let whole = rounded(m.apply(at(x, y)), m.apply(at(x + w, y + h)))
+            let d = Digest { value: 13 }
+            d.box(command.bounds)
+            command.hash = d.value
+            return .Some((command.bounds, whole, command.clip.area))
+        }
+    }
+    .None
+}
+
+pub fn Surface.damaged(s: Surface, show: (Box) -> ()) {
+    let i = 0u64
+    while i < s.strips.len() {
+        let top = s.strips[i].top
+        let dirty = s.strips[i].dirty
+        i += 1
+        if dirty == 0 { continue }
+        while i < s.strips.len() && s.strips[i].dirty == dirty { i += 1 }
+        let bottom = std.num.min(i * STRIP_ROWS, s.height).to_i32()
+        while dirty != 0 {
+            let first = dirty.trailing_zeros()
+            let end = first + (dirty >> first ^ 0xffffffffffffffff).trailing_zeros()
+            dirty = if end >= COLUMNS { 0 } else { dirty >> end << end }
+            show(Box { left: (first * s.column).to_i32(), top, right: std.num.min(end * s.column, s.width).to_i32(), bottom })
+        }
+    }
 }

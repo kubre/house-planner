@@ -57,7 +57,8 @@ fn shaders(folder: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std
     let rays = shader(folder, "rays", RAY_MODULES)?
     let film = shader(folder, "film", FILM_MODULES)?
     let marks = shader(folder, "marks", MARK_MODULES)?
-    "const shaders = {$rays, $film, $marks}\n"
+    let display = shader(folder, "display", ["display"])?
+    "const shaders = {$rays, $film, $marks, $display}\n"
 }
 
 fn write_file(folder: str, program: str, icon: str, file: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {

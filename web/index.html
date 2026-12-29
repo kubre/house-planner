@@ -12,7 +12,9 @@
 * {box-sizing:border-box}
 body {margin:0;background:#f3f3f1;color:#17181b;font:15px system-ui,sans-serif;overflow:hidden}
 main {position:fixed;inset:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-canvas {display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;outline:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#gpu {pointer-events:none}
+#gpu[hidden] {display:none}
 #status {position:absolute;top:46%;margin:0;width:100%;text-align:center;line-height:1.8;pointer-events:none}
 main:has(#status) canvas {opacity:0}
 strong {display:block;font-size:18px}
@@ -21,7 +23,8 @@ strong {display:block;font-size:18px}
 </head>
 <body>
 <main>
-<canvas tabindex="0" data-commands="zysoacx" aria-label="House Planner Sim drawing area"></canvas>
+<canvas id="gpu" hidden aria-hidden="true"></canvas>
+<canvas id="ui" tabindex="0" data-commands="zysoacx" aria-label="House Planner Sim drawing area"></canvas>
 <p id="status" role="status"><strong>House Planner Sim</strong>Opening the drawing board…</p>
 <noscript>Enable JavaScript and WebAssembly to open House Planner Sim.</noscript>
 </main>

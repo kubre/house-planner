@@ -56,7 +56,20 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
                 p.develop(event, mut w)
             }
             for post in p.app.light_posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
-        }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w, app.App.draw_responsive) })
+        }, { mut p, mut pixels, frame, mut w, mut areas =>
+            let viewport = window.Area {}
+            let changed = p.present(mut pixels, frame, mut w, { mut a, mut ui =>
+                a.draw_responsive(mut ui)
+                let view = a.display_view(mut ui)
+                let r = view.area
+                viewport = r
+                Gpu.present(view.contents, r.x, r.y, r.width, r.height, view.parameters)
+            })
+            if !changed.is_empty() {
+                p.surface.damaged { r => areas.push(window.Area { x: r.left, y: r.top, width: r.width(), height: r.height() }) }
+            }
+            viewport
+        })
     } }
 }
 

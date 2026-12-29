@@ -10,6 +10,8 @@ shareable extern service Gpu {
     fn write_words(contents: u32, words: [u32]) = "gpu_write_words"
     fn write_bytes(contents: u32, bytes: [u8]) = "gpu_write_bytes"
     fn read(contents: u32, mut words: [u32]) = "gpu_read"
+    fn mapped(contents: u32) -> bool = "gpu_mapped"
+    fn present(contents: u32, left: i32, top: i32, width: i32, height: i32, parameters: [f32]) = "gpu_present"
     fn begin() -> u32 = "gpu_begin"
     fn build(corners: u32, count: u32, moves: bool, before: u32) -> u32 = "gpu_build"
     fn reserve_marks(width: u32, height: u32) -> bool = "gpu_reserve_marks"
@@ -46,6 +48,7 @@ layer WebGpu: light.Graphics needs { Gpu } {
     fn write_words(contents: u64, words: [u32]) { Gpu.write_words(contents.to_u32(), words) }
     fn write_bytes(contents: u64, bytes: [u8]) { Gpu.write_bytes(contents.to_u32(), bytes) }
     fn use_pixels(contents: u64, count: u64, read: ([u32]) -> ()) {
+        if !Gpu.mapped(contents.to_u32()) { return read([]) }
         let words = Vec.filled<u32>(count, 0)
         Gpu.read(contents.to_u32(), mut words)
         read(words)
