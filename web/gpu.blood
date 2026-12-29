@@ -1,0 +1,70 @@
+namespace web
+
+shareable extern service Gpu {
+    fn state() -> u32 = "gpu_state"
+    fn room() -> f64 = "gpu_room"
+    fn reserve(size: f64, reads: bool) -> u32 = "gpu_reserve"
+    fn address(handle: u32) -> u32 = "gpu_address"
+    fn release(handle: u32) = "gpu_release"
+    fn write_rows(contents: u32, rows: [simd<f32, 4>]) = "gpu_write_rows"
+    fn write_words(contents: u32, words: [u32]) = "gpu_write_words"
+    fn write_bytes(contents: u32, bytes: [u8]) = "gpu_write_bytes"
+    fn read(contents: u32, mut words: [u32]) = "gpu_read"
+    fn begin() -> u32 = "gpu_begin"
+    fn build(corners: u32, count: u32, moves: bool, before: u32) -> u32 = "gpu_build"
+    fn reserve_marks(width: u32, height: u32) -> bool = "gpu_reserve_marks"
+    fn rasterize(view: [u32], opaque: u32, count: u32, moving_opaque: u32, moving_count: u32) = "gpu_rasterize"
+    fn bind(index: u32, structure: u32) = "gpu_bind"
+    fn give(index: u32, words: [u32]) = "gpu_give"
+    fn run(kernel: u32, width: u32, height: u32) = "gpu_run"
+    fn run_counted(kernel: u32) = "gpu_run_counted"
+    fn submit() = "gpu_submit"
+    fn outcome(work: u32) -> f64 = "gpu_outcome"
+}
+
+const POSSIBLE: u32 = 1
+const READY: u32 = 2
+const COMPLETE: u32 = 4
+const TEXTURED: u32 = 8
+
+layer WebGpu: light.Graphics needs { Gpu } {
+    fn is_possible() -> bool { (Gpu.state() & POSSIBLE) != 0 }
+    fn is_begun() -> bool { (Gpu.state() & POSSIBLE) != 0 }
+    fn is_ready() -> bool { (Gpu.state() & READY) != 0 }
+    fn is_complete() -> bool { (Gpu.state() & COMPLETE) != 0 }
+    fn event() -> u64 { 1 }
+    fn textures() -> [u64; 2] { if (Gpu.state() & TEXTURED) != 0 { [1; 2] } else { [0; 2] } }
+    fn room() -> u64 { Gpu.room().to_u64() }
+    fn reserve(size: u64, storage: light.Storage) -> light.Store {
+        let handle = Gpu.reserve(size.to_f64(), storage is .Read)
+        if handle == 0 { return light.Store {} }
+        let address = Gpu.address(handle).to_u64()
+        light.Store { handle: handle.to_u64(), address, contents: address, size }
+    }
+    fn release(handle: u64) { Gpu.release(handle.to_u32()) }
+    fn write_rows(contents: u64, rows: [simd<f32, 4>]) { Gpu.write_rows(contents.to_u32(), rows) }
+    fn write_words(contents: u64, words: [u32]) { Gpu.write_words(contents.to_u32(), words) }
+    fn write_bytes(contents: u64, bytes: [u8]) { Gpu.write_bytes(contents.to_u32(), bytes) }
+    fn use_pixels(contents: u64, count: u64, read: ([u32]) -> ()) {
+        let words = Vec.filled<u32>(count, 0)
+        Gpu.read(contents.to_u32(), mut words)
+        read(words)
+    }
+    fn read_words(contents: u64, mut words: [u32]) { Gpu.read(contents.to_u32(), mut words) }
+    fn begin(event: u64, order: u64) -> light.Work { light.Work { commands: Gpu.begin().to_u64(), event, order } }
+    fn build(_work: light.Work, shape: light.Shape) -> u64 { Gpu.build(shape.corners.to_u32(), shape.count.to_u32(), shape.moves, shape.before.to_u32()).to_u64() }
+    fn reserve_marks(width: u64, height: u64) -> bool { Gpu.reserve_marks(width.to_u32(), height.to_u32()) }
+    fn rasterize(mut _work: light.Work, _used: [u64], view: [u32], _width: u64, _height: u64, still: light.Solid, moving: light.Solid) {
+        Gpu.rasterize(view, still.opaque.to_u32(), still.count.to_u32(), moving.opaque.to_u32(), moving.count.to_u32())
+    }
+    fn open(mut _work: light.Work, _used: [u64]) {}
+    fn bind(_work: light.Work, index: u64, structure: u64) { Gpu.bind(index.to_u32(), structure.to_u32()) }
+    fn give(_work: light.Work, index: u64, words: [u32]) { Gpu.give(index.to_u32(), words) }
+    fn run(_work: light.Work, kernel: u64, width: u64, height: u64) { Gpu.run(kernel.to_u32(), width.to_u32(), height.to_u32()) }
+    fn run_counted(_work: light.Work, kernel: u64, _counts: u64, _offset: u64) { Gpu.run_counted(kernel.to_u32()) }
+    fn submit(_work: light.Work) { Gpu.submit() }
+    fn outcome(work: light.Work, _milliseconds: u64) -> light.Outcome {
+        let seconds = Gpu.outcome(work.commands.to_u32())
+        if seconds >= 0.0 { .Done { seconds } } else if seconds == -1.0 { .Running } else { .Failed }
+    }
+}

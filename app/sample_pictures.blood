@@ -65,6 +65,28 @@ fn SamplePictures.show_next(mut s: SamplePictures, mut models: model.Models) {
     s.picture.show(sample.plan, PictureView { picture: sample.picture, camera, area: house.rect(0.0, 0.0, width, height) }, frame.scale, mut models)
 }
 
+fn SamplePictures.renew(mut s: SamplePictures, mut models: model.Models) {
+    for i in 0..s.tiles.len() { s.tiles[i].ready = s.tiles[i].sample is .None }
+    s.picture.renew()
+    s.picture.rebuild()
+    s.show_next(mut models)
+}
+
+pub fn App.receive_models(mut app: App, bytes: [u8]) {
+    let found = model.unpacked_models(bytes)
+    let .Some(models) = move found else { return }
+    app.models = move models
+    app.light_picture.rebuild()
+    app.export_view.cover = .None
+    app.samples.renew(mut app.models)
+}
+
+pub fn App.renew_surfaces(mut app: App) {
+    app.light_picture.renew()
+    app.export_view.cover = .None
+    app.samples.renew(mut app.models)
+}
+
 pub fn SamplePictures.advance(mut s: SamplePictures, budget: f32, mut models: model.Models) -> bool needs { std.tasks.Tasks, std.sys.Clock, light.Graphics } {
     let next = s.next ?? return false
     if !s.picture.advance(budget, 0.0).done { return false }

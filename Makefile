@@ -18,7 +18,7 @@ cp house/crew.web $(1)/stage/house/crew.blood
 cp $(2) $(1)/stage/house/edition.blood
 cd $(1)/stage && $(BLOOD) build web --opt 2 --target wasm32-unknown-unknown --emit cdylib -o ../program.wasm
 $(BLOOD) build webpage.main -o $(1)/webpage
-$(1)/webpage web $(1)/program.wasm build/in.kubre.houseplanner.png $@
+$(1)/webpage file web $(1)/program.wasm build/in.kubre.houseplanner.png $@
 endef
 
 .PHONY: all desktop linux mac run-mac web demo android shaders
@@ -83,7 +83,8 @@ web: build/web/index.html
 .PHONY: site
 site: web
 	mkdir -p build/public
-	cp build/web/index.html build/public/index.html
+	rm -f build/public/program.*.wasm build/public/app.*.js build/public/icon.*.png build/public/*.pack
+	build/web/webpage site web build/web/program.wasm build/in.kubre.houseplanner.png build/public
 
 build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 	$(call build_page,build/web,house/edition.blood)

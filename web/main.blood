@@ -7,6 +7,22 @@ shareable extern service Crew {
     fn take(mut text: [u8], mut data: [u32]) = "crew_take"
 }
 
+shareable extern service Packs {
+    fn models() -> u32 = "pack_models"
+    fn take(mut bytes: [u8]) = "pack_take"
+    fn textures() -> bool = "pack_textures"
+}
+
+fn Packs.deliver(mut a: app.App) needs { Packs } {
+    let size = Packs.models().to_u64()
+    if size > 0 {
+        let bytes = Vec.filled<u8>(size, 0)
+        Packs.take(mut bytes)
+        a.receive_models(bytes)
+    }
+    if Packs.textures() { a.renew_surfaces() }
+}
+
 fn Crew.received() -> Option<(u64, light.Message)> needs { Crew } {
     let sizes: [f64; 2] = [0.0; 2]
     let helper = Crew.next(mut sizes)
@@ -23,15 +39,16 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
     provide { window.Browser, window.Storage.Page, window.PageClock, Crew } {
         let planner = app.Planner.opened()
         planner.app.open_start_screen()
-        planner.app.light_picture.share_with(Crew.count().to_u64())
         window.open_page(app.options(), move planner)
     }
 }
 
 @export("turn") pub fn turn(page: u64, drawing: bool) {
-    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, light.Graphics.Absent, Crew } {
+    provide { window.Browser, window.Storage.Page, window.PageClock, std.tasks.Tasks.Deterministic, Crew, Packs, Gpu } { provide { WebGpu } {
         window.turn_page<app.Planner>(page, drawing, { mut p, event, mut w =>
+            if p.app.needs_helpers() { p.app.share_with(Crew.count().to_u64()) }
             if event is .Woken {
+                Packs.deliver(mut p.app)
                 while Crew.received() is .Some((helper, message)) { p.app.receive_light(helper, message) }
                 p.develop(.Timer, mut w)
             } else {
@@ -40,7 +57,7 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
             }
             for post in p.app.light_posts() { Crew.send(if post.helper is .Some(helper) { helper.to_i32() } else { -1 }, post.message) }
         }, { mut p, mut pixels, frame, mut w => p.present(mut pixels, frame, mut w, app.App.draw_responsive) })
-    }
+    } }
 }
 
 @export("start_helper") pub fn start_helper() -> u64 { std.hot.box_new<light.Helper>(light.Helper.new()) }

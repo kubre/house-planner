@@ -44,11 +44,11 @@ fn Page.show<A: std.Storable>(mut p: Page<A>, draw: (mut A, mut [u32], Frame, mu
     let area = draw(mut p.app, mut p.picture, frame, mut p.window)
     if area.is_empty() { return }
     let row = area.width.to_u64()
-    for y in 0..area.height.to_u64() {
-        let from = (y + area.y.to_u64()) * frame.stride + area.x.to_u64()
-        swap_colors(mut p.shown[y * row..(y + 1) * row], p.picture[from..from + row])
+    for y in area.y.to_u64()..(area.y + area.height).to_u64() {
+        let from = y * frame.stride + area.x.to_u64()
+        swap_colors(mut p.shown[from..from + row], p.picture[from..from + row])
     }
-    Browser.show(p.shown[..row * area.height.to_u64()], area.x, area.y, area.width, area.height)
+    Browser.show(p.shown, area.x, area.y, area.width, area.height)
 }
 
 fn Page.turn<A: std.Storable>(mut p: Page<A>, drawing: bool, on: (mut A, Event, mut Window) -> (), draw: (mut A, mut [u32], Frame, mut Window) -> Area) needs { Browser } {

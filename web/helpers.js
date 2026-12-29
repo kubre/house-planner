@@ -21,7 +21,7 @@ const helper = exchange => {
     const inbox = [], channel = new MessageChannel()
     let blood, state, queued = false
     const env = {
-        ...exchange(() => blood.memory.buffer, inbox, (_, message) => postMessage(message, [message.data.buffer])),
+        ...exchange(() => blood.memory.buffer, inbox, (_, message) => postMessage(message, [message.text.buffer, message.data.buffer])),
         crew_count: () => 0,
         window_now: () => performance.now() / 1000
     }
@@ -46,17 +46,20 @@ const helper = exchange => {
 }
 
 const startHelpers = module => (buffer, wake) => {
-    const count = Math.min(8, (navigator.hardwareConcurrency ?? 1) - 1)
     const inbox = []
-    const place = URL.createObjectURL(new Blob([`(${helper})(${exchange})`], {type: 'text/javascript'}))
-    const workers = Array.from({length: count < 2 ? 0 : count}, (_, from) => {
-        const worker = new Worker(place)
-        worker.onmessage = ({data}) => { inbox.push({...data, from}); wake() }
-        module.then(compiled => worker.postMessage(compiled))
-        return worker
-    })
+    let workers
+    const start = () => {
+        const count = Math.min(8, (navigator.hardwareConcurrency ?? 1) - 1)
+        const place = URL.createObjectURL(new Blob([`(${helper})(${exchange})`], {type: 'text/javascript'}))
+        return Array.from({length: count}, (_, from) => {
+            const worker = new Worker(place)
+            worker.onmessage = ({data}) => { inbox.push({...data, from}); wake() }
+            module.then(compiled => worker.postMessage(compiled))
+            return worker
+        })
+    }
     return {
-        ...exchange(buffer, inbox, (to, message) => to < 0 ? workers.forEach(worker => worker.postMessage(message)) : workers[to].postMessage(message, [message.data.buffer])),
-        crew_count: () => workers.length
+        ...exchange(buffer, inbox, (to, message) => to < 0 ? workers.forEach(worker => worker.postMessage(message)) : workers[to].postMessage(message, [message.text.buffer, message.data.buffer])),
+        crew_count: () => (workers ??= start()).length
     }
 }

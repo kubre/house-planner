@@ -5,6 +5,8 @@ const LEAF_SKINS: [Skin; 3] = [Skin { colour: 0x628a56, finish: .Blade }, Skin {
 const SHADE: Skin = Skin { colour: 0xffe7bc, finish: .Linen }
 const SOFA_DEPTH: f64 = 3.35
 const SEAT_WIDTH: f64 = 2.2
+const BED_DEPTH: f64 = 6.89
+const MATTRESS_TOP: f64 = 1.667
 
 fn role_skins(m: house.Materials) -> [Skin; 15] {
     let skins = NO_SKINS
@@ -84,16 +86,23 @@ fn Builder.sculpted_armchair(mut b: Builder, w: f64, d: f64, m: house.Materials)
 
 fn Builder.sculpted_bed(mut b: Builder, w: f64, d: f64, m: house.Materials) {
     let skins = role_skins(m)
+    let accent = skins
+    accent[Role.Sheet.index()] = skin(m.accent, .Knit)
     b.sculpture(.Bed, at(0.02, 0.015, 0.0), at(w - 0.04, d - 0.03, 3.5), skins)
     let count: u64 = if w < 4.0 { 1 } else { 2 }
-    let panel = (w - 0.62) / count.to_f64()
+    let part = d / BED_DEPTH
+    let edge = w * 0.075
+    let panel = (w - 2.0 * edge) / count.to_f64()
     for i in 0..count {
-        let x = 0.31 + (i.to_f64() + 0.5) * panel
-        let width = (panel * 0.97).min(2.45)
-        b.sculpture(.BedPillow, at(x - width * 0.5, 0.3, 2.06), at(width, 1.72, 0.8), skins, 0.78)
-        let front = (width * 0.66).min(1.5)
-        b.pillow(x, 1.94, 2.32, front, front * 0.86, 0.62, 0.0, skin(m.accent, .Knit))
+        let x = edge + (i.to_f64() + 0.5) * panel
+        let width = (panel * 0.97).min(2.6)
+        b.bed_pillow(x, 0.822 * part, MATTRESS_TOP + 0.685 * part, at(width, 1.64 * part, 0.78 * part), skins, -1.0)
+        b.bed_pillow(x, 1.64 * part, MATTRESS_TOP + 0.598 * part, at((width * 0.66).min(1.55), 1.36 * part, 0.62 * part), accent, -1.12)
     }
+}
+
+fn Builder.bed_pillow(mut b: Builder, x: f64, y: f64, z: f64, size: Spot, skins: [Skin; 15], pitch: f64) {
+    b.sculpture(.BedPillow, at(x - size.x * 0.5, y - size.y * 0.5, z - size.z * 0.5), size, skins, pitch)
 }
 
 fn Builder.sculpted_plant(mut b: Builder, x: f64, y: f64, z: f64, size: f64) {

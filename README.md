@@ -74,6 +74,10 @@ make web BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
 xdg-open build/web/index.html
 ```
 
+The browser version draws 3D and Walk on the graphics chip through WebGPU. Without WebGPU, or if the browser loses the chip, it uses up to eight web workers instead.
+
+The hosted version loads the sculpted furniture and the scanned materials and skies in the background after it opens, and an open 3D view or Walk changes to them when they arrive. The single file does not contain them. If the browser limits graphics memory, for example to 256 MiB, the picture is drawn with fewer pixels to fit.
+
 The web build uses Blood 0.0.25 and Android NDK 29.0.14206865, which supplies Clang. Set `NDK` or `BLOOD` if yours are elsewhere. Every version builds on Linux.
 
 | Command | Makes | Also needs |
@@ -82,7 +86,7 @@ The web build uses Blood 0.0.25 and Android NDK 29.0.14206865, which supplies Cl
 | `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
 | `make windows` | `build/windows/HousePlannerSim.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
 | `make web` | `build/web/index.html` | |
-| `make site` | `build/public/index.html` for static hosting | |
+| `make site` | `build/public` for static hosting: a small page, the program, script, furniture and materials under hashed names, and the cache rules in `_headers` | |
 | `make demo` | `build/demo/index.html`, a browser demo. The parts it leaves out are not compiled into the file | |
 | `make mac` | `build/House Planner Sim.app` for Apple silicon | Zig 0.16.0 |
 | `make android` | `build/android/HousePlannerSim.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
@@ -137,7 +141,7 @@ Export an editable `.house` file to back a plan up or move it to another device.
 | `app` | Screens and panels |
 | `vulkan` | The ray tracer on Android, Linux and Windows graphics chips |
 | `web`, `phone`, `icons` | Browser page, Android package, app icons |
-| `webpage` | Packs the browser version into one file |
+| `webpage` | Makes the browser version as one file or as a folder for hosting |
 
 To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blood run rulebooks.main` there.
 
@@ -145,7 +149,7 @@ To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blo
 
 [House Planner Sim](https://house.kubre.in) opens with three editable homes. Plans stay in this browser on this device. Export a .house file to move a plan between devices.
 
-From Linux, build and publish only the standalone page with the personal Cloudflare profile.
+From Linux, build and publish the hosted version with the personal Cloudflare profile.
 
 ```sh
 make site BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"

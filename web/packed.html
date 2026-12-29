@@ -1,0 +1,15 @@
+<script id="program" type="text/plain" data-size="~size~">~program~</script>
+<script>
+~window~
+~helpers~
+~shaders~
+~webgpu~
+~packs~
+const places = {}
+const letters = document.getElementById('program'), packed = new Uint8Array(letters.dataset.size), text = letters.textContent
+let size = 0, held = 0, bits = 0
+const take = group => { held = held << 7 | group; bits += 7; if (bits > 7) { bits -= 8; packed[size++] = held >> bits; held &= (1 << bits) - 1 } }
+for (let i = 0; i < text.length; i++) { const letter = text.charCodeAt(i); if (letter > 127) take([0, 13, 60][(letter >> 7) - 1]); take(letter & 127) }
+const module = new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(WebAssembly.compile)
+~start~
+</script>

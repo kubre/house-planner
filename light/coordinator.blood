@@ -34,11 +34,27 @@ fn Coordinator.order(mut c: Coordinator, order: Order, move data: Vec<u32> = [],
 
 pub fn Renderer.is_shared(r: Renderer) -> bool { r.crew.helpers > 0 }
 
-pub fn Renderer.lend_helpers(r: Renderer, mut to: Renderer) { to.share_with(r.crew.helpers, r.crew.frame) }
+pub fn Renderer.has_lost_chip(r: Renderer) -> bool { r.chip.lost }
 
-pub fn Renderer.share_with(mut r: Renderer, helpers: u64, after: u64 = 0) {
+pub fn Renderer.lend_helpers(r: Renderer, mut to: Renderer) {
+    to.crew.frame = std.num.max(to.crew.frame, r.crew.frame)
+    if r.is_shared() && (to.limits.live == 0.0 || to.chip.lost) { to.share_with(r.crew.helpers) }
+}
+
+pub fn Renderer.share_with(mut r: Renderer, helpers: u64) {
+    if r.chip.event != 0 {
+        r.stage = .Rest
+        r.crisp = false
+        r.pace = 0.0
+        r.step = 1
+        r.shown.width = 0
+        r.pass = 0
+        r.kept = false
+        r.developed = 0
+    }
+    r.chip = Chip { lost: true }
     if helpers < 2 { return }
-    r.crew = Coordinator { helpers, frame: after, exposure: r.crew.exposure, exposed_at: r.crew.exposed_at }
+    r.crew = Coordinator { helpers, frame: r.crew.frame, exposure: r.crew.exposure, exposed_at: r.crew.exposed_at }
     for part in 0..helpers { r.crew.order(.Begin { part, parts: helpers, passes: r.limits.passes, stages: r.limits.live > 0.0 }, [], .Some(part)) }
 }
 

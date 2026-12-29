@@ -1,6 +1,7 @@
 namespace light
 
 const QUIET: u64 = 80_000_000
+const IS_WOKEN: bool = std.os.target() is .Wasm
 const DEVICE_START: u64 = 1_000_000_000
 const STEADY: f32 = 12.0
 const CHANGED: f32 = 4.0
@@ -262,6 +263,7 @@ pub fn Renderer.advance(mut r: Renderer, budget: f32) -> Progress needs { std.ta
         now = std.sys.Clock.now()
     }
     if r.crew.helpers > 0 { return r.advance_shared(now) }
+    if IS_WOKEN && !busy && !r.chip.flights.is_empty() { return Progress { fresh, done: false, part: if r.live { 0.0 } else { (r.pass.to_f32() / r.limits.passes.to_f32()).at_most(1.0) }, pause: 1000.0 } }
     if r.live && r.chip.event != 0 {
         let visible = r.pass != 0
         let resting = visible && (!busy || fresh) && !r.stale() && !r.renewed

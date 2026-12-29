@@ -37,7 +37,7 @@ fn packed_corner(bytes: [u8], at: u64) -> Corner {
     Corner { place: light.vec3(word[0].to_f32(), word[1].to_f32(), word[2].to_f32()).scaled(1.0 / 65535.0), normal }
 }
 
-fn unpacked_models(bytes: [u8]) -> Option<Models> {
+pub fn unpacked_models(bytes: [u8]) -> Option<Models> {
     if bytes.len() < 8 || std.bytes.load_u32_le(bytes, 0) != MODELS_MARK { return .None }
     let count = std.bytes.load_u32_le(bytes, 4).to_u64()
     if count != Form.values().len() { return .None }

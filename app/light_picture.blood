@@ -60,6 +60,7 @@ pub struct LightPicture {
     moving: bool = false
     turn: Turn = Turn {}
     waits: bool = false
+    helped: bool = false
     awaited: Option<Awaited> = .None
     outdated_since: Option<f64> = .None
     pub late: bool = false
@@ -92,17 +93,33 @@ pub fn LightPicture.set_effects(mut p: LightPicture, choices: Preferences, scope
     }
 }
 
-pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) { p.renderer.share_with(helpers) }
+pub fn LightPicture.needs_helpers(p: LightPicture) -> bool needs { light.Graphics } { !p.helped && (p.renderer.has_lost_chip() || !light.Graphics.is_possible()) }
+
+pub fn LightPicture.share_with(mut p: LightPicture, helpers: u64) {
+    p.helped = true
+    p.renderer.share_with(helpers)
+    p.rebuild()
+}
+
+fn LightPicture.rebuild(mut p: LightPicture) {
+    p.modelled = .None
+    p.view = .None
+    p.drawn = true
+}
+
+fn LightPicture.renew(mut p: LightPicture) {
+    p.renderer.renew()
+    p.done = false
+}
 
 pub fn LightPicture.is_shared(p: LightPicture) -> bool { p.renderer.is_shared() }
 
-fn LightPicture.lend_helpers(p: LightPicture, mut to: LightPicture) {
-    p.renderer.retire(mut to.renderer)
-    if !p.renderer.is_shared() { return }
+fn LightPicture.lend_helpers(mut p: LightPicture, mut to: LightPicture) {
+    if p.renderer.retire(mut to.renderer) { p.rebuild() }
     p.renderer.lend_helpers(mut to.renderer)
-    to.modelled = .None
-    to.view = .None
-    to.drawn = true
+    if !p.renderer.is_shared() || !to.renderer.is_shared() { return }
+    to.helped = true
+    to.rebuild()
 }
 
 pub fn LightPicture.posts(mut p: LightPicture) -> Vec<light.Post> { p.renderer.posts() }

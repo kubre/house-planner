@@ -24,14 +24,23 @@ struct Still {
 }
 
 fn App.still_of(mut app: App, view: PictureView, detail: f64, kind: Option<FileKind>, of_cover: bool = false) -> Still {
-    if app.export_view.still is .Some(underway) { underway.light.lend_helpers(mut app.light_picture) }
+    let taken = std.mem.take(mut app.export_view.still)
+    if move taken is .Some(underway) {
+        let earlier = move underway
+        earlier.light.lend_helpers(mut app.light_picture)
+    }
     let limits = if app.touch { light.Limits { pixels: PHONE_STILL_PIXELS, passes: PHONE_STILL_PASSES, live: 0.0 } } else { light.Limits { pixels: STILL_PIXELS, passes: STILL_PASSES, live: 0.0, seconds: STILL_SECONDS } }
     let light = LightPicture.new(limits)
     app.light_picture.lend_helpers(mut light)
     if !of_cover { light.set_effects(app.preferences, view.picture.scope) }
-    light.show(app.design.plan, view, detail, mut app.models)
-    if app.walk_view.walk is .Some(walk) && !of_cover { light.follow(app.design.plan, walk) }
-    Still { kind, of_cover, plan: app.design.plan.clone(), light: move light }
+    let still = Still { kind, of_cover, plan: app.design.plan.clone(), light: move light }
+    app.lay_out_still(mut still, view, detail)
+    still
+}
+
+fn App.lay_out_still(mut app: App, mut still: Still, view: PictureView, detail: f64) {
+    still.light.show(still.plan, view, detail, mut app.models)
+    if app.walk_view.walk is .Some(walk) && !still.of_cover { still.light.follow(still.plan, walk) }
 }
 
 fn App.known_cover(app: App) -> Option<canvas.Image> {
@@ -87,6 +96,19 @@ fn App.begin_still(mut app: App, kind: FileKind) {
     let detail = if kind == .Photo { (PHOTO_SIDE / view.area.w.max(view.area.h)).min((PHOTO_AREA / view.area.area()).sqrt()) } else { PAGE_DETAIL }
     app.export_view.still = .Some(app.still_of(view, detail, .Some(kind)))
     app.tell(STILL_NOTICE)
+}
+
+pub fn App.needs_helpers(app: App) -> bool needs { light.Graphics } {
+    if app.export_view.still is .Some(still) { still.light.needs_helpers() } else { app.light_picture.needs_helpers() }
+}
+
+pub fn App.share_with(mut app: App, helpers: u64) {
+    let taken = std.mem.take(mut app.export_view.still)
+    let .Some(still) = move taken else { return app.light_picture.share_with(helpers) }
+    let view = still.light.view
+    still.light.share_with(helpers)
+    if view is .Some(shown) { app.lay_out_still(mut still, shown, still.light.scale) }
+    app.export_view.still = .Some(move still)
 }
 
 pub fn App.receive_light(mut app: App, helper: u64, message: light.Message) needs { std.sys.Clock } {

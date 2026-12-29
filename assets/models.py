@@ -8,7 +8,6 @@ import urllib.parse
 import uuid
 from pathlib import Path
 
-import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
@@ -16,6 +15,8 @@ from mathutils.bvhtree import BVHTree
 
 ROLES = ["PrimaryFabric", "AccentFabric", "Sheet", "Wood", "DarkWood", "Metal", "DarkMetal", "Shell", "Ceramic", "LampShade", "Leaf", "ShadedLeaf", "SunlitLeaf", "Stem", "Soil"]
 CLOTH, FURNITURE = math.pi, math.radians(42)
+BED_CORE, BED_ROUND, BED_SHOULDER, BED_TOP, BED_FALLS = (0.737, -1.164), 0.07, 0.115, 0.511, (0.05, 0.105, 0.16, 0.215)
+RUNNER, CUFF, DUVET, GAP = (-0.98, -0.52), (-0.03, 0.27), 0.028, 0.004
 BLENDERKIT = {
     "sofa": "a352cda3-7775-45b8-9bfb-1ed573f2e718",
     "armchair": "bf356937-e6e7-4a2e-91c7-c1251d1a406b",
@@ -190,57 +191,97 @@ def aligned(mesh):
     return Mesh(points @ turn.T, mesh.faces)
 
 
-def sheet(low, high, across, along, thick, ripple):
-    made = bmesh.new()
-    top, bottom = {}, {}
-    for i in range(across + 1):
-        for j in range(along + 1):
-            x, y = low[0] + (high[0] - low[0]) * i / across, low[1] + (high[1] - low[1]) * j / along
-            rise = high[2] + ripple * (math.sin(7.1 * x + 3.3 * y) + math.sin(8.7 * y - 4.1 * x) + math.sin(15.3 * x + 1.7 * y)) / 3
-            top[i, j] = made.verts.new((x, y, rise))
-            edge = i in (0, across) or j in (0, along)
-            bottom[i, j] = top[i, j] if edge else made.verts.new((x, y, rise - thick))
-    for i in range(across):
-        for j in range(along):
-            corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
-            made.faces.new([top[c] for c in corners])
-            under = [bottom[c] for c in reversed(corners)]
-            if any(bottom[c] != top[c] for c in corners):
-                made.faces.new(under)
-    data = bpy.data.meshes.new("sheet")
-    made.to_mesh(data)
-    made.free()
-    cloth = bpy.data.objects.new("sheet", data)
-    bpy.context.scene.collection.objects.link(cloth)
-    return cloth
+def smooth(value):
+    t = np.clip(value, 0, 1)
+    return t * t * (3 - 2 * t)
 
 
-def draped(cloth, colliders, frames, mass, stiffness, bending, pressure, growth):
-    for mesh in colliders:
-        solid = object_of(mesh)
-        solid.modifiers.new("solid", "COLLISION")
-        solid.collision.thickness_outer, solid.collision.cloth_friction = 0.004, 80
-    change = cloth.modifiers.new("cloth", "CLOTH")
-    s, c = change.settings, change.collision_settings
-    s.quality, s.mass, s.bending_stiffness, s.shear_stiffness, s.shrink_min = 6, mass, bending, 5, -growth
-    s.tension_stiffness = s.compression_stiffness = stiffness
-    s.use_pressure, s.uniform_pressure_force = pressure > 0, pressure
-    c.collision_quality, c.distance_min, c.use_self_collision, c.self_distance_min = 3, 0.005, True, 0.004
-    change.point_cache.frame_end = frames
-    for frame in range(1, frames + 1):
-        bpy.context.scene.frame_set(frame)
-    return arrays(bpy.data.objects.new("draped", bpy.data.meshes.new_from_object(cloth.evaluated_get(bpy.context.evaluated_depsgraph_get()))))
+def bedding_place(flat, rise):
+    x, y = flat.T
+    core = np.stack((np.clip(x, -BED_CORE[0], BED_CORE[0]), np.maximum(y, BED_CORE[1])), 1)
+    away = np.linalg.norm(flat - core, axis=1)
+    out = (flat - core) / np.maximum(away, 1e-9)[:, None]
+    turn = np.minimum(away / BED_ROUND, math.pi / 2)
+    fall = np.maximum(away - BED_ROUND * math.pi / 2, 0)
+    part = smooth((away - BED_ROUND) / (BED_ROUND * math.pi / 2 + BED_FALLS[-1] - BED_ROUND))
+    crown = (1 - (np.clip(x / BED_CORE[0], -1, 1)) ** 4) ** 2 * smooth((y - BED_CORE[1]) / 0.4)
+    ease = 0.5 + (np.sin(6.1 * x + 3.7 * y + 0.8 * np.sin(4.3 * y)) + np.sin(9.2 * y - 3.4 * x + 1.1)) / 4
+    fold = 0.5 + 0.5 * np.sin(10 * (core[:, 1] + 0.7 * core[:, 0]) + 1.7 * np.sin(5 * core[:, 1] - 3 * core[:, 0]) + np.sign(x))
+    corner = (2 * out[:, 0] * out[:, 1]) ** 2
+    loft = crown * (0.03 + 0.024 * ease) + part * (0.011 * fold * (1 - corner) + 0.012 * corner)
+    side, level = BED_ROUND * np.sin(turn) + 0.03 * fall, BED_TOP - BED_SHOULDER * (1 - np.cos(turn)) - fall
+    normal = np.concatenate((out * np.sin(turn)[:, None], np.cos(turn)[:, None]), 1)
+    return np.concatenate((core + out * side[:, None], level[:, None]), 1) + normal * (loft + rise)[:, None]
 
 
-def lifted(mesh, below, gap):
-    tree = BVHTree.FromPolygons(below.points.tolist(), below.faces.tolist())
-    points = mesh.points.copy()
-    for i, p in enumerate(points):
-        place, normal, _, _ = tree.find_nearest(Vector(p))
-        rise = (Vector(p) - place).dot(normal)
-        if rise < gap:
-            points[i] = np.array(place + normal * gap)
-    return Mesh(points, mesh.faces)
+def grid(across, along):
+    points = np.array([(x, y) for y in along for x in across])
+    wide = len(across)
+    cells = [(j * wide + i, j * wide + i + 1, (j + 1) * wide + i + 1, (j + 1) * wide + i) for j in range(len(along) - 1) for i in range(wide - 1)]
+    return points, np.array([face for a, b, c, d in cells for face in ((a, b, c), (a, c, d))])
+
+
+def bedding_columns(falls):
+    skirt = [BED_ROUND * math.pi / 2 * i / 8 for i in range(1, 9)] + [BED_ROUND * math.pi / 2 + fall for fall in falls]
+    side = [BED_CORE[0] + reach for reach in skirt]
+    return [-x for x in reversed(side)] + list(BED_CORE[0] * np.sin(np.linspace(-1.2, 1.2, 15)) / math.sin(1.2)) + side, skirt
+
+
+def bedding_corner(flat, skirt):
+    x, y = flat.T
+    past, beyond = np.abs(x) - BED_CORE[0], BED_CORE[1] - y
+    both = (past > 1e-9) & (beyond > 1e-9)
+    ring, step = np.maximum(past, beyond), np.minimum(past, beyond) / np.maximum(np.maximum(past, beyond), 1e-9)
+    angle = np.where(past > beyond, step, 2 - step) * math.pi / 4
+    turned = np.stack((np.sign(x) * (BED_CORE[0] + ring * np.cos(angle)), BED_CORE[1] - ring * np.sin(angle)), 1)
+    return np.where(both[:, None], turned, flat)
+
+
+def edge_loop(flat, faces):
+    edges = {(int(f[k]), int(f[(k + 1) % 3])) for f in faces for k in range(3)}
+    following = {a: b for a, b in edges if (b, a) not in edges}
+    loop = [min(following)]
+    while following[loop[-1]] != loop[0]:
+        loop.append(following[loop[-1]])
+    way = unit(np.roll(flat[loop], -1, 0) - flat[loop])
+    outward = np.stack((way[:, 1], -way[:, 0]), 1)
+    before = np.roll(outward, 1, 0)
+    return np.array(loop), (outward + before) / (1 + (outward * before).sum(1, keepdims=True))
+
+
+def fabric(flat, faces, rise, rim):
+    loop, outward = edge_loop(flat, faces)
+    places, rings = [bedding_place(flat, rise)], [loop]
+    for reach, height in rim(flat[loop], rise[loop]):
+        rings.append(np.arange(len(loop)) + sum(len(p) for p in places))
+        places.append(bedding_place(flat[loop] + outward * np.reshape(reach, (-1, 1)), height))
+    bands = [(a, b, np.roll(a, -1), np.roll(b, -1)) for a, b in zip(rings, rings[1:])]
+    sides = [np.concatenate((np.stack((a, b, d), 1), np.stack((a, d, c), 1))) for a, b, c, d in bands]
+    return Mesh(np.concatenate(places), np.concatenate([faces] + sides))
+
+
+def rolled(low, high, steps):
+    turns = [math.pi * k / steps for k in range(1, steps + 1)]
+    return [((high - low) / 2 * math.sin(t), (high + low) / 2 + (high - low) / 2 * math.cos(t)) for t in turns]
+
+
+def bedding():
+    columns, skirt = bedding_columns(BED_FALLS)
+    band, _ = bedding_columns(BED_FALLS[:3])
+    flat, faces = grid(columns, [BED_CORE[1] - reach for reach in reversed(skirt)] + list(np.linspace(BED_CORE[1], CUFF[1] - 0.03, 18)))
+    flat = bedding_corner(flat, skirt)
+    pressed = smooth((flat[:, 1] - RUNNER[0] + 0.07) / 0.06) * smooth((RUNNER[1] + 0.07 - flat[:, 1]) / 0.06)
+    duvet = fabric(flat, faces, DUVET - 0.007 * pressed, lambda at, rise: rolled(0, rise, 4) + [(-0.05, 0.0 * rise)])
+    low = DUVET - 0.007 + GAP
+    fold = 0.009
+    runner = fabric(*grid(band, np.linspace(*RUNNER, 9)), np.full(len(band) * 9, low + 2 * fold), lambda at, rise: rolled(low + fold, low + 2 * fold, 3) + rolled(low, low + fold, 3))
+    under = DUVET + GAP
+    over = under + 0.011
+    def turned(at, rise):
+        head = (at[:, 1] > CUFF[1] - 1e-9) & (np.abs(at[:, 0]) < band[-1] - 1e-9)
+        return [(np.where(head, *reach), np.where(head, *height)) for reach, height in (zip(*pair) for pair in zip(rolled(-0.002, over, 5), rolled(under, over, 5)))]
+    cuff = fabric(*grid(band, np.linspace(*CUFF, 7)), np.full(len(band) * 7, over), turned)
+    return duvet, runner, cuff
 
 
 def sofa(folder):
@@ -263,20 +304,29 @@ def bed(folder):
     head = next(m for m, c, size in middle if size[2] > 0.8)
     mattress = next(m for m, c, size in middle if size[1] > 2 and c[2] > 0.38)
     rest = joined([m for m, c, size in middle if m is not head and m is not mattress and not (abs(c[0]) < 0.1 and size[0] < 0.2)])
-    solid = [head, mattress, rest]
-    duvet = draped(sheet((-0.95, -1.4, 0), (0.95, 0.3, 0.6), 66, 56, 0.025, 0.08), solid, 40, 0.35, 30, 0.05, 4, 0.1)
-    for made in list(bpy.context.scene.objects):
-        bpy.data.objects.remove(made)
-    bpy.context.scene.frame_set(1)
-    top = duvet.points[:, 2].max()
-    throw = draped(sheet((-0.94, -1.0, 0), (0.94, -0.45, top + 0.03), 66, 20, 0.012, 0.03), [duvet], 40, 0.3, 15, 0.2, 0, 0.05)
-    return {"Bed": [("Wood", rest, 460, FURNITURE), ("AccentFabric", lifted(throw, duvet, 0.012), 1000, CLOTH), ("PrimaryFabric", head, 500, CLOTH), ("Sheet", mattress, 188, FURNITURE), ("PrimaryFabric", duvet, 2800, CLOTH)]}
+    duvet, runner, cuff = bedding()
+    cloths = [("AccentFabric", runner), ("Sheet", cuff), ("PrimaryFabric", duvet)]
+    return {"Bed": [("Wood", rest, 460, FURNITURE), ("PrimaryFabric", head, 500, CLOTH), ("Sheet", mattress, 188, FURNITURE)] + [(role, mesh, len(mesh.faces), CLOTH) for role, mesh in cloths]}
+
+
+def cushion(across, along):
+    ways = [np.sin(np.linspace(-math.pi / 2, math.pi / 2, count + 1)) for count in (across, along)]
+    flat, faces = grid(*ways)
+    u, v = flat.T
+    pull = 0.045 * np.abs(u * v) ** 5
+    full = np.maximum((1 - u * u) * (1 - v * v), 0) ** 0.5
+    crease = 1 + 0.09 * np.sin(5 * u - 2.3 * v) * np.abs(u) ** 3 + 0.07 * np.sin(6 * v + 1.9 * u) * np.abs(v) ** 3
+    x, y = u * (1 - 0.05 * (1 - v * v) - pull), v * (1 - 0.07 * (1 - u * u) - pull)
+    top, bottom = (np.stack((0.35 * x, 0.25 * y, side * 0.09 * full * crease), 1) for side in (1, -1))
+    seam = (np.abs(u) > 1 - 1e-9) | (np.abs(v) > 1 - 1e-9)
+    under = np.where(seam, np.arange(len(flat)), np.arange(len(flat)) + len(flat))
+    return Mesh(np.concatenate((top, bottom)), np.concatenate((faces, under[faces[:, ::-1]])))
 
 
 def pillows(folder):
-    rest = aligned(max(islands(opened(poly_haven(folder, "vintage_day_bed"))["vintage_day_bed"]), key=lambda m: m.points[:, 0].min()))
+    rest = cushion(18, 14)
     throw = aligned(opened(poly_haven(folder, "throw_pillows_01"))["throw_pillows_01_pillow02"])
-    return {"BedPillow": [("Sheet", rest, 900, CLOTH)], "ThrowPillow": [("AccentFabric", throw.moved(lambda p: p[:, [0, 2, 1]]), 800, CLOTH)]}
+    return {"BedPillow": [("Sheet", rest, len(rest.faces), CLOTH)], "ThrowPillow": [("AccentFabric", throw.moved(lambda p: p[:, [0, 2, 1]]), 800, CLOTH)]}
 
 
 def dining_chair(folder):

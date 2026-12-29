@@ -4,18 +4,27 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
     const chooser = Object.assign(document.createElement('input'), {type: 'file', hidden: true})
     document.body.append(chooser)
     const events = [], parts = []
-    let blood, page, running = false, frame = 0, timer = 0, audio
+    const pending = new Map()
+    let blood, page, running = false, frame = 0, timer = 0, audio, image
 
     const memory = (at, length) => new Uint8Array(blood.memory.buffer, Number(at), Number(length))
     const text = (at, length) => new TextDecoder('utf-8', {fatal: true}).decode(memory(at, length))
     const turn = drawing => {
-        if (running) return
+        if (running || page === undefined) return
         running = true
         do blood.turn(page, drawing); while (events.length)
         running = false
     }
-    const send = (kind, ...numbers) => { events.push([kind, numbers]); if (page !== undefined) turn(false) }
-    const sendText = (kind, value) => { const bytes = new TextEncoder().encode(value); events.push([kind, [bytes.length], bytes]); turn(false) }
+    const flush = () => {
+        pending.forEach(([kind, event, ...numbers]) => events.push([kind, [...point(event), ...numbers]]))
+        pending.clear()
+    }
+    const requestFrame = () => { frame ||= requestAnimationFrame(() => { frame = 0; flush(); turn(true) }) }
+    const postpone = (key, kind, event, ...numbers) => { pending.set(key, [kind, event, ...numbers]); requestFrame() }
+    const post = (kind, numbers, ...bytes) => { flush(); events.push([kind, numbers, ...bytes]); turn(false) }
+    const send = (kind, ...numbers) => post(kind, numbers)
+    const sendText = (kind, value) => { const bytes = new TextEncoder().encode(value); post(kind, [bytes.length], bytes) }
+    const wake = () => { events.push([18, []]); turn(false) }
 
     const stores = name => name.endsWith('.session') ? sessionStorage : localStorage
     const known = new Map()
@@ -41,9 +50,14 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
         window_now: () => performance.now() / 1000,
         window_wall: () => Date.now() / 1000,
         window_zone: seconds => -60 * new Date(1000 * seconds).getTimezoneOffset(),
-        window_show: (at, count, x, y, width, height) => context.putImageData(new ImageData(new Uint8ClampedArray(blood.memory.buffer, Number(at), 4 * Number(count)), width, height), x, y),
+        window_show: (at, count, x, y, width, height) => {
+            const {buffer} = blood.memory
+            if (image?.data.buffer !== buffer || image.data.byteOffset !== Number(at) || image.width !== canvas.width || image.height !== canvas.height)
+                image = new ImageData(new Uint8ClampedArray(buffer, Number(at), 4 * Number(count)), canvas.width, canvas.height)
+            context.putImageData(image, 0, 0, x, y, width, height)
+        },
         window_resize: (width, height) => { if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, {width, height}) },
-        window_request_frame: () => { frame ||= requestAnimationFrame(() => { frame = 0; turn(true) }) },
+        window_request_frame: requestFrame,
         window_wake_at: time => { clearTimeout(timer); timer = setTimeout(turn, 1000 * time - performance.now(), false) },
         window_set_title: (at, length) => { document.title = text(at, length) },
         window_set_bar: color => {
@@ -88,7 +102,7 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
         }, -1),
         storage_write: (nameAt, nameLength, at, length) => attempt(() => change(text(nameAt, nameLength), text(at, length)), false),
         storage_remove: (at, length) => change(text(at, length), null),
-        ...additions(() => blood.memory.buffer, () => send(18))
+        ...additions(() => blood.memory.buffer, wake)
     }
 
     const resize = () => {
@@ -111,8 +125,8 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
         send(8, ...point(event), event.pointerId, 0)
     }
     canvas.onpointermove = event => {
-        if (!touches(event)) send(2, ...point(event))
-        else if (fingers.has(event.pointerId)) send(8, ...point(event), event.pointerId, 1)
+        if (!touches(event)) postpone('pointer', 2, event)
+        else if (fingers.has(event.pointerId)) postpone(event.pointerId, 8, event, event.pointerId, 1)
     }
     const lift = phase => event => {
         if (!touches(event)) send(5, ...point(event), Math.max(0, event.button))
@@ -129,10 +143,11 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
     }
     canvas.addEventListener('wheel', event => {
         event.preventDefault()
-        if (event.ctrlKey) return send(7, ...point(event), Math.exp(-0.01 * event.deltaY))
+        if (event.ctrlKey) return postpone('pinch', 7, event, (pending.get('pinch')?.[2] ?? 1) * Math.exp(-0.01 * event.deltaY))
         const unit = event.deltaMode === 1 ? 0.38 : 0.018
         const limited = amount => Math.max(-5, Math.min(5, amount))
-        send(6, ...point(event), limited(event.deltaX * unit), limited(-event.deltaY * unit))
+        const [,, right, up] = pending.get('wheel') ?? [6, event, 0, 0]
+        postpone('wheel', 6, event, right + limited(event.deltaX * unit), up + limited(-event.deltaY * unit))
     }, {passive: false})
 
     const named = {Enter: 0, Escape: 1, Backspace: 2, Delete: 3, Tab: 4, ArrowLeft: 5, ArrowRight: 6, ArrowUp: 7, ArrowDown: 8, PageUp: 9, PageDown: 10, Shift: 11, Control: 12, Meta: 12}
@@ -171,8 +186,7 @@ const openWindow = async (module, storagePrefix, additions = () => ({})) => {
         if (!content) return send(17)
         const bytes = new Uint8Array(content)
         const name = new TextEncoder().encode(file.name)
-        events.push([16, [name.length, bytes.length, dropped], bytes, name])
-        turn(false)
+        post(16, [name.length, bytes.length, dropped], bytes, name)
         canvas.focus()
     }
     chooser.onchange = () => receive(chooser.files[0], false)

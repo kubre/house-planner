@@ -186,6 +186,8 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
 
     fn textures() -> [u64; 2] { if d.has_textures() { [Objects.word(d.texture_place(TEXTURES)), Objects.word(d.texture_place(TEXTURES + 1))] } else { [0; 2] } }
 
+    fn room() -> u64 { 1u64 << 40 }
+
     fn reserve(size: u64, storage: light.Storage) -> light.Store {
         let handle = Objects.ask_two(d.device, c"newBufferWithLength:options:", size, if storage is .Private { PRIVATE_STORE } else { 0 })
         if handle == 0 { return light.Store {} }

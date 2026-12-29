@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#f3f3f1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#131416" media="(prefers-color-scheme: dark)">
 <title>House Planner Sim</title>
-<link rel="icon" type="image/png" href="data:image/png;base64,~icon~">
+<link rel="icon" type="image/png" href="~icon~">
+~head~
 <style>
 * {box-sizing:border-box}
 body {margin:0;background:#f3f3f1;color:#17181b;font:15px system-ui,sans-serif;overflow:hidden}
@@ -24,17 +25,6 @@ strong {display:block;font-size:18px}
 <p id="status" role="status"><strong>House Planner Sim</strong>Opening the drawing board…</p>
 <noscript>Enable JavaScript and WebAssembly to open House Planner Sim.</noscript>
 </main>
-<script id="program" type="text/plain" data-size="~size~">~program~</script>
-<script>
-~window~
-~helpers~
-const letters = document.getElementById('program'), packed = new Uint8Array(letters.dataset.size), text = letters.textContent
-let size = 0, held = 0, bits = 0
-const take = group => { held = held << 7 | group; bits += 7; if (bits > 7) { bits -= 8; packed[size++] = held >> bits; held &= (1 << bits) - 1 } }
-for (let i = 0; i < text.length; i++) { const letter = text.charCodeAt(i); if (letter > 127) take([0, 13, 60][(letter >> 7) - 1]); take(letter & 127) }
-const module = new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer().then(WebAssembly.compile)
-const note = document.getElementById('status')
-openWindow(module, 'house-planner:/plans/', startHelpers(module)).then(() => note.remove(), () => { note.textContent = 'Could not open House Planner Sim. Reload the page in a current browser.' })
-</script>
+~scripts~
 </body>
 </html>

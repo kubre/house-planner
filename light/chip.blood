@@ -13,6 +13,12 @@ const CHIP_QUEUE: u64 = 2
 const FIRST_COST: f32 = 1e-8
 const METERED: u64 = 16_000
 const HELD_PICTURES: f32 = 9.0
+const SPARE_BYTES: u64 = 16_777_216
+const PROBE_BYTES: u64 = 120
+const LIVE_BYTES: u64 = 72
+const STILL_BYTES: u64 = 194
+const SHOWN_BYTES: u64 = 20
+const LEAST_PIXELS: f32 = 200_000.0
 const AVERAGED_PICTURES: u64 = 32
 const SUN_RADIUS: f32 = 0.011
 const DESK_SIZE: u64 = 576
@@ -46,6 +52,7 @@ enum Table {
 }
 
 const VIEWED_TABLES: u64 = 28
+const PICTURE_TABLES: [Table; 12] = [.Planes, .Places, .Normals, .Leans, .Guides, .Trails, .Readings, .Contacts, .History, .NextHistory, .Film, .NextFilm]
 
 @derive(Copy)
 struct Flight {
@@ -78,6 +85,8 @@ struct Chip {
     cost: f32 = FIRST_COST
     took: f32 = 0.0
     steady: u64 = 0
+    textures: [u64; 2] = [0; 2]
+    most: f32 = CHIP_PIXELS
 }
 
 @inline fn Chip.store(c: Chip, t: Table) -> Store { c.stores[t.index()] }
@@ -509,9 +518,8 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     let p = Packer {}
     p.eye(r.camera, r.film.width, r.film.height)
     p.eye(r.past.camera, r.past.width, r.past.height)
-    let textures = Graphics.textures()
     let flags: [bool; 14] = [
-        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed(), textures[0] != 0, c.rasterized
+        r.camera.perspective, sky.studio, r.shot.indoors, w.ceilings, w.overhead, sky.sunny(), w.hour == .Night, w.hour == .Sunset, c.moving.count > 0, r.past.camera.perspective, lit, r.detailed(), c.textures[0] != 0, c.rasterized
     ]
     let bits: u64 = 0
     for i in 0..flags.len() { if flags[i] { bits |= 1u64 << i.to_u32() } }
@@ -546,7 +554,7 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     p.number(if level > 0.0 { sky.sun.y() / level } else { 0.0 })
     p.address(c.store(.Corners).address)
     p.address(c.store(.MovingCorners).address)
-    for texture in textures { p.address(texture) }
+    for texture in c.textures { p.address(texture) }
     p.data
 }
 
@@ -609,7 +617,33 @@ fn Chip.share_storage(mut c: Chip, table: Table, address: u64) needs { Graphics 
     c.stores[table.index()] = Store { address }
 }
 
+fn Chip.most_pixels(c: Chip, live: bool, view: View, points: u64) -> f32 needs { Graphics } {
+    let whole = View { width: view.width - 2 * view.horizontal_margin, height: view.height - 2 * view.vertical_margin, ..view }
+    if live { whole.extend() }
+    let needed = SPARE_BYTES + points * PROBE_BYTES + (if live { whole.width * whole.height * SHOWN_BYTES } else { 0 })
+    let room = Graphics.room() + c.store(.Probes).size + c.store(.NextProbes).size + c.store(.Picture).size + c.store(.Image).size
+    for t in PICTURE_TABLES { room += c.store(t).size }
+    ((room - std.num.min(needed, room)) / (if live { LIVE_BYTES } else { STILL_BYTES })).to_f32().at_least(LEAST_PIXELS)
+}
+
+fn Chip.release_picture(mut c: Chip) needs { Graphics } {
+    for t in PICTURE_TABLES {
+        Graphics.release(c.store(t).handle)
+        c.stores[t.index()] = Store {}
+    }
+    c.resolved = .None
+}
+
 fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past, focuses: bool) needs { Graphics } {
+    if c.lost { return }
+    c.fit_picture(f, shown, mut past, focuses)
+    if !c.lost { return }
+    c.lost = false
+    c.release_picture()
+    c.fit_picture(f, shown, mut past, focuses)
+}
+
+fn Chip.fit_picture(mut c: Chip, f: Film, shown: View, mut past: Past, focuses: bool) needs { Graphics } {
     let count = f.width * f.height
     let spread = f.wide * f.high
     c.rasterized = f.coarse > 1 && Graphics.reserve_marks(f.width, f.height)
@@ -639,20 +673,34 @@ fn Chip.reserve_picture(mut c: Chip, f: Film, shown: View, mut past: Past, focus
         if focuses { c.fit(.NextHistory, count * 8) }
     }
     c.fit(.Guides, spread * 24)
-    let stride = f.stride()
-    let trails = (f.wide / stride) * (f.high / stride) * 32
-    if c.store(.Trails).size < trails { past.most = 0.0 }
-    c.fit(.Trails, trails)
+    if f.coarse > 1 {
+        let stride = f.stride()
+        let trails = (f.wide / stride) * (f.high / stride) * 32
+        if c.store(.Trails).size < trails { past.most = 0.0 }
+        c.fit(.Trails, trails)
+    }
     c.fit(.Readings, METERED * 16)
     let lines = if f.coarse > 1 { c.store(.NextHistory).address } else { c.store(.Guides).address }
     c.stores[Table.Lines.index()] = Store { address: lines }
     c.stores[Table.Veils.index()] = Store { address: if f.coarse > 1 { c.store(.Planes).address + count * 20 } else { lines + count * 8 } }
-    c.fit(.Contacts, spread * 2)
+    c.fit(.Contacts, spread * 4)
     c.fit(.Film, spread * 16)
     c.fit(.NextFilm, spread * 16)
 }
 
-pub fn Renderer.retire(r: Renderer, mut to: Renderer) { if !(std.os.target() is .Wasm) && r.chip.event != 0 && r.limits.live == 0.0 { to.chip.retired.append_copy(r.chip.handles()) } }
+pub fn Renderer.retire(mut r: Renderer, mut to: Renderer) -> bool {
+    if r.chip.event == 0 || (r.limits.live > 0.0 && !IS_WOKEN) { return false }
+    to.chip.retired.append_copy(r.chip.handles())
+    r.chip = Chip {}
+    true
+}
+
+pub fn Renderer.renew(mut r: Renderer) {
+    if r.chip.event == 0 { return }
+    r.kept = false
+    r.chip.lit = 0
+    r.renewed = true
+}
 
 fn Renderer.uses_chip(mut r: Renderer) -> bool needs { Graphics } {
     for handle in std.mem.take(mut r.chip.retired) { Graphics.release(handle) }
@@ -744,7 +792,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
         let index = first_index + batch
         if index > AVERAGED_PICTURES { break }
         r.chip.averaged = index
-        r.lay_out(true, CHIP_PIXELS, CHIP_PIXELS, r.film.coarse)
+        r.lay_out(true, r.chip.most, r.chip.most, r.film.coarse)
         if index > 1 {
             r.film.start = Pair { a: turned(index, 2), b: turned(index, 3) }
             let cell = index * 5 % (r.film.coarse * r.film.coarse)
@@ -777,11 +825,6 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
     }
     let sky = Sky.over(r.world, r.view.camera)
     if r.field.sky.studio != sky.studio || (sky.studio && r.field.sky.key.dot(sky.key) < 0.97) { r.field = Field.over(r.world, sky) }
-    let most = if live { CHIP_PIXELS } else { r.limits.pixels.to_f32() }
-    let spacing: u64 = if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
-        else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
-    r.lay_out(live, most, most, spacing)
-    if r.crisp { r.chip.averaged = 1 }
     let work = r.chip.begin()
     if work.commands == 0 { return r.leave_chip() }
     let faces = std.mem.take(mut r.chip.faces)
@@ -809,6 +852,12 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
             r.chip.moving = Solid {}
         } else { r.chip.place(r.world, work, found, true) }
     }
+    r.chip.textures = Graphics.textures()
+    r.chip.most = r.chip.most_pixels(live, r.view, r.field.points).at_most(if live { CHIP_PIXELS } else { r.limits.pixels.to_f32() })
+    let spacing: u64 = if r.view.width * r.view.height <= FINE_PIXELS { 2 } else if !r.detailed() { 4 }
+        else if r.view.supports_turn() && r.quality == .Balanced { 3 } else { 2 }
+    r.lay_out(live, r.chip.most, r.chip.most, spacing)
+    if r.crisp { r.chip.averaged = 1 }
     let trace_boundaries = false
     if live {
         if furnished || !r.kept || !r.resolved().same_viewport(r.shown) { r.chip.resolved = .None }
@@ -828,6 +877,7 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
         }
     }
     r.chip.reserve_picture(r.film, r.shown, mut r.past, r.shows_focus())
+    if r.chip.resolved is .None { trace_boundaries = false }
     r.chip.measured = false
     r.chip.sent = 0
     r.chip.row = 0
@@ -1046,7 +1096,7 @@ fn Renderer.collect(mut r: Renderer, now: u64, deadline: u64) -> bool needs { st
     let flight = r.chip.flights[0]
     let wait = if deadline > now { std.num.max((deadline - now) / 1_000_000, 1) } else { 0 }
     let outcome = Graphics.outcome(flight.work, wait)
-    if outcome is .Running { return true }
+    if outcome is .Running { return !IS_WOKEN }
     let _ = try r.chip.flights.remove(0)
     let .Done { seconds: spent } = outcome else {
         r.leave_chip()

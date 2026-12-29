@@ -1,8 +1,17 @@
 namespace window
 
 fn swap_colors(mut to: [u32], from: [u32]) {
-    for i in 0..from.len() {
+    let kept = std.simd.u32x4.splat(0xff00ff00)
+    let low = std.simd.u32x4.splat(255)
+    let i: u64 = 0
+    while i + 4 <= from.len() {
+        let c = std.simd.u32x4.load_slice(from, i)
+        (c & kept | c >> 16 & low | (c & low) << 16).store_slice(mut to, i)
+        i += 4
+    }
+    while i < from.len() {
         let c = from[i]
         to[i] = c & 0xff00ff00 | c >> 16 & 255 | (c & 255) << 16
+        i += 1
     }
 }

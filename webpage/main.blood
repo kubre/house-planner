@@ -32,25 +32,90 @@ fn letters_of(bytes: [u8]) -> Vec<u8> {
     l.text
 }
 
-fn assembled(folder: str, program: str, icon: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let packed = std.compress.gzip.compress_level(std.sys.Fs.read(program)?, 9)
+struct Part { name: str, text: str }
+
+fn filled(template: str, parts: [Part]) -> str {
     let page = ""
-    for piece in std.sys.Fs.read_text("$folder/index.html")?.split("~") {
-        match piece {
-            "window" => page.push(std.sys.Fs.read_text("$folder/../window/web/window.js")?)
-            "helpers" => page.push(std.sys.Fs.read_text("$folder/helpers.js")?)
-            "icon" => page.push(std.enc.base64_str(std.sys.Fs.read(icon)?, .Standard))
-            "size" => page.push("${packed.len()}")
-            "program" => page.push(std.text.from_utf8(letters_of(packed))?)
-            _ => page.push(piece)
-        }
-    }
+    for piece in template.split("~") { page.push(if parts.find_index({ part => part.name == piece }) is .Some(at) { parts[at].text } else { piece }) }
     page
 }
 
-pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio } {
+fn hashed(name: str, extension: str, bytes: [u8]) -> str { "$name.${std.enc.hex_str(std.crypto.sha256(bytes)[..4])}.$extension" }
+
+const RAY_MODULES: [str; 10] = ["types", "store", "math", "sight", "trace", "surface", "light", "picture", "contact", "rays"]
+const FILM_MODULES: [str; 8] = ["types", "store", "math", "sight", "light", "picture", "contact", "film"]
+const MARK_MODULES: [str; 4] = ["types", "math", "sight", "marks"]
+
+fn shader(folder: str, name: str, modules: [str]) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let code = "$name: `"
+    for module in modules { code.push(std.sys.Fs.read_text("$folder/shaders/$module.wgsl")?) }
+    code.push("`")
+    code
+}
+
+fn shaders(folder: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let rays = shader(folder, "rays", RAY_MODULES)?
+    let film = shader(folder, "film", FILM_MODULES)?
+    let marks = shader(folder, "marks", MARK_MODULES)?
+    "const shaders = {$rays, $film, $marks}\n"
+}
+
+fn write_file(folder: str, program: str, icon: str, file: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let packed = std.compress.gzip.compress_level(std.sys.Fs.read(program)?, 9)
+    let scripts = filled(std.sys.Fs.read_text("$folder/packed.html")?, [
+        Part { name: "size", text: "${packed.len()}" }
+        Part { name: "program", text: std.text.from_utf8(letters_of(packed))? }
+        Part { name: "window", text: std.sys.Fs.read_text("$folder/../window/web/window.js")? }
+        Part { name: "helpers", text: std.sys.Fs.read_text("$folder/helpers.js")? }
+        Part { name: "shaders", text: shaders(folder)? }
+        Part { name: "webgpu", text: std.sys.Fs.read_text("$folder/webgpu.js")? }
+        Part { name: "packs", text: std.sys.Fs.read_text("$folder/packs.js")? }
+        Part { name: "start", text: std.sys.Fs.read_text("$folder/start.js")? }
+    ])
+    let page = filled(std.sys.Fs.read_text("$folder/index.html")?, [
+        Part { name: "icon", text: "data:image/png;base64,${std.enc.base64_str(std.sys.Fs.read(icon)?, .Standard)}" }
+        Part { name: "head", text: "" }
+        Part { name: "scripts", text: scripts }
+    ])
+    std.sys.Fs.write_atomic(file, std.bytes.of_str(page))?
+}
+
+fn write_site(folder: str, program: str, icon: str, site: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let binary = std.sys.Fs.read(program)?
+    let script = shaders(folder)?
+    for source in ["../window/web/window.js", "helpers.js", "webgpu.js", "packs.js", "hosted.js", "start.js"] { script.push(std.sys.Fs.read_text("$folder/$source")?) }
+    let image = std.sys.Fs.read(icon)?
+    let models = std.sys.Fs.read("$folder/../assets/models.pack")?
+    let textures = std.sys.Fs.read("$folder/../assets/textures.pack")?
+    let program_name = hashed("program", "wasm", binary)
+    let script_name = hashed("app", "js", std.bytes.of_str(script))
+    let icon_name = hashed("icon", "png", image)
+    let models_name = hashed("models", "pack", models)
+    let textures_name = hashed("textures", "pack", textures)
+    let head = filled(std.sys.Fs.read_text("$folder/hosted.html")?, [
+        Part { name: "program", text: program_name.clone() }
+        Part { name: "script", text: script_name.clone() }
+        Part { name: "models", text: models_name.clone() }
+        Part { name: "textures", text: textures_name.clone() }
+    ])
+    let page = filled(std.sys.Fs.read_text("$folder/index.html")?, [Part { name: "icon", text: icon_name.clone() }, Part { name: "head", text: head }, Part { name: "scripts", text: "" }])
+    std.sys.Fs.write_atomic("$site/$program_name", binary)?
+    std.sys.Fs.write_atomic("$site/$script_name", std.bytes.of_str(script))?
+    std.sys.Fs.write_atomic("$site/$icon_name", image)?
+    std.sys.Fs.write_atomic("$site/$models_name", models)?
+    std.sys.Fs.write_atomic("$site/$textures_name", textures)?
+    std.sys.Fs.write_atomic("$site/_headers", std.sys.Fs.read("$folder/_headers")?)?
+    std.sys.Fs.write_atomic("$site/index.html", std.bytes.of_str(page))?
+}
+
+fn stop(message: str, code: u8) needs { std.sys.Stdio, std.sys.Process } {
+    std.sys.Stdio.eprintln(message)
+    std.sys.Process.exit(code)
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Env, std.sys.Stdio, std.sys.Process } {
     let words = std.os.args()
-    if words.len() < 4 { return std.sys.Stdio.eprintln("webpage WEB_FOLDER PROGRAM ICON FILE") }
-    let page = assembled(words[0], words[1], words[2]) catch { _ => return std.sys.Stdio.eprintln("Cannot read the parts of the page") }
-    std.sys.Fs.write_atomic(words[3], std.bytes.of_str(page)) catch { _ => std.sys.Stdio.eprintln("Cannot write ${words[3]}") }
+    if words.len() != 5 || words[0] != "file" && words[0] != "site" { return stop("webpage file|site WEB_FOLDER PROGRAM ICON OUTPUT", 2) }
+    if words[0] == "site" { write_site(words[1], words[2], words[3], words[4]) catch { _ => stop("Cannot make ${words[4]}", 1) } }
+    else { write_file(words[1], words[2], words[3], words[4]) catch { _ => stop("Cannot make ${words[4]}", 1) } }
 }
