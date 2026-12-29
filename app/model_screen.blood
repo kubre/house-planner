@@ -5,6 +5,9 @@ const HEADING_HEIGHT: f64 = 53.0
 const CONTROLS_HEIGHT: f64 = 90.0
 const OUTDOOR_TILT: f64 = 0.43
 const INDOOR_TILT: f64 = 0.87
+const TILT_STEP: f64 = 0.12
+const PULL_START: f64 = 6.0
+const PULL_AIM: f64 = 0.9
 
 @derive(Copy, Eq, std.Enum)
 pub enum ModelScope { House, Street, Floors, Floor }
@@ -204,10 +207,14 @@ fn App.press_model(mut app: App, at: house.Point, button: window.Button) {
     let grip: Option<ModelGrip> = if !navigating { app.model_grip(at) } else { .None }
     app.model_view.grip = .None
     if grip is .Some(.Opening(opening)) { return app.begin_opening_pull(opening, at) }
-    if grip is .Some(.Wall(wall)) && app.wall_pull(wall) is .Some(pull) { return app.begin(.Model(.PullWall(pull)), at) }
+    if grip is .Some(.Wall(wall)) && app.wall_pull(wall) is .Some(pull) { return app.begin(.Model(.PullWall(WallPull { aimed: app.touch, ..pull })), at) }
     let hold: ModelHold = if button == .Left { .Orbit(orbit) } else { .Pan(orbit) }
     app.begin(.Model(hold), at)
 }
+
+fn App.limited_tilt(app: App, tilt: f64) -> f64 { house.limit(tilt, if app.model_view.scope.is_outdoor() { 0.12 } else { 0.34 }, 1.42) }
+
+fn App.tilt_model(mut app: App, by: f64) { app.model_view.orbit.tilt = app.limited_tilt(app.model_view.orbit.tilt + by) }
 
 fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point) {
     let across = at.x - drag.start.x
@@ -215,12 +222,24 @@ fn App.pull_model(mut app: App, mut drag: Drag, hold: ModelHold, at: house.Point
     match hold {
         .Orbit(orbit) => {
             app.model_view.turned_at = app.time
-            app.model_view.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: house.limit(orbit.tilt + down * 0.006, if app.model_view.scope.is_outdoor() { 0.12 } else { 0.34 }, 1.42), ..orbit }
+            app.model_view.orbit = model.Orbit { azimuth: orbit.azimuth - across * 0.009, tilt: app.limited_tilt(orbit.tilt + down * 0.006), ..orbit }
         }
         .Pan(orbit) => { app.model_view.orbit = model.Orbit { shift: house.point(orbit.shift.x + across, orbit.shift.y + down), ..orbit } }
         .PullWall(pull) => {
+            let aimed = pull
+            if !pull.aimed {
+                let length = across.hypot(down)
+                if length < PULL_START { return }
+                if (feet_along(house.point(across, down), pull.axis) * length_of(pull.axis)).abs() < length * PULL_AIM {
+                    drag.start = at
+                    drag.hold = .Model(.Orbit(app.model_view.orbit))
+                    return
+                }
+                aimed.aimed = true
+                drag.hold = .Model(.PullWall(aimed))
+            }
             if app.model_view.fitted is .None { app.model_view.fitted = .Some(drag.before.clone()) }
-            app.pull_wall(mut drag, pull, at)
+            app.pull_wall(mut drag, aimed, at)
         }
         .PullOpening(grip) => app.pull_grip(mut drag, grip, at)
     }
@@ -231,7 +250,7 @@ fn App.drop_model(mut app: App, drag: Drag, hold: ModelHold, at: house.Point, mo
         .Pan(_) => {}
         _ if !drag.moved && !drag.navigating => if app.screen is .Interior(_) { app.click_room_model(at) } else { app.click_model(at) }
         .Orbit(_) => {}
-        .PullWall(_) => app.drop_wall(drag, shown)
+        .PullWall(pull) => if pull.aimed { app.drop_wall(drag, shown) }
         .PullOpening(grip) => app.drop_grip(drag, grip, shown)
     }
 }
@@ -302,6 +321,8 @@ fn App.model_key(mut app: App, key: window.Key) -> bool needs { window.Storage, 
         .Escape | .Character('m') => app.show_plan()
         .Left => app.act(.Model(.Turn { right: false }))
         .Right => app.act(.Model(.Turn { right: true }))
+        .Up => app.tilt_model(TILT_STEP)
+        .Down => app.tilt_model(-TILT_STEP)
         .Character('i') => app.act(.Open(.Interiors))
         .Character('f') | .Character('0') | .Character('=') | .Character('+') | .Character('-') => return false
         _ => {}

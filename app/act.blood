@@ -136,7 +136,8 @@ pub fn App.act(mut app: App, action: Action) needs { window.Storage, std.sys.Clo
         .Fit => app.fit()
         .Type(field) if house.DEMO && field.is_full_app_only() => app.show_files()
         .Type(field) => {
-            if app.finish_entry() { app.type_into(field) }
+            let on_plan = field is .RoomWidth | .RoomDepth && !app.touch && app.pointer is .Some(at) && app.plan_area().contains(at)
+            if app.finish_entry() { app.type_into(field, on_plan) }
         }
         .Land(land) => app.land(land)
         .Room(room) => app.room(room)

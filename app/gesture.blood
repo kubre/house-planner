@@ -101,9 +101,9 @@ fn App.press_plan(mut app: App, at: house.Point) {
         return app.begin(hold, at)
     }
     if app.room_at(at) is .Some(id) {
-        app.pick_room(id)
-        if !linking { app.begin(.MoveRoom, at) }
-        return
+        if linking { return app.pick_room(id) }
+        let hold: Hold = if app.design.selected == .Some(id) { .MoveRoom } else { .PressRoom(app.design.camera.offset) }
+        return app.begin(hold, at)
     }
     app.design.selected = .None
     app.reset_tools()
@@ -115,7 +115,7 @@ fn App.press_plan(mut app: App, at: house.Point) {
 
 fn Hold.moves_camera(hold: Hold) -> bool { hold is .Walk(.Look(_)) | .Model(.Orbit(_) | .Pan(_)) | .Interior(.Orbit(_) | .Shift(_) | .Look(_)) }
 
-fn Hold.pans_plan(hold: Hold) -> bool { hold is .Pan(_) | .PressLand(_) | .Interior(.Pan(_)) }
+fn Hold.pans_plan(hold: Hold) -> bool { hold is .Pan(_) | .PressLand(_) | .PressRoom(_) | .Interior(.Pan(_)) }
 
 pub fn App.drag_to(mut app: App, at: house.Point) {
     app.pointer = .Some(at)
@@ -135,7 +135,7 @@ fn App.pull(mut app: App, mut drag: Drag, at: house.Point) {
     match drag.hold {
         .Trace(_) if house.DEMO => {}
         .Trace(hold) => app.pull_trace(drag,hold,at)
-        .Pan(offset) | .PressLand(offset) => {
+        .Pan(offset) | .PressLand(offset) | .PressRoom(offset) => {
             app.tool = if app.tool is .AddAt(_) { .Select } else { app.tool }
             app.design.camera.offset = house.point(offset.x + across, offset.y + down)
         }
@@ -428,6 +428,7 @@ fn App.click(mut app: App, drag: Drag, at: house.Point) needs { window.Storage, 
         .Gap(side) => app.pick_edge(.Gap(side))
         .PressLand(_) if house.DEMO => {}
         .PressLand(_) => app.click_land(drag.view.to_plan(at), at)
+        .PressRoom(_) => if app.room_at(at) is .Some(id) { app.pick_room(id) }
         .Pan(_) | .MoveRoom | .MoveDoor(_) | .ResizeRoom(_) | .Proportions(_) => {}
         _ => app.drop_screen(drag, at, app.design.plan.clone())
     }

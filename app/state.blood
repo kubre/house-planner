@@ -78,6 +78,7 @@ pub enum Hold {
     Trace(TraceHold)
     Pan(house.Point)
     PressLand(house.Point)
+    PressRoom(house.Point)
     MoveRoom
     MoveDoor(u64)
     ResizeRoom(Grip)
@@ -159,6 +160,7 @@ pub struct Entry {
     value: Option<f64> = .None
     change: Option<Settled> = .None
     end_point: Option<house.Point> = .None
+    pub on_plan: bool = false
 }
 
 @derive(Eq)

@@ -95,7 +95,7 @@ pub fn App.value(app: App, field: Field) -> f64 {
     }
 }
 
-pub fn App.type_into(mut app: App, field: Field) {
+pub fn App.type_into(mut app: App, field: Field, on_plan: bool = false) {
     let text = match field {
         .PlanName => app.design.plan.name.clone()
         .RoomName => if app.design.room() is .Some(i) { app.design.plan.title_at(i) } else { "" }
@@ -106,7 +106,7 @@ pub fn App.type_into(mut app: App, field: Field) {
         _ => if field.takes_length() && !app.design.plan.metric { house.length_text(app.value(field), false) } else { house.number_text(app.value(field), 4) }
     }
     let end = text.len()
-    let entry = Entry { field, text, anchor: if field is .PlaceName | .Furniture { end } else { 0 }, caret: end }
+    let entry = Entry { field, text, anchor: if field is .PlaceName | .Furniture { end } else { 0 }, caret: end, on_plan }
     if field.takes_length() { entry.value = typed_length(entry, app.design.plan.metric) }
     app.entry = .Some(entry)
 }

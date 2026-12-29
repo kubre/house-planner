@@ -27,7 +27,8 @@ fn App.entry_key(mut app: App, key: window.Key, shift: bool) {
         .Enter => { let _ = app.finish_entry() }
         .Tab => {
             let next = app.next_field(shift)
-            if app.finish_entry() && next is .Some(field) { app.type_into(field) }
+            let on_plan = app.entry is .Some(entry) && entry.on_plan
+            if app.finish_entry() && next is .Some(field) { app.type_into(field, on_plan && field is .RoomWidth | .RoomDepth) }
         }
         .Left | .Right => app.move_caret(key == .Right, shift, false)
         .Backspace | .Delete => app.erase(key == .Delete)
@@ -51,6 +52,20 @@ fn App.shortcut(app: App, key: window.Key) -> Option<Action> {
         .Character('m') if app.page == .Rooms => .Some(.Open(.Model))
         _ => .None
     }
+}
+
+const PAN_STEP: f64 = 48.0
+
+fn App.pan_with(mut app: App, key: window.Key) -> bool {
+    let by = match key {
+        .Left => house.point(PAN_STEP, 0.0)
+        .Right => house.point(-PAN_STEP, 0.0)
+        .Up => house.point(0.0, PAN_STEP)
+        .Down => house.point(0.0, -PAN_STEP)
+        _ => return false
+    }
+    app.design.camera = app.design.camera.moved(by)
+    true
 }
 
 fn App.command_key(mut app: App, key: window.Key, shift: bool) needs { window.Storage, std.sys.Clock } {
@@ -77,6 +92,7 @@ pub fn App.key(mut app: App, key: window.Key, command: bool, shift: bool, repeat
     if app.entry is .Some(_) { return app.entry_key(key, shift) }
     if app.question is .Some(_) { return if key == .Enter { app.act(.Confirm) } }
     if app.drag is .Some(_) || app.key_screen(key, shift) { return }
+    if app.screen is .Plan && app.pan_with(key) { return }
     let action = app.shortcut(key) ?? return
     if repeat && !(action is .ZoomIn | .ZoomOut) { return }
     app.act(action)

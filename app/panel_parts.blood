@@ -140,7 +140,7 @@ pub fn App.field(app: App, mut ui: Ui, r: house.Rect, field: Field, shown: str, 
     if look.title != "" { ui.words(look.title, r.x, r.y - 15.0, Words { size: 12.5, color: MUTED, bold: true }) }
     let unit = if app.entry is .Some(entry) && entry.field == field && holds_unit(entry.text) { "" } else { look.unit.clone() }
     let room = r.w - 23.0 - (if unit == "" { 0.0 } else { canvas.text_width(unit, 13.0) + 10.0 })
-    if app.entry is .Some(entry) && entry.field == field {
+    if app.entry is .Some(entry) && entry.field == field && !(entry.on_plan && ui.text_line is .Some(_)) {
         ui.fill(r.inset(-3.0), ACCENT.fade(0.28), CORNER + 3.0)
         ui.fill(r, SURFACE, CORNER)
         ui.frame(r, ACCENT, 1.4, CORNER)

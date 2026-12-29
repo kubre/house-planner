@@ -161,18 +161,29 @@ fn App.editable_size(app: App, mut ui: Ui, plan: house.Plan, room: house.Space, 
     let width = if plan.metric { house.site_length(measured.w, true) } else { house.short_length(measured.w, false) }
     let depth = if plan.metric { house.site_length(measured.h, true) } else { house.short_length(measured.h, false) }
     let cell = (canvas.text_width(width, 12.0, true).max(canvas.text_width(depth, 12.0, true)) + 14.0).max(44.0)
-    let span = (cell * 2.0 + 14.0).min(r.w)
+    let typed = if app.entry is .Some(entry) && entry.on_plan { cell.max(canvas.text_width(entry.text, 12.0, true) + 28.0) } else { cell }
+    let first = if app.is_typing(.RoomWidth) { typed } else { cell }
+    let second = if app.is_typing(.RoomDepth) { typed } else { cell }
+    let span = (first + second + 14.0).min(r.w)
+    let share = (span - 14.0) / (first + second)
     let row = house.Rect.around(house.point(r.mid_x(), r.mid_y() + 11.0), span, height)
     let label = house.Rect.around(house.point(r.mid_x(), r.mid_y()), span + 8.0, height + 30.0)
     ui.fill(label, LABEL_FIELD, 10.0)
     ui.words(room.title(plan.wording()), r.mid_x(), row.y - 11.0, Words { size: 13.0, bold: true, align: 0.5, fit: span - 6.0 })
-    ui.words("×", row.mid_x(), row.mid_y(), Words { color: MUTED, align: 0.5 })
+    ui.words("×", row.x + first * share + 7.0, row.mid_y(), Words { color: MUTED, align: 0.5 })
     for i in 0..2u64 {
-        let target = row.cell(i, 2, 14.0)
+        let target = if i == 0 { house.rect(row.x, row.y, first * share, row.h) } else { house.rect(row.x + first * share + 14.0, row.y, second * share, row.h) }
         let field: Field = if i == 0 { .RoomWidth } else { .RoomDepth }
-        ui.fill(target.inset(1.0), if ui.hovers(target) { ACCENT_LIGHT } else { SURFACE }, 6.0)
-        ui.frame(target.inset(1.0), EDGE, 1.0, 6.0)
-        ui.words(if i == 0 { width } else { depth }, target.mid_x(), target.mid_y(), Words { size: 12.0, bold: true, color: ACCENT, align: 0.5, fit: target.w - 6.0 })
+        if app.entry is .Some(entry) && entry.on_plan && entry.field == field {
+            ui.fill(target.inset(-2.0), ACCENT.fade(0.28), 9.0)
+            ui.fill(target.inset(1.0), SURFACE, 6.0)
+            ui.frame(target.inset(1.0), ACCENT, 1.4, 6.0)
+            ui.edit_text(target, entry, target.w - 24.0, 12.0)
+        } else {
+            ui.fill(target.inset(1.0), if ui.hovers(target) { ACCENT_LIGHT } else { SURFACE }, 6.0)
+            ui.frame(target.inset(1.0), EDGE, 1.0, 6.0)
+            ui.words(if i == 0 { width } else { depth }, target.mid_x(), target.mid_y(), Words { size: 12.0, bold: true, color: ACCENT, align: 0.5, fit: target.w - 6.0 })
+        }
         ui.target(target, .Type(field), if i == 0 { "Edit width" } else { "Edit depth" })
     }
     true

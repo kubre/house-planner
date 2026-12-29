@@ -19,6 +19,7 @@ pub struct WallPull {
     pub refused: f64
     pub limit: Option<house.PullLimit> = .None
     pub aligned: bool = false
+    pub aimed: bool = false
 }
 
 fn length_of(v: house.Point) -> f64 { v.x.hypot(v.y) }

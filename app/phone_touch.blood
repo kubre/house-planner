@@ -2,7 +2,7 @@ namespace app
 
 const TOUCH_SLOP: f64 = 8.0
 const CAMERA_SLOP: f64 = 4.0
-const HOLD_TIME: f64 = 0.23
+const HOLD_TIME: f64 = 0.4
 const ERASE_DELAY: f64 = 0.45
 const ERASE_INTERVAL: f64 = 0.08
 const STICK_REACH: f64 = 74.0
@@ -227,10 +227,6 @@ fn App.begin_room_slide(mut app: App, at: house.Point) {
         app.wall = .None
         if touch_grip(r, at) is .Some(grip) { return app.begin(.ResizeRoom(grip), at) }
         if r.contains(at) { return app.begin(.MoveRoom, at) }
-    }
-    if app.design.camera == (Camera {}) && app.room_at(at) is .Some(id) {
-        app.pick_room(id)
-        if app.design.selected == .Some(id) { return app.begin(.MoveRoom, at) }
     }
     app.begin_pan(at)
 }
