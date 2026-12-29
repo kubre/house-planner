@@ -1,157 +1,135 @@
 # House Planner Sim
 
-Type the area of your land and House Planner Sim puts a house on it. You move the walls, furnish the rooms, walk through the result and export drawings you can hand to an architect.
+**Design your house from a plot area, walk through it in real-time 3D, and export architect-ready drawings — in your browser or natively on macOS, Windows, Linux, and Android.**
 
-It has building rules for India, 28 US cities and 20 European countries. It warns you when a wall is too close to the plot edge or the house is too tall.
+[Try it live at house.kubre.in](https://house.kubre.in) · [Download v0.4](https://github.com/kubre/house-planner/releases/latest) · [Building Rules](docs/building-rules.md)
 
-![A two-story house with blue siding and a garage in the 3D view](docs/screenshots/exterior.jpg)
+![Walking through the living hall in House Planner Sim](docs/screenshots/walk.jpg)
 
-It runs on Windows, Linux, macOS, Android and in a browser. The browser version is one file of about 2.4 MB that works offline, and the Android package is about 3 MB. It is written in [Blood](https://blood-lang.org) with no libraries. The 2D drawing, the ray tracer, the PDF writer and the window code are all in this repository. The only other code is the shaders for graphics chips, a little JavaScript for the browser and one Java class for Android.
+Type the area of your land and House Planner Sim puts a house on it. Reshape the plot without losing the area, set setbacks on every side, drag walls and edit room dimensions directly on the drawing, furnish every room, walk through it at 60 fps, and export dimensioned PDF sheets or DXF files for CAD.
 
-## Draw the plan
+It is written from scratch in [Blood](https://blood-lang.org) with **zero third-party libraries** — the 2D canvas, font renderer, hybrid GPU ray tracer, PDF writer, DXF exporter, and native windowing for all five platforms live in this repository.
 
-Pick one of 16 ready-made floors, or add rooms from 52 templates such as a primary bedroom, a two-car garage or a laundry room. Drag a wall and the rooms on both sides follow. Tap an arrow beside a room to stretch it over the free space on that side, or use "Fill space" for all sides. To get an L, T or U shaped room, click the wall between two rooms and choose "Merge into one room". When something is wrong, a red mark appears on the room and the bar at the bottom says what it is and offers a fix.
+---
 
-Every floor has its own height, from 8'6" to 20 ft, and the stairs get the steps they need. If you have a plan on paper, take a photo of it, add it under Rooms and type one length you know. The photo then lies under your plan at the right size and you draw over it.
+## Download (v0.4)
+
+| Platform | Download | Notes |
+| --- | --- | --- |
+| **Web (Browser)** | **[house.kubre.in](https://house.kubre.in)** | Instant streaming WebAssembly + WebGPU (automatic WebWorker fallback) |
+| **macOS** | **[HousePlannerSim-0.4-mac.zip](https://github.com/kubre/house-planner/releases/latest/download/HousePlannerSim-0.4-mac.zip)** | Apple Silicon, native Metal hardware ray tracing |
+| **Windows** | **[HousePlannerSim-0.4-windows.zip](https://github.com/kubre/house-planner/releases/latest/download/HousePlannerSim-0.4-windows.zip)** | 64-bit Windows 10/11, portable `.zip` with Vulkan GPU renderer |
+| **Android** | **[HousePlannerSim-0.4.apk](https://github.com/kubre/house-planner/releases/latest/download/HousePlannerSim-0.4.apk)** | ARM64, Android 9+, Vulkan GPU renderer |
+| **Linux** | **[.deb](https://github.com/kubre/house-planner/releases/latest/download/house-planner_0.4_amd64.deb)** · **[.rpm](https://github.com/kubre/house-planner/releases/latest/download/house-planner-0.4.x86_64.rpm)** | Ubuntu 22.04+ / Debian 12+ / Fedora, Wayland + Vulkan |
+
+All release files are published with [`SHA256SUMS`](https://github.com/kubre/house-planner/releases/latest/download/SHA256SUMS) and a GPG signature ([`SHA256SUMS.asc`](https://github.com/kubre/house-planner/releases/latest/download/SHA256SUMS.asc), [`HousePlannerSim.asc`](https://github.com/kubre/house-planner/releases/latest/download/HousePlannerSim.asc)).
+
+---
+
+## What you can do
+
+### Draw the plan
+Pick a starter home or one of 16 ready-made floors, or add rooms from 52 templates (primary bedroom, kitchen, two-car garage, laundry, home gym, courtyard, and more).
+- **Direct manipulation:** Drag to pan, select a room to move it, pull walls while adjoining rooms follow, or click any room dimension directly on the drawing (`Tab` switches between width and depth).
+- **Instant room shaping:** Stretch a room to fill free space on any side, or merge adjacent rooms into L, T, or U shapes.
+- **Live rule checks:** 161 built-in building rulebooks (Indian states & cities, 28 US cities, 20 European countries) warn immediately when setbacks, ground cover, FAR, or heights violate local limits — and offer one-click fixes.
+- **Trace a paper plan:** Drop a photo of a sketch under your plan, type one known length, and draw directly over it at true scale.
 
 ![Floor plan of a ranch house with three bedrooms and a two-car garage](docs/screenshots/plan.jpg)
 
-## See it in 3D
+### See it in 3D
+Inspect a single floor cutaway, all floors stacked, or the full exterior with streets, borders, railings, and six garden styles. Drag walls, windows, and doors directly in 3D, or switch between six curated interior material palettes.
 
-You can drag walls, windows and doors here too. Six garden styles, four kinds of border and six railings each have a picture to click.
+![3D cutaway floor view with sculpted furniture and scanned PBR materials](docs/screenshots/inside-3d.jpg)
 
-![The same house from above with the roof off](docs/screenshots/inside-3d.jpg)
+### Walk through it in real time
+Walk inside your design with `WASD` or arrow keys, a touch joystick on mobile, or by clicking the minimap. Doors swing open and stairs climb as you walk into them. Hit **Edit room** to tweak finishes, openings, or furniture right where you stand, and **Photo** to export a full path-traced render.
 
-## Walk through it
+![Bedroom walk view with tailored bedding, wood grain, and warm lighting](docs/screenshots/bedroom.jpg)
 
-Use W A S D or the arrow keys, a joystick on the phone, or click where you want to go. Doors open and stairs climb by walking into them. "Edit room" opens the room you are standing in and "Done" puts you back.
-
-![Standing in the living room, looking at the windows](docs/screenshots/walk.jpg)
-
-## Export the drawings
-
-The drawing set has coloured plans, dimensioned plans, electrical plans, a column layout, sections and elevations. Tables list the doors, windows, finishes, quantities and every piece of furniture with its size. Save it as a PDF or a DXF file for CAD. American plans print on 11×17 sheets at architect scales such as 1/4" = 1'-0". Other plans print on A3.
+### Export architect-ready drawings
+Generate a complete drawing set — coloured plans, dimensioned plans, electrical & switchboard layouts, column grids, sections, elevations, and door/window/finish/furniture schedules — as print-ready **PDF** (11×17 at US architect scales or A3) or **DXF** for CAD.
 
 ![Drawing set with the cover sheet open](docs/screenshots/drawings.jpg)
 
-## From the command line
+### Works on mobile too
+![Plan, 3D view and walk on a phone](docs/screenshots/phone.jpg)
 
-Start the Windows, Linux or Mac program with a command and it works without a window, on the same `.house` files as the app. A script can design a house this way, and so can an AI agent such as Claude Code or Codex.
+---
+
+## Rendering & Architecture
+
+House Planner Sim uses a single custom rendering architecture across **Metal** (macOS), **Vulkan** (Linux, Windows, Android), and **WebGPU** (Chrome & modern browsers), with an automatic multi-worker CPU fallback when no GPU is available:
+
+- **Hybrid hardware rasterization + GPU ray tracing:** Hardware rasterization handles primary visibility while GPU ray tracing computes indirect bounce light, reflections, glass, and soft shadows.
+- **WebGPU 60 fps moving mode:** In the browser, moving frames render at full native Retina resolution directly to a WebGPU `<canvas>` (zero GPU→CPU pixel readback) using a cached 2048×2048 PCF sun shadow map, baked room irradiance probes, screen-space contact AO, live reflections, and edge-aware anti-aliasing — then smoothly cross-fade into 32-sample path-traced refinement when you stop.
+- **Scanned PBR materials & sculpted 3D furniture:** CC0 scanned wood, marble, plaster, tile, fabric, and 360° photographic HDRI skies (`assets/textures.pack`) plus smooth-normal sculpted furniture (`assets/models.pack`) ship across all five platforms (streamed lazily on the web so the page opens immediately).
+
+| Folder | What lives there |
+| --- | --- |
+| `house` | Plans, 161 building rulebooks, room layouts, checks, `.house` file format |
+| `model` | 3D house mesh builder, sculpted furniture loader, cameras, collision & walking |
+| `light` | GPU & CPU ray tracer, irradiance probes, denoiser, filmic tone mapping |
+| `metal` | Native Apple Silicon Metal backend + hardware rasterizer |
+| `vulkan` | Native Linux, Windows & Android Vulkan backend + SPIR-V shaders |
+| `web`, `webpage` | WebGPU backend (WGSL shaders), WebAssembly shell, static site bundler |
+| `canvas` | Zero-dependency 2D drawing engine, font rasterizer, PNG & PDF writer |
+| `drawings` | Architectural sheet layout & DXF exporter |
+| `window` | Native windowing, input, files, and audio for macOS, Windows, Linux, Android, Web |
+| `app`, `phone`, `icons` | Responsive desktop/mobile UI screens, Android launcher, app icon generator |
+
+---
+
+## Scriptable CLI (for scripts & AI agents)
+
+Every desktop binary (macOS, Windows, Linux) runs headless from the command line on the exact same `.house` files:
 
 ```sh
 house-planner new home.house --lot 60x110 --place Austin --bedrooms 3 --floors 2
 house-planner add home.house laundry-room 8x6 --floor 1
 house-planner rename home.house bedroom-5 Study
 house-planner view home.house street.png
+house-planner sheets home.house drawings.pdf
 ```
 
-Every change answers with what moved and what is wrong now. This is the answer to the second line:
+Every command reports what moved and whether any rulebook checks failed (exit code `1` leaves the file untouched). Run `house-planner help` for all 27 commands.
 
-```
-living-room is now 27.5x14.75 at 27.5,58.75 on floor 1.
-bedroom-5 is now 9.25x14 at 27.5,44.75 on floor 1.
-bath-8 is now 5.5x11.5 at 27.5,73.5 on floor 1.
-garage is now 22.5x22.5 at 5,62.5 on floor 1.
-Added laundry-room, 8x6 at 19.5,56.5 on floor 1.
-Door between living-room and laundry-room.
-No problems.
-```
+---
 
-When a change is not possible, the answer says why, the exit code is 1 and the file stays as it was. `show` lists the rooms, `check` the problems and `fix` repairs them. `picture` draws a floor, `view` makes a 3D picture and `sheets` writes the PDF or DXF. `house-planner help` lists all 27 commands.
+## Building from source
 
-On a Mac the program is `House Planner Sim.app/Contents/MacOS/HousePlanner`. To see the plan in the app, use "Open a plan file" under My plans.
-
-## On a phone
-
-![Plan, 3D view and walk on a phone](docs/screenshots/phone.jpg)
-
-## Try it
-
-Build the browser version and open it. The examples under My plans are the quickest way in. Six of them are American homes, from a two-bedroom cottage to a two-story house with a garage.
+Every target cross-compiles on Linux using [Blood](https://blood-lang.org) `v0.0.25` and Android NDK `29.0.14206865` (for Clang / `wasm-ld` / `glslc`).
 
 ```sh
-make web BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
-xdg-open build/web/index.html
+BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
+
+make BLOOD="$BLOOD"          # Linux Wayland binary (build/house-planner)
+make linux BLOOD="$BLOOD"    # .deb and .rpm packages (build/linux/)
+make mac BLOOD="$BLOOD"      # Apple Silicon .app bundle (requires Zig 0.16.0)
+make windows BLOOD="$BLOOD"  # Windows x64 .exe (requires Zig 0.16.0)
+make android BLOOD="$BLOOD"  # Android ARM64 .apk (requires JDK 21 + Android SDK 35)
+make web BLOOD="$BLOOD"      # Standalone single-file build/web/index.html
+make site BLOOD="$BLOOD"     # Hosted streaming static site (build/public/)
 ```
 
-The browser version draws 3D and Walk on the graphics chip through WebGPU. Without WebGPU, or if the browser loses the chip, it uses up to eight web workers instead.
+`sh release.sh` packages all desktop and mobile builds into `build/release/` with SHA-256 checksums and GPG signatures.
 
-The hosted version loads the sculpted furniture and the scanned materials and skies in the background after it opens, and an open 3D view or Walk changes to them when they arrive. The single file does not contain them. If the browser limits graphics memory, for example to 256 MiB, the picture is drawn with fewer pixels to fit.
+---
 
-The web build uses Blood 0.0.25 and Android NDK 29.0.14206865, which supplies Clang. Set `NDK` or `BLOOD` if yours are elsewhere. Every version builds on Linux.
+## Building rules & scope
 
-| Command | Makes | Also needs |
-| --- | --- | --- |
-| `make` | `build/house-planner` for Linux on Wayland | |
-| `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
-| `make windows` | `build/windows/HousePlannerSim.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
-| `make web` | `build/web/index.html` | |
-| `make site` | `build/public` for static hosting: a small page, the program, script, furniture and materials under hashed names, and the cache rules in `_headers` | |
-| `make demo` | `build/demo/index.html`, a browser demo. The parts it leaves out are not compiled into the file | |
-| `make mac` | `build/House Planner Sim.app` for Apple silicon | Zig 0.16.0 |
-| `make android` | `build/android/HousePlannerSim.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
+The 161 rulebooks cover plot setbacks, ground coverage, floor area ratio (FAR), height, and (where applicable) balconies, stairs, and parking. Every rule number is cited in [`house/rules/rulebooks/SOURCES.md`](house/rules/rulebooks/SOURCES.md), and you can define, export, and import custom rulebooks for any city.
 
-`sh release.sh` puts the Linux, Windows, Mac and Android versions into `build/release`, with checksums and a signature. It seals the Mac app over `ssh mac`. The Windows program carries no publisher signature, so Windows warns about it on the first start.
-
-The signing keys are in `signing`, which is not in this repository. Back that folder up. Android refuses an update signed with a different key. Without the folder, `make android` signs with a key of its own that is good for testing only.
-
-## Building rules
-
-The app has 161 rulebooks: Indian states, cities, hill areas and old towns, 28 large US cities, and 20 European countries. Search for your place under Rules, or type your own limits. A rulebook covers gaps to the plot edge, ground cover, floor area and height. Some also cover balconies, stairs and parking.
-
-If your place is missing, put in your own limits, name them and use them for any plan. You can export them as a file and import one from someone else.
-
-A new installation starts in the US. Picking a place sets feet or metres, the wording, and the floors a new house gets: tiles in India and southern Europe, wood and carpet in the US, wood in northern Europe.
-
-[How the rules work and what they leave out](docs/building-rules.md) is worth reading before you rely on them. Every number has its source in [SOURCES.md](house/rules/rulebooks/SOURCES.md).
-
-## Settings
-
-Units, wording (American, British or Indian), light or dark, five colours, text size from 90% to 130%, snapping to walls and corners, picture quality in 3D, and the walk speed. The app follows the light or dark setting of your system unless you choose one.
-
-## What it is not
-
-This is a concept planner. Columns and beams are guesses for an engineer to replace. It places outlets, switches and lights by common spacing rules, and an electrician has to check them. It does not calculate loads, circuits, plumbing or drainage, and a plan with no red marks is not a building permit. Walls meet at right angles only.
+> **Note:** House Planner Sim is a concept planning tool. Columns, beams, and electrical placements are layout estimates for a licensed structural engineer and electrician to review; a clean check is not a building permit.
 
 ## Your files
 
-The current plan saves itself after every edit. Undo steps follow a second later, so both survive a crash. "Save version" keeps a separate copy under My plans.
+Plans auto-save after every edit and can be exported as portable `.house` files to move between devices.
 
-| Version | Where plans live |
+| Platform | Local storage path |
 | --- | --- |
+| macOS | `~/Library/Application Support/House Planner` |
 | Windows | `%APPDATA%\House Planner` |
 | Linux | `~/.local/share/House Planner` |
-| macOS | `~/Library/Application Support/House Planner` |
-| Browser | Local storage. Clearing browser data deletes them. |
-| Android | Inside the app. Uninstalling deletes them. |
-
-Export an editable `.house` file to back a plan up or move it to another device. Version 4.0 opens plans from every earlier version, but 3.8 cannot open plans saved by 4.0.
-
-## Code
-
-| Folder | What is in it |
-| --- | --- |
-| `house` | Plans, rules, layouts, furniture, checks, the `.house` format |
-| `canvas` | 2D drawing, fonts, PNG, PDF |
-| `window` | Windows, input, files and sound on each platform |
-| `light` | The ray tracer behind the plan, 3D and walk pictures |
-| `metal` | The same ray tracer's link to the Mac graphics chip |
-| `model` | The house as a 3D mesh, cameras, walking |
-| `drawings` | Drawing set and DXF |
-| `app` | Screens and panels |
-| `vulkan` | The ray tracer on Android, Linux and Windows graphics chips |
-| `web`, `phone`, `icons` | Browser page, Android package, app icons |
-| `webpage` | Makes the browser version as one file or as a folder for hosting |
-
-To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blood run rulebooks.main` there.
-
-## Web hosting
-
-[House Planner Sim](https://house.kubre.in) opens with three editable homes. Plans stay in this browser on this device. Export a .house file to move a plan between devices.
-
-From Linux, build and publish the hosted version with the personal Cloudflare profile.
-
-```sh
-make site BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
-wrangler deploy --profile personal
-```
+| Web | Browser local storage (export `.house` to back up) |
+| Android | App-private storage |
