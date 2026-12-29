@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import io
 import json
@@ -11,8 +12,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-SIZE = 512
-SKY = (3072, 448)
+SIZE = 384
+SKY = (1536, 256)
 MATERIALS = [
     ("oak_veneer_01", 2),
     ("Marble021", 1),
@@ -68,19 +69,6 @@ def resized(a, width, height):
     return np.dstack([Image.fromarray(a[..., k]).resize((width, height), Image.Resampling.BOX) for k in range(a.shape[2])])
 
 
-def halved(a):
-    height, width = max(a.shape[0] // 2, 1), max(a.shape[1] // 2, 1)
-    a = a[:height * 2, :width * 2]
-    return a.reshape(height, a.shape[0] // height, width, a.shape[1] // width, -1).mean((1, 3))
-
-
-def levels(a):
-    out = [a]
-    while max(out[-1].shape[:2]) > 1:
-        out.append(halved(out[-1]))
-    return out
-
-
 def scan(folder, name, part):
     colour, normal, rough = maps(folder, name)
     tone = linear(colour) @ LUMINANCE
@@ -91,7 +79,13 @@ def scan(folder, name, part):
     reach = np.percentile(np.abs(a), 99.8, (0, 1))
     reach[:2] = reach[:2].max()
     print(name, "lean %.3f tone %.3f rough %.3f of %.3f" % (reach[0], reach[2], reach[3], mean[3]))
-    return [np.round(np.clip(level, -1, 1) * 127).astype(np.int8).tobytes() for level in levels(a / np.maximum(reach, 1e-6))]
+    if name == "Marble021":
+        a[..., :2] = 0
+    if name in ("rough_linen", "Carpet016", "Grass001"):
+        a[..., 3] = 0
+    if name == "painted_plaster_wall":
+        a[..., 2:] = 0
+    return np.round(np.clip(a / np.maximum(reach, 1e-6), -1, 1) * 127).astype(np.int8).tobytes()
 
 
 def radiance(path):
@@ -145,9 +139,16 @@ def sky(folder, name, level, shift, tint):
             p, q = (x - left)[None, :, None], (y - top)[:, None, None]
             corner = [a[top + v][:, (left + u) % width] for v in (0, 1) for u in (0, 1)]
             out += (corner[0] * (1 - p) + corner[1] * p) * (1 - q) + (corner[2] * (1 - p) + corner[3] * p) * q
-    chain = levels(out / 16)
-    print(name, "mean", chain[5].reshape(-1, 3).mean(0))
-    return [shared_exponent(level).astype("<u4").tobytes() for level in chain]
+    return shared_exponent(out / 16)
+
+
+def pack(scans, skies):
+    header = struct.pack("<4s3I", b"HPT2", SIZE, *SKY)
+    pixels = np.stack(skies).ravel()
+    if pixels.max() >> 27 > 20:
+        raise ValueError("Sky exceeds the 32-bit mip filter range")
+    delta = np.diff(pixels, prepend=np.uint32(0))
+    return gzip.compress(header + b"".join(scans) + delta.astype("<u4").tobytes(), compresslevel=6, mtime=0)
 
 
 def main(folder, target):
@@ -156,13 +157,9 @@ def main(folder, target):
         scans = [pool.submit(scan, folder, *material) for material in MATERIALS]
         skies = [pool.submit(sky, folder, *each) for each in SKIES]
         scans, skies = [each.result() for each in scans], [each.result() for each in skies]
-    header, body, start = struct.pack("<4sI", b"HPT1", 2), b"", 8 + 2 * 24
-    for form, (width, height), layers in ((0, (SIZE, SIZE), scans), (1, SKY, skies)):
-        data = b"".join(b"".join(layer) for layer in zip(*layers))
-        header += struct.pack("<6I", form, width, height, len(layers), len(layers[0]), start + len(body))
-        body += data
-    target.write_bytes(header + body)
-    print(target, len(header + body), hashlib.sha256(header + body).hexdigest())
+    data = pack(scans, skies)
+    target.write_bytes(data)
+    print(target, len(data), hashlib.sha256(data).hexdigest())
 
 
 if __name__ == "__main__":

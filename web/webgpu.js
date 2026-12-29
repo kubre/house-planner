@@ -261,12 +261,53 @@ const createArena = (device, initial) => {
 }
 
 const readTextures = pack => {
-    const words = new Uint32Array(pack, 0, 14)
-    if (words[0] !== 0x31545048) throw new Error('Unknown texture pack')
-    return [2, 8].map(at => {
-        const [form, width, height, layers, levels, start] = words.subarray(at)
-        return {format: form ? 'rgb9e5ufloat' : 'rgba8snorm', size: [width, height, layers], levels, start}
-    })
+    const [mark, side, width, height] = new Uint32Array(pack, 0, 4)
+    const count = 7 * side * side
+    if (mark !== 0x32545048 || !side || side > 1024 || !height || width < height || width > 4096 ||
+        pack.byteLength !== 16 + 4 * (count + 2 * width * height)) throw new Error('Invalid texture pack')
+    const scans = new Int8Array(pack, 16, 4 * count)
+    const skies = new Uint32Array(pack, 16 + 4 * count)
+    let pixel = 0
+    for (let i = 0; i < skies.length; i++) {
+        pixel = (pixel + skies[i]) >>> 0
+        if (pixel >>> 27 > 20) throw new Error('Invalid sky exponent')
+        skies[i] = pixel
+    }
+    return [
+        {format: 'rgba8snorm', size: [side, side, 7], pixels: scans},
+        {format: 'rgb9e5ufloat', size: [width, height, 2], pixels: skies}
+    ]
+}
+
+const skyChannel = (pixel, shift) => ((pixel >>> shift) & 511) << (pixel >>> 27)
+const skySum = (a, b, c, d, shift) => skyChannel(a, shift) + skyChannel(b, shift) + skyChannel(c, shift) + skyChannel(d, shift)
+const skyAverage = (a, b, c, d) => {
+    const red = skySum(a, b, c, d, 0), green = skySum(a, b, c, d, 9), blue = skySum(a, b, c, d, 18)
+    const top = Math.max(red, green, blue)
+    let shift = Math.max(2, 23 - Math.clz32(top)), half = 1 << (shift - 1)
+    if ((top + half) >> shift === 512) { shift++; half *= 2 }
+    return ((red + half) >> shift) | (((green + half) >> shift) << 9) | (((blue + half) >> shift) << 18) | ((shift - 2) << 27)
+}
+
+const halveTexture = (pixels, width, height, layers) => {
+    let target = 0
+    const sky = pixels instanceof Uint32Array
+    for (let layer = 0; layer < layers; layer++) {
+        for (let y = 0; y < Math.max(1, height >> 1); y++) {
+            const row = (layer * height + y * 2) * width
+            for (let x = 0; x < width >> 1; x++) {
+                const a = row + 2 * x, b = height === 1 ? a : a + width
+                if (sky) {
+                    pixels[target++] = skyAverage(pixels[a], pixels[a + 1], pixels[b], pixels[b + 1])
+                } else {
+                    for (let k = 0; k < 4; k++) {
+                        const sum = pixels[4 * a + k] + pixels[4 * a + 4 + k] + pixels[4 * b + k] + pixels[4 * b + 4 + k]
+                        pixels[target++] = (sum + 1 + ((sum >> 2) & 1)) >> 2
+                    }
+                }
+            }
+        }
+    }
 }
 
 const shadowSize = 2048
@@ -691,13 +732,14 @@ const startGraphics = (device, buffer, wake) => {
         const images = readTextures(pack)
         device.pushErrorScope('validation')
         device.pushErrorScope('out-of-memory')
-        const textures = images.map(({format, size, levels, start}) => {
+        const textures = images.map(({format, size, pixels}) => {
+            const levels = 32 - Math.clz32(size[0])
             const texture = device.createTexture({size, format, mipLevelCount: levels, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST})
             const [width, height, layers] = size
-            for (let mipLevel = 0, offset = start; mipLevel < levels; mipLevel++) {
+            for (let mipLevel = 0; mipLevel < levels; mipLevel++) {
                 const across = Math.max(width >> mipLevel, 1), down = Math.max(height >> mipLevel, 1)
-                queue.writeTexture({texture, mipLevel}, pack, {offset, bytesPerRow: 4 * across, rowsPerImage: down}, [across, down, layers])
-                offset += 4 * across * down * layers
+                queue.writeTexture({texture, mipLevel}, pixels, {bytesPerRow: 4 * across, rowsPerImage: down}, [across, down, layers])
+                if (mipLevel + 1 < levels) halveTexture(pixels, across, down, layers)
             }
             return texture
         })

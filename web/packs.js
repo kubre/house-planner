@@ -1,8 +1,9 @@
 const createPacks = (places, showTextures, buffer, wake) => {
     let models, textured = false
-    const fetched = async place => {
+    const fetched = async (place, compressed = false) => {
         const response = await fetch(place, {priority: 'low'})
         if (!response.ok) throw new Error(`${place} ${response.status}`)
+        if (compressed) return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
         return response.arrayBuffer()
     }
     const loadModels = async () => {
@@ -10,7 +11,7 @@ const createPacks = (places, showTextures, buffer, wake) => {
         wake()
     }
     const loadTextures = async () => {
-        textured = await showTextures(await fetched(places.textures))
+        textured = await showTextures(await fetched(places.textures, true))
         if (textured) wake()
     }
     return {

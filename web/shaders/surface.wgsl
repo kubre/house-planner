@@ -688,12 +688,14 @@ fn crossed(p: vec3f, a: vec3f, c: vec3f, n: vec3f) -> Crossed {
     return Crossed(Placing(p.xz, a.xz, c.xz), share);
 }
 
+fn movingTexel(scan: Scan, at: vec2f, n: vec3f, view: vec3f, footprint: f32) -> vec4f {
+    let scale = f32(textureDimensions(scans, 0).x) / scan.size.x;
+    let level = log2(scale * footprint * inverseSqrt(max(dot(n, view), 0.05)));
+    return textureSampleLevel(scans, scanning, at / scan.size, i32(scan.layer), level);
+}
+
 fn scannedAt(k: Scan, at: Placing, n: vec3f, view: vec3f, footprint: f32) -> vec4f {
-    if (movingSurface) {
-        let scale = vec2f(textureDimensions(scans, 0)) / k.size;
-        let level = log2(max(scale.x, scale.y) * footprint * inverseSqrt(max(dot(n, view), 0.05)));
-        return textureSampleLevel(scans, scanning, at.at / k.size, i32(k.layer), level);
-    }
+    if (movingSurface) { return movingTexel(k, at.at, n, view, footprint); }
     let b = basis(n);
     let seen = vec2f(dot(b.across, view), dot(b.up, view));
     let size = length(seen);
@@ -722,21 +724,53 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
     var f = finish;
     if (direction != 0) { f = select(Timber, Varnish, select(direction >= 96, direction >= 192, direction >= 128)); }
     if (f == Leaf) { return leafSurface(skin, p, n); }
-    let pattern = baseOf(f);
     let room = skin.link & 0xfff;
-    var point = p;
-    if (direction != 0) { point = grainCoordinates(p, direction); }
-    else if (f == Shingles) { point = laid(p, n); }
-    else if (f == Granite) { point = folded(p, n); }
     var s = Surface(n, n, skin.tone, vec3f(0), 1, 0, 1, spread, MatteBody, false);
     let scan = scanOf(f);
     let real = scan.layer >= 0;
     let fine = select(footprint, footprint * 0.5, has(detailed));
-    var width = footprint;
-    if (pattern == Oak || pattern == Timber || pattern == Slat) { width = grainWidth(pattern, n, view, fine, direction); }
-    var reach = vec4f(footprint);
-    if (!has(detailed) && isRaised(pattern, true)) { reach = reachOf(n, view, footprint); }
+    if (movingSurface && real && (f == Timber || f == Varnish || f == Plaster || scan.layer == 2 || scan.layer == 3)) {
+        var u = vec3f(1, 0, 0);
+        var w = vec3f(0, 1, 0);
+        let z = vec3f(0, 0, 1);
+        if (scan.layer == 0) {
+            let x = timbered(u, n, direction);
+            let y = timbered(w, n, direction);
+            let up = timbered(z, n, direction);
+            u = vec3f(x.x, y.x, up.x);
+            w = vec3f(x.z, y.z, up.z);
+            let end = dot(n, w);
+            let depth = vec3f(x.y, y.y, up.y);
+            if (end * end > 0.5) { w = depth; } else { u += depth; }
+        } else if (abs(n.z) < max(abs(n.x), abs(n.y))) {
+            if (abs(n.x) > abs(n.y)) { u = w; }
+            w = z;
+        }
+        let texel = movingTexel(scan, vec2f(dot(p, u), dot(p, w)), n, view, fine);
+        let lean = (texel.x * u + texel.y * w) * scan.lean;
+        s.normal = normalize(n * (1 - dot(n, lean)) + lean);
+        s.colour *= 1 + select(vec3f(1), vec3f(0.85, 1, 1.25), scan.layer == 0) * (scan.tone * texel.z);
+        if (scan.layer == 2 || scan.layer == 3) { s.body = ClothBody; }
+        else {
+            let gloss = glossOf(f);
+            let roughness = texel.w * scan.rough;
+            s.rough = banded(gloss.y * (1 + roughness), gloss.y);
+            s.shine = gloss.x * (1 - 0.6 * roughness);
+        }
+        return s;
+    }
     var polish = 1.0;
+    var r = Raised(n, n, 1, 0, false);
+    let pattern = baseOf(f);
+    var point = p;
+    if (direction != 0) { point = grainCoordinates(p, direction); }
+    else if (f == Shingles) { point = laid(p, n); }
+    else if (f == Granite) { point = folded(p, n); }
+    var width = footprint;
+    if ((!real || !movingSurface) && (pattern == Oak || pattern == Timber || pattern == Slat)) { width = grainWidth(pattern, n, view, fine, direction); }
+    var reach = vec4f(footprint);
+    let joints = pattern == Brick || pattern == Slat || pattern == JadeTile || pattern == ClayTile || pattern == NavyTile;
+    if (!has(detailed) && select(isRaised(pattern, true), joints, movingSurface)) { reach = reachOf(n, view, footprint); }
     if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         var corner = vec2f(0);
         if (room != nowhere) { corner = floorCorner(room); }
@@ -757,7 +791,6 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
         let joint = max(groove(vec3f(u), 0.01, 0.01 + blur * 0.4).x, groove(vec3f(row), 0.026, 0.01 + blur).x);
         s.colour = mix(s.colour, vec3f(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    var r = Raised(n, n, 1, 0, false);
     if (!movingSurface) { r = raisedAt(select(pattern, Varnish, f == Varnish), point, n, room, footprint, reach, width, direction, real); }
     s.normal = r.normal;
     s.plain = r.plain;
@@ -767,7 +800,7 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
     var texel = vec4f(0);
     if (real) {
         let b = basis(n);
-        let floored = isFloor(p, n, room);
+        let floored = (f == Oak || tileSide(f) > 0) && isFloor(p, n, room);
         var corner = vec2f(0);
         if (floored) { corner = floorCorner(room); }
         let at = placed(f, p, b.across, b.up, n, direction, floored, corner);

@@ -41,7 +41,7 @@ fn skyColour(d: vec3f) -> vec3f {
     if (d.z < 0) { return v.ground; }
     var c = mix(v.horizon, v.zenith, sqrt(d.z));
     if (has(night)) { return c; }
-    if (has(scanned)) { c = scannedSky(d, 5) * select(vec3f(1.585, 1.608, 1.817), vec3f(0.951, 0.889, 1.036), has(sunset)); }
+    if (has(scanned)) { c = scannedSky(d, 4) * select(vec3f(1.585, 1.608, 1.817), vec3f(0.951, 0.889, 1.036), has(sunset)); }
     let g = max(dot(d, v.sun), 0.0);
     return c + v.sunlight * (0.045 * g * g * g * g);
 }
@@ -142,7 +142,7 @@ fn skyPicture(d: vec3f, direct: bool) -> vec3f {
     let real = has(scanned) && !dark;
     var c = v.horizon;
     if (dark) { c = mix(v.horizon, v.zenith, sqrt(up)); }
-    else if (real) { c = scannedSky(d, select(2.0, max(log2(489 / v.eye.scale), 0.0), direct)); }
+    else if (real) { c = scannedSky(d, select(1.0, max(log2(244.5 / v.eye.scale), 0.0), direct)); }
     else {
         let g = max(dot(d, v.sun), 0.0);
         c = mix(v.horizon * vec3f(0.6, 0.74, 0.9), v.zenith * vec3f(0.3, 0.52, 0.8), 1 - exp(-5 * up)) + v.sunlight * (0.03 * g * g * g * g + 0.022 * exp(-14 * up));

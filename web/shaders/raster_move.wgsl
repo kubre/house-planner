@@ -41,14 +41,6 @@ fn viewDepth(at: vec2i) -> f32 {
     return select((1 - d) * farPlane, nearPlane / max(d, 1e-8), has(fan));
 }
 
-fn contactTap(at: vec2i, delta: vec2i, center: vec2f, deep: f32, normal: vec3f) -> f32 {
-    let other = viewDepth(at + delta);
-    let dz = other - deep;
-    let d = vec3f((vec2f(delta) * select(1.0, other, has(fan)) + center * dz) / v.eye.scale, dz);
-    let square = dot(d, d);
-    return max(dot(normal, d) * inverseSqrt(max(square, 1e-8)) - 0.06, 0.0) * unit(1 - square * 3);
-}
-
 fn ambientVisibility(at: vec2i, n: vec3f, deep: f32) -> f32 {
     let e = v.eye;
     let wide = has(fan);
@@ -61,9 +53,15 @@ fn ambientVisibility(at: vec2i, n: vec3f, deep: f32) -> f32 {
     let step = i32(round(radius * 0.55));
     let x = select(-step, step, normal.x > 0);
     let y = select(-step, step, normal.y > 0);
-    let sum = contactTap(at, vec2i(x, 0), center, deep, normal) + contactTap(at, vec2i(0, y), center, deep, normal)
-        + contactTap(at, vec2i(-x, -y), center, deep, normal);
-    return max(0.35, 1 - sum * 0.46);
+    let other = vec3f(viewDepth(at + vec2i(x, 0)), viewDepth(at + vec2i(0, y)), viewDepth(at - vec2i(x, y)));
+    let dz = other - deep;
+    let scale = select(vec3f(1), other, wide);
+    let dx = (vec3f(f32(x), 0, -f32(x)) * scale + center.x * dz) / e.scale;
+    let dy = (vec3f(0, f32(y), -f32(y)) * scale + center.y * dz) / e.scale;
+    let square = dx * dx + dy * dy + dz * dz;
+    let facing = normal.x * dx + normal.y * dy + normal.z * dz;
+    let shade = max(facing * inverseSqrt(max(square, vec3f(1e-8))) - 0.06, vec3f(0));
+    return max(0.35, 1 - dot(shade, saturate(1 - square * 3)) * 0.46);
 }
 
 fn environment(d: vec3f, enclosed: bool, indirect: vec3f) -> vec3f {

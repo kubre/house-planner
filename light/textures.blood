@@ -1,8 +1,5 @@
 namespace light
 
-const PACK_MARK: u32 = 0x3154_5048
-const IMAGE_WORDS: u64 = 6
-
 @derive(Copy)
 pub enum TexelFormat { SignedBytes, SharedExponent }
 
@@ -30,21 +27,80 @@ pub fn TextureImage.size(t: TextureImage) -> u64 {
 
 pub struct TexturePack { pub bytes: Vec<u8>, pub images: [TextureImage; 2] }
 
-fn packed_image(bytes: [u8], index: u64) -> Option<TextureImage> {
-    let at = 8 + 4 * IMAGE_WORDS * index
-    let words = [std.bytes.load_u32_le(bytes, at + 4 * k).to_u64() for k in 0..IMAGE_WORDS]
-    let t = TextureImage { format: if words[0] == 0 { .SignedBytes } else { .SharedExponent }, width: words[1], height: words[2], layers: words[3], levels: words[4], start: words[5] }
-    if t.width == 0 || t.height == 0 || t.layers == 0 || t.levels == 0 || t.width > 8192 || t.height > 8192 || t.layers > 64 || t.levels > 14 { return .None }
-    if t.start + t.size() > bytes.len() { return .None }
-    .Some(t)
+fn scan_average(bytes: [u8], a: u64, b: u64) -> u8 {
+    let sum = bytes[a].to_i8().to_i32() + bytes[a + 4].to_i8().to_i32() + bytes[b].to_i8().to_i32() + bytes[b + 4].to_i8().to_i32()
+    ((sum + 1 + ((sum >> 2) & 1)) >> 2).to_u8()
+}
+
+fn sky_channel(pixel: u32, shift: u32) -> u32 { ((pixel >> shift) & 511) << (pixel >> 27) }
+
+fn sky_sum(a: u32, b: u32, c: u32, d: u32, shift: u32) -> u32 {
+    sky_channel(a, shift) + sky_channel(b, shift) + sky_channel(c, shift) + sky_channel(d, shift)
+}
+
+fn sky_average(a: u32, b: u32, c: u32, d: u32) -> u32 {
+    let red = sky_sum(a, b, c, d, 0)
+    let green = sky_sum(a, b, c, d, 9)
+    let blue = sky_sum(a, b, c, d, 18)
+    let top = std.num.max(red, std.num.max(green, blue))
+    let shift = 23 - std.num.min(top.leading_zeros(), 21u32)
+    let half = 1u32 << (shift - 1)
+    if (top + half) >> shift == 512 { shift += 1; half *= 2 }
+    ((red + half) >> shift) | (((green + half) >> shift) << 9) | (((blue + half) >> shift) << 18) | ((shift - 2) << 27)
+}
+
+fn build_levels(mut bytes: [u8], t: TextureImage) {
+    let start = t.start
+    for level in 1..t.levels {
+        let width = t.width_at(level - 1)
+        let height = t.height_at(level - 1)
+        let next = start + 4 * width * height * t.layers
+        let target = next
+        for layer in 0..t.layers {
+            for y in 0..t.height_at(level) {
+                let row = start + 4 * (layer * height + 2 * y) * width
+                for x in 0..t.width_at(level) {
+                    let a = row + 8 * x
+                    let b = if height == 1 { a } else { a + width * 4 }
+                    if t.format is .SignedBytes {
+                        for k in 0..4u64 { bytes[target + k] = scan_average(bytes, a + k, b + k) }
+                    } else {
+                        let pixel = sky_average(std.bytes.load_u32_le(bytes, a), std.bytes.load_u32_le(bytes, a + 4), std.bytes.load_u32_le(bytes, b), std.bytes.load_u32_le(bytes, b + 4))
+                        std.bytes.store_u32_le_slice(mut bytes, target, pixel)
+                    }
+                    target += 4
+                }
+            }
+        }
+        start = next
+    }
 }
 
 pub fn read_textures(path: str) -> Option<TexturePack> needs { std.sys.Fs } {
     if path == "" { return .None }
-    let bytes = std.sys.Fs.read(path) catch { _ => return .None }
-    if bytes.len() < 8 + 8 * IMAGE_WORDS || std.bytes.load_u32_le(bytes, 0) != PACK_MARK { return .None }
-    let images: [TextureImage; 2] = [packed_image(bytes, 0)?, packed_image(bytes, 1)?]
-    .Some(TexturePack { bytes: move bytes, images })
+    let compressed = std.sys.Fs.read(path) catch { _ => return .None }
+    let data = std.compress.gzip.decompress(compressed, 16_777_216) catch { _ => return .None }
+    if data.len() < 16 || std.bytes.load_u32_le(data, 0) != 0x3254_5048 { return .None }
+    let side = std.bytes.load_u32_le(data, 4).to_u64()
+    let width = std.bytes.load_u32_le(data, 8).to_u64()
+    let height = std.bytes.load_u32_le(data, 12).to_u64()
+    if side == 0 || side > 1024 || height == 0 || width < height || width > 4096 { return .None }
+    let scans = TextureImage { format: .SignedBytes, width: side, height: side, layers: 7, levels: 64 - side.leading_zeros(), start: 0 }
+    let skies = TextureImage { format: .SharedExponent, width, height, layers: 2, levels: 64 - width.leading_zeros(), start: scans.size() }
+    let scan_size = scans.layer_size(0) * scans.layers
+    let sky_size = skies.layer_size(0) * skies.layers
+    if data.len() != 16 + scan_size + sky_size { return .None }
+    let bytes = Vec.filled<u8>(skies.start + skies.size(), 0)
+    bytes.copy_from_slice(0, data, 16, scan_size)
+    let pixel: u32 = 0
+    for i in 0..sky_size / 4 {
+        pixel = pixel.wrapping_add(std.bytes.load_u32_le(data, 16 + scan_size + 4 * i))
+        if pixel >> 27 > 20 { return .None }
+        std.bytes.store_u32_le_slice(mut bytes, skies.start + 4 * i, pixel)
+    }
+    build_levels(mut bytes, scans)
+    build_levels(mut bytes, skies)
+    .Some(TexturePack { bytes: move bytes, images: [scans, skies] })
 }
 
 pub fn asset_path(name: str) -> str needs { std.os.Libc, std.sys.Fs } {
