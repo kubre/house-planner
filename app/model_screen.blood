@@ -160,7 +160,7 @@ fn App.model_picture_view(app: App) -> PictureView {
     let picture = app.model_picture()
     let view = app.model_view
     let frame = app.model_frame()
-    let turning = !view.scope.is_outdoor() && app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Orbit(_)) && app.time < view.turned_at + PICTURE_DELAY
+    let turning = view.scope != .Street && app.drag is .Some(drag) && drag.moved && drag.hold is .Model(.Orbit(_)) && app.time < view.turned_at + PICTURE_DELAY
     if turning && view.scope == .Floors && app.light_picture.modelled is .Some(m) && m.model.picture == picture {
         frame.spacing = m.model.orbit_spacing(app.design.plan, view.orbit.tilt)
         if frame.spacing == 0.0 { turning = false }
@@ -319,8 +319,8 @@ fn App.model_key(mut app: App, key: window.Key) -> bool needs { window.Storage, 
     match key {
         .Escape if app.site_view.beside_model => app.close_site()
         .Escape | .Character('m') => app.show_plan()
-        .Left => app.act(.Model(.Turn { right: false }))
-        .Right => app.act(.Model(.Turn { right: true }))
+        .Left | .Character('q') => app.act(.Model(.Turn { right: false }))
+        .Right | .Character('e') => app.act(.Model(.Turn { right: true }))
         .Up => app.tilt_model(TILT_STEP)
         .Down => app.tilt_model(-TILT_STEP)
         .Character('i') => app.act(.Open(.Interiors))

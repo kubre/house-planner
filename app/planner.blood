@@ -115,7 +115,10 @@ fn App.receive(mut app: App, event: window.Event, mut w: window.Window) needs { 
             }
             app.key(key, command, shift, repeat)
         }
-        .KeyReleased { position } => app.hold_key(position, false)
+        .KeyReleased { position } => {
+            if app.screen is .Walk && app.walk_view.moving { app.keep_walking() }
+            app.hold_key(position, false)
+        }
         .FocusChanged(_) => {
             app.walk_view.keys.clear()
             app.space_held = false
@@ -239,7 +242,7 @@ fn Planner.take_event(mut p: Planner, event: window.Event, mut w: window.Window)
         return
     }
     if event is .Touched { phase: .Move, .. } && p.app.walk_view.moving { return }
-    if p.app.screen is .Walk && !p.app.walk_view.moving && starts_walk(event) && p.app.start_steering() { return }
+    if p.app.screen is .Walk && !p.app.walk_view.moving && starts_walk(event) { p.app.start_steering() }
     if event is .PointerPressed { .. } | .Touched { phase: .Down | .Move, .. } && p.app.waits_to_turn() && p.app.light_picture.shown.image.width > 0 { return }
     w.redraw()
 }
@@ -317,7 +320,12 @@ fn Planner.develop_current(mut p: Planner, event: window.Event, mut w: window.Wi
         else if p.app.screen is .Plan { TOUCH_PLAN_TURN }
         else if p.app.walk_view.moving || p.app.is_looking_around() { TOUCH_PICTURE_TURN }
         else { PICTURE_TURN }
+    let previous = p.app.light_picture.shown.view
+    let raster = p.app.light_picture.shown.display.raster
     let progress = p.app.light_picture.advance(budget, w.time)
+    if std.os.target() is .MacOs && progress.fresh && raster != p.app.light_picture.shown.display.raster {
+        w.crossfade = .Some(if raster && previous == p.app.light_picture.shown.view { 0.25 } else { 0.0 })
+    }
     if progress.fresh || p.app.light_picture.late != was_late { w.redraw() }
     if progress.fresh && p.app.walk_view.moving { return }
     if !progress.done || !p.app.samples.is_done() { w.wake_after(progress.pause.to_f64() / 1000.0) }

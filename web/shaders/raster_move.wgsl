@@ -59,9 +59,11 @@ fn ambientVisibility(at: vec2i, n: vec3f, deep: f32) -> f32 {
     let center = select(vec2f(0), vec2f(at) + 0.5 - e.offset, wide);
     let radius = clamp(0.14 * e.scale / select(1.0, deep, wide), 2.0, 14.0);
     let step = i32(round(radius * 0.55));
-    let sum = contactTap(at, vec2i(step, 0), center, deep, normal) + contactTap(at, vec2i(-step, 0), center, deep, normal)
-        + contactTap(at, vec2i(0, step), center, deep, normal) + contactTap(at, vec2i(0, -step), center, deep, normal);
-    return max(0.35, 1 - sum * 0.38);
+    let x = select(-step, step, normal.x > 0);
+    let y = select(-step, step, normal.y > 0);
+    let sum = contactTap(at, vec2i(x, 0), center, deep, normal) + contactTap(at, vec2i(0, y), center, deep, normal)
+        + contactTap(at, vec2i(-x, -y), center, deep, normal);
+    return max(0.35, 1 - sum * 0.46);
 }
 
 fn environment(d: vec3f, enclosed: bool, indirect: vec3f) -> vec3f {
@@ -95,8 +97,28 @@ fn travel(at: vec2u, deep: f32) -> f32 {
     return deep * length(vec3f((vec2f(at) + 0.5 - v.eye.offset) / v.eye.scale, 1));
 }
 
+@compute @workgroup_size(8, 8)
+fn meterMove(@builtin(global_invocation_id) id: vec3u) {
+    let at = id.xy * 16 + 8;
+    if (any(at >= v.eye.size)) { return; }
+    let mark = textureLoad(marks, at, 0).x;
+    if (mark == 0) { return; }
+    let skin = skinAt(tagOfMark(mark).x & faceMask);
+    let ray = sight(vec2f(at) + 0.5);
+    let n = select(skin.normal, -skin.normal, dot(skin.normal, ray.along) > 0);
+    let p = ray.start + ray.along * travel(at, viewDepth(vec2i(at)));
+    var room = skin.link & 0xfff;
+    if (room == nowhere && has(indoors)) { room = roomAt(p + n * 0.3, nowhere); }
+    var light = roomIrradiance(p, n, room);
+    let slope = dot(n, v.sun);
+    if (has(sunny) && slope > 0) { light += v.sunlight * (slope * inversePi * sunVisibility(p, n)); }
+    let value = luminance(light * desk.balance) * sqrt(0.34 * max(luminance(skin.tone), 0.03));
+    atomicAdd(&desk.levels[u32(clamp((log2(value + 1e-5) + 14) * 6, 0.0, 127.0))], 1);
+    atomicAdd(&desk.count, 1);
+}
+
 fn movingExposure() -> f32 {
-    let previous = number(v.desk, 139);
+    let previous = desk.exposure;
     let initial = select(1.0, 4.0, has(night) && !has(overhead));
     return select(initial, previous, previous > 0);
 }
@@ -111,12 +133,13 @@ fn rasterLight(at: vec2u, r: Ray, skin: Skin) -> vec3f {
     let p = sample.p;
     let n = m.normal;
     var room = skin.link & 0xfff;
-    if (room == nowhere && has(indoors)) { room = roomAt(p + sample.geometric * 0.3, nowhere); }
+    if (room == nowhere && has(indoors)) { room = roomAt(p + sample.geometric * 0.3, t.room); }
+    let inside = room != nowhere && roomRow(room).enclosed != 0;
     var dim = 1.0;
-    if (has(indoors) && (room == nowhere || roomRow(room).enclosed == 0) && !withinHome(p, 0.9)) { dim = outdoors; }
+    if (has(indoors) && !inside && !withinHome(p, 0.9)) { dim = outdoors; }
     if (skin.paint >> 24 == Lamp) { return m.glow * dim * desk.balance; }
 
-    let enclosed = room != nowhere && roomRow(room).enclosed != 0 && has(ceilings);
+    let enclosed = inside && has(ceilings);
     let reflected = reflect(r.along, n);
     var visibility = 1.0;
     if (!has(fan) || deep < hazeStart) { visibility = ambientVisibility(vec2i(at), sample.geometric, deep); }
@@ -145,11 +168,6 @@ fn rasterLight(at: vec2u, r: Ray, skin: Skin) -> vec3f {
         light += beam * desk.balance * response;
     }
     if (has(fan) && distance > hazeStart) { light = mix(hazeColour(), light, exp(hazeRate * (hazeStart - distance))); }
-    if (has(fan) && all((at & vec2u(15)) == vec2u(8))) {
-        let value = luminance(light) * dim * sqrt(0.34 / max(luminance(m.colour), 0.03));
-        atomicAdd(&desk.movingLevel, u32(clamp(log2(value + 1e-5) + 14, 0.0, 21.0) * 256));
-        atomicAdd(&desk.movingCount, 1);
-    }
     return light * dim;
 }
 
@@ -165,18 +183,13 @@ fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
     let at = id.xy;
     if (any(at >= t.threads)) { return; }
     let i = at.y * t.threads.x + at.x;
-    let exposure = movingExposure();
-    if (i == 0 && has(fan)) {
-        let count = word(v.desk, 142);
-        if (count > 0) {
-            let mean = exp2(f32(word(v.desk, 141)) / (256 * f32(count)) - 14);
-            let goal = t.meter * select(1.0, 0.97, has(indoors)) / (mean + 1e-4);
-            desk.exposure = mix(exposure, clamp(goal, exposure * 0.5, exposure * 2), 0.35);
-        }
-    }
-    let r = sight(vec2f(at) + 0.5);
     let mark = textureLoad(marks, at, 0).x;
     let pane = textureLoad(panes, at, 0).x;
+    if (mark == 0 && pane == 0 && !has(fan) && (v.rooms != 0 || !has(sunny))) {
+        put(t.to, i, 0);
+        return;
+    }
+    let r = sight(vec2f(at) + 0.5);
     var light = vec3f(0);
     if (mark != 0) {
         let face = tagOfMark(mark).x & faceMask;
@@ -200,7 +213,7 @@ fn rasterMove(@builtin(global_invocation_id) id: vec3u) {
         put(t.to, i, u32(shade * 255 + 0.5) << 24);
         return;
     }
-    put(t.to, i, rasterInk(throughPane(light, pane, r), exposure, at));
+    put(t.to, i, rasterInk(throughPane(light, pane, r), movingExposure(), at));
 }
 
 fn throughPane(light: vec3f, pane: u32, r: Ray) -> vec3f {

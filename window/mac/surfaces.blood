@@ -48,7 +48,7 @@ fn Screen.free_surface(mut s: Screen, width: i32, height: i32) -> Option<u64> ne
     .Some(s.surfaces.len() - 1)
 }
 
-fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64) needs { Cocoa } {
+fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64, crossfade: Option<f64>) needs { Cocoa } {
     s.surfaces[slot].stale = Area {}
     if area.is_empty() { return }
     s.front = .Some(slot)
@@ -56,6 +56,15 @@ fn Screen.show_surface(mut s: Screen, slot: u64, area: Area, scale: f64) needs {
     Cocoa.ask(transaction, c"begin")
     Cocoa.tell(transaction, c"setDisableActions:", 1)
     Cocoa.send_number(s.layer, Cocoa.selector(c"setContentsScale:"), scale)
+    if crossfade is .Some(duration) {
+        let key = Cocoa.text("transition")
+        if duration > 0.0 {
+            let transition = Cocoa.ask(Cocoa.class(c"CATransition"), c"animation")
+            Cocoa.tell(transition, c"setType:", Cocoa.text("fade"))
+            Cocoa.send_number(transition, Cocoa.selector(c"setDuration:"), duration)
+            Cocoa.tell_two(s.layer, c"addAnimation:forKey:", transition, key)
+        } else { Cocoa.tell(s.layer, c"removeAnimationForKey:", key) }
+    }
     Cocoa.tell(s.layer, c"setContents:", s.surfaces[slot].handle)
     let _ = Cocoa.ask(transaction, c"commit")
 }

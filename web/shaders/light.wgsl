@@ -82,15 +82,22 @@ fn roomIrradiance(p: vec3f, n: vec3f, room: u32) -> vec3f {
     let mainSide = axis + u32(n[axis >> 1] < 0);
     let square = n * n;
     let side = select(vec3u(1, 3, 5), vec3u(0, 2, 4), n > vec3f(0));
+    let stride = vec3u(1, g.wide, g.wide * g.deep);
+    let first = select(select(2u, 1u, part.y >= part.z), 0u, part.x >= max(part.y, part.z));
+    let lastAxis = select(select(2u, 1u, part.y < part.z), 0u, part.x < min(part.y, part.z));
+    let end = base + stride.x + stride.y + stride.z;
+    let corners = vec4u(base, base + stride[first], end - stride[lastAxis], end);
+    let high = part[first];
+    let middle = part[3 - first - lastAxis];
+    let low = part[lastAxis];
+    let weights = vec4f(1 - high, high - middle, middle - low, low);
     var sum = vec3f(0);
-    for (var i = 0u; i < 8; i++) {
-        let k = base + ((i >> 2) * g.deep + ((i >> 1) & 1)) * g.wide + (i & 1);
-        let share = select(1 - part, part, cornerOf(i));
-        let weight = share.x * share.y * share.z;
+    for (var i = 0u; i < 4; i++) {
+        let k = corners[i];
         if (most3(square) > 0.999) {
-            sum += filteredLight(k, mainSide) * weight;
+            sum += filteredLight(k, mainSide) * weights[i];
         } else {
-            sum += (filteredLight(k, side.x) * square.x + filteredLight(k, side.y) * square.y + filteredLight(k, side.z) * square.z) * weight;
+            sum += (filteredLight(k, side.x) * square.x + filteredLight(k, side.y) * square.y + filteredLight(k, side.z) * square.z) * weights[i];
         }
     }
     return sum;

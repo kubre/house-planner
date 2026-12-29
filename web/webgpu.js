@@ -294,11 +294,11 @@ const startGraphics = (device, buffer, wake) => {
     const canvas = document.getElementById('gpu'), context = device && canvas.getContext('webgpu')
     if (!context) return {calls: Object.fromEntries(gpuCalls.map(name => ['gpu_' + name, () => 0]))}
     const possible = 1, ready = 2, complete = 4, textured = 8
-    const viewSlot = 768, taskSlot = 256, deskSize = 576, deskWord = 118, tableWords = [...Array(28).keys(), 29, 30].map(k => 80 + 2 * k), taskWords = [8, 10], structureWord = 148, deskGroups = 532, deskBalance = 544, deskMeter = 564, header = 512, mostStamps = 62
-    const names = ['bake', 'expose', 'exposeLive', 'findEdges', 'countEdges', 'refineEdges', 'gatherLight', 'settle', 'smoothLight', 'keep', 'sampleLight', 'sampleLight', 'balanceLight', 'sortLight', 'exposeLight', 'compose', 'compose', 'findGlow', 'blurGlow', 'develop', 'resolve', 'findContact', 'findHaze', 'blurHaze', 'drawDust', 'findFocus', 'blurFocus', 'average', 'rasterMove', 'filterProbes', 'reflectMove']
-    const rays = new Set([0, 1, 2, 5, 6, 22, 24, 28, 29, 30]), live = new Set([2, 5, 6, 11, 16]), still = new Set([1, 7, 10, 15])
+    const viewSlot = 768, taskSlot = 256, deskSize = 576, deskWord = 118, tableWords = [...Array(28).keys(), 29, 30].map(k => 80 + 2 * k), taskWords = [8, 10], structureWord = 148, deskGroups = 532, deskBalance = 544, header = 512, mostStamps = 62
+    const names = ['bake', 'expose', 'exposeLive', 'findEdges', 'countEdges', 'refineEdges', 'gatherLight', 'settle', 'smoothLight', 'keep', 'sampleLight', 'sampleLight', 'balanceLight', 'sortLight', 'exposeLight', 'compose', 'compose', 'findGlow', 'blurGlow', 'develop', 'resolve', 'findContact', 'findHaze', 'blurHaze', 'drawDust', 'findFocus', 'blurFocus', 'average', 'rasterMove', 'filterProbes', 'meterMove', 'reflectMove']
+    const rays = new Set([0, 1, 2, 5, 6, 22, 24, 28, 29, 30, 31]), live = new Set([2, 5, 6, 11, 16]), still = new Set([1, 7, 10, 15])
     const lines = new Set([0, 4, 5, 10, 11, 12, 13, 14, 24, 25, 29]), strips = new Set([15, 16, 19, 20, 27])
-    const exposeLive = 2, rasterMove = 28, reflectMove = 30, develop = 19, average = 27, flagsWord = 27, overhead = 16
+    const exposeLive = 2, rasterMove = 28, reflectMove = 31, develop = 19, average = 27, flagsWord = 27, overhead = 16
     const {queue} = device
     const format = navigator.gpu.getPreferredCanvasFormat()
     context.configure({device, format, alphaMode: 'opaque'})
@@ -347,6 +347,7 @@ const startGraphics = (device, buffer, wake) => {
     const pipelines = [], drawings = [], movingDrawings = []
     const compile = async kernel => {
         const module = modules[rays.has(kernel) ? 'rays' : 'film'], constants = {live: live.has(kernel), marked: kernel === 2}
+        if (rays.has(kernel)) constants.movingSurface = kernel === rasterMove || kernel === reflectMove
         pipelines[kernel] = await device.createComputePipelineAsync({label: names[kernel], layout: computeLayouts, compute: {module, entryPoint: names[kernel], constants}})
     }
     const compileDrawing = async (index, movingView = false) => {
@@ -530,8 +531,7 @@ const startGraphics = (device, buffer, wake) => {
         else if (!marks) reserveMarks(1, 1)
         upload(work)
         const {compute, drawing} = groupsOf(), encoder = device.createCommandEncoder(), address = work.view[deskWord], deskPlace = memory.place(address)
-        encoder.copyBufferToBuffer(memory.buffer, deskPlace, desk, 0, deskMeter)
-        encoder.clearBuffer(desk, deskMeter)
+        encoder.copyBufferToBuffer(memory.buffer, deskPlace, desk, 0, deskSize)
         let pass, used = 0
         const timed = () => {
             if (work.live || !stamps || used === mostStamps) return {}
@@ -586,6 +586,10 @@ const startGraphics = (device, buffer, wake) => {
             }
         }
         finish()
+        if (work.steps.length === 2 && work.steps[1].kernel === rasterMove && !work.picture) {
+            queue.submit([encoder.finish()])
+            return null
+        }
         encoder.copyBufferToBuffer(desk, 0, memory.buffer, deskPlace, deskSize)
         const picture = work.picture, prefix = used ? header : 16
         const size = prefix + (picture?.size ?? 0), staging = stagingOf(size)
@@ -619,7 +623,12 @@ const startGraphics = (device, buffer, wake) => {
         if (!state || !built || !flights.has(work.id)) flight.seconds = -2
         else {
             const started = performance.now()
-            receive(flight, encode(work), started)
+            const readback = encode(work)
+            if (readback) receive(flight, readback, started)
+            else {
+                flight.seconds = 0
+                queueMicrotask(wake)
+            }
         }
         work.released.forEach(free)
     }

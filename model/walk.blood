@@ -12,10 +12,10 @@ pub enum WalkRefusal {
 @derive(Copy, Eq)
 pub enum Viewpoint { Eyes, Person }
 
-const EASE: f64 = 0.07
-const WALK_PACE: f64 = 4.7
+const EASE: f64 = 0.025
+const WALK_PACE: f64 = 6.4
 const STEP_TIME: f64 = 0.31
-const LEVEL_EASE: f64 = 0.09
+const LEVEL_EASE: f64 = 0.04
 const TURN_EASE: f64 = 0.12
 
 @derive(Copy)

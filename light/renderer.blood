@@ -230,6 +230,7 @@ pub fn Renderer.exchange_picture(mut r: Renderer, mut held: Picture, mut display
         display.raster = r.chip.fast_move && r.chip.averaged == 0
         display.count = held.width * held.height
     } else {
+        display.raster = false
         display.count = 0
         std.mem.swap(mut r.front, mut held)
     }

@@ -50,7 +50,7 @@ struct Desk {
     float exposure, focus, spare[3];
 };
 struct Pass { uint2 points[4]; float2 shift; uint tick, spare; };
-struct Task { uint count, step, first, spare; float change, strength, target, unlit; device half4 *from, *to; };
+struct Task { uint count, step, first, room; float change, strength, target, unlit; device half4 *from, *to; };
 struct View {
     Eye eye, past;
     packed_float3 sun; uint flags;
@@ -846,8 +846,12 @@ inline float4 scannedAt(constant View &v, Scan k, Placing at, float3 n, float3 v
 
 inline float banded(float rough, float usual) { return usual < 0.105 ? clamp(rough, 0.04, 0.1) : usual <= 0.4 ? clamp(rough, 0.11, 0.395) : clamp(rough, 0.405, 1.0); }
 
-inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3 view, float footprint, float spread) {
+template<bool movingView> inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3 view, float footprint, float spread) {
     uint finish = skin.paint >> 24, direction = finish >= 64u ? finish : 0u;
+    if (movingView && (finish == Plain || (finish == Plaster && (!(v.flags & sunny) || dot(n, float3(v.sun)) <= 0)))) {
+        float2 gloss = glossOf(finish);
+        return {n, n, float3(skin.flat), 0, gloss.y, gloss.x, 1, spread, MatteBody, false};
+    }
     uint f = finish;
     if (direction != 0u) f = (direction >= 128u ? direction >= 192u : direction >= 96u) ? Varnish : Timber;
     uint pattern = baseOf(f), room = skin.link & 0xfff;
@@ -859,7 +863,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
     float width = pattern == Oak || pattern == Timber || pattern == Slat ? grainWidth(pattern, n, view, v.flags & detailed ? footprint * 0.5 : footprint, direction) : footprint;
     float4 reach = (v.flags & detailed) || !isRaised(pattern, true) ? float4(footprint) : reachOf(n, view, footprint);
     float polish = 1;
-    if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
+    if (!movingView && hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         float2 corner = room == nowhere ? 0 : floorCorner(v.roomRows[room]);
         int change = int(variation(pattern, point, room != nowhere, corner, v.flags & detailed ? float4(1e-5) : reach, width, real) * min(0.05 / footprint, 1.0));
         if (pattern == Marble || pattern == Porcelain) polish = 1 + 0.012 * change;
@@ -876,7 +880,7 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
         float joint = max(groove(u, 0.01, 0.01 + blur * 0.4), groove(row, 0.026, 0.01 + blur));
         s.colour = mix(s.colour, float3(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    Raised r = raisedAt(v, f == Varnish ? Varnish : pattern, point, n, room, footprint, reach, width, direction, real);
+    Raised r = movingView ? Raised{n, n, 1, 0, false} : raisedAt(v, f == Varnish ? Varnish : pattern, point, n, room, footprint, reach, width, direction, real);
     s.normal = r.normal;
     s.plain = r.plain;
     s.hollow = r.hollow;
@@ -887,9 +891,15 @@ inline Surface surfaceOf(constant View &v, Skin skin, float3 p, float3 n, float3
         Basis b = basis(n);
         bool floored = room != nowhere && n.z > 0.9 && p.z < v.roomRows[room].base + 0.1;
         Placing at = placed(f, p, b.across, b.up, n, direction, floored, floored ? floorCorner(v.roomRows[room]) : float2(0));
-        grain = scannedAt(v, scan, at, n, view, v.flags & detailed ? footprint * 0.5 : footprint);
+        float fine = v.flags & detailed ? footprint * 0.5 : footprint;
+        if (movingView) {
+            constexpr sampler movingScan(address::repeat, filter::linear, mip_filter::linear);
+            float2 scale = float2(v.scans.get_width(), v.scans.get_height()) / scan.size;
+            float mip = log2(max(scale.x, scale.y) * fine * rsqrt(max(dot(n, view), 0.05)));
+            grain = v.scans.sample(movingScan, at.at / scan.size, uint(scan.layer), level(mip));
+        } else grain = scannedAt(v, scan, at, n, view, fine);
         float2 lean = scan.lean * float2(dot(grain.xy, at.across), dot(grain.xy, at.up));
-        if (scan.layer == 2) {
+        if (!movingView && scan.layer == 2) {
             float share;
             Placing other = crossed(p, b.across, b.up, n, share);
             if (share > 0) {
@@ -1718,6 +1728,28 @@ inline bool isRasterized(World w, uint2 pixel, Ray r, uint skip, thread Hit &hit
     return true;
 }
 
+template<bool movingView> inline Surface materialAt(constant View &v, Skin skin, thread float3 &p, thread float3 &geometric, float3 view, float footprint) {
+    uint finish = skin.paint >> 24, shape = skin.link >> 12;
+    float3 round = geometric;
+    float spread = 0;
+    if (shape != 0xfffff && finish != Leaf) {
+        Rounding c = v.curves[shape & ~bentBit];
+        bool bends = shape & bentBit;
+        float width = footprint / max(dot(geometric, view), 0.25);
+        Rounded found = bends ? bent(c, p, geometric) : curved(c, p, geometric);
+        p = found.place;
+        round = found.normal;
+        spread = found.spread * width * width;
+        if (bends) geometric = turnedTo(view, round, geometric);
+    }
+    Surface m = surfaceOf<movingView>(v, skin, p, round, view, footprint, spread);
+    if (m.body != LeafBody) {
+        m.normal = turnedTo(view, m.normal, geometric);
+        m.plain = turnedTo(view, m.plain, geometric);
+    }
+    return m;
+}
+
 template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, float2 shift) {
     constant View &v = w.v;
     Ray r = sight(v, float2(pixel) + shift);
@@ -1733,24 +1765,9 @@ template<bool live> void look(World w, Moment s, thread Pixel &x, uint2 pixel, f
         Skin skin = v.skins[hit.face];
         float3 p = r.from + r.along * hit.distance, view = -r.along, geometric = skin.normal;
         if (dot(geometric, r.along) > 0) geometric = -geometric;
-        uint finish = skin.paint >> 24, shape = skin.link >> 12;
-        float3 round = geometric;
-        float footprint = (v.flags & fan ? travelled : 1) / v.eye.scale * (live ? max(v.by, 0.65) : 1.0), spread = 0;
-        if (shape != 0xfffff && finish != Leaf) {
-            Rounding c = v.curves[shape & ~bentBit];
-            bool bends = shape & bentBit;
-            float width = footprint / max(dot(geometric, view), 0.25);
-            Rounded found = bends ? bent(c, p, geometric) : curved(c, p, geometric);
-            p = found.place;
-            round = found.normal;
-            spread = found.spread * width * width;
-            if (bends) geometric = turnedTo(view, round, geometric);
-        }
-        Surface m = surfaceOf(v, skin, p, round, view, footprint, spread);
-        if (m.body != LeafBody) {
-            m.normal = turnedTo(view, m.normal, geometric);
-            m.plain = turnedTo(view, m.plain, geometric);
-        }
+        uint finish = skin.paint >> 24;
+        float footprint = (v.flags & fan ? travelled : 1) / v.eye.scale * (live ? max(v.by, 0.65) : 1.0);
+        Surface m = materialAt<false>(v, skin, p, geometric, view, footprint);
         if ((v.flags & fan) && travelled > hazeStart) {
             float clear = exp(hazeRate * (hazeStart - travelled));
             x.open.xyz += through * hazeColour(v) * ((1 - clear) * (v.flags & indoors ? outdoors : 1));
@@ -1841,23 +1858,31 @@ inline float3 grown(constant View &v, float3 own, float3 next, float3 last) {
     return abs(change) < 0.5 * before ? float3(own.xy * before + shift, 1) / (before + change) : own;
 }
 
-template<bool filtered> [[vertex]] Placed placeCorner(constant View &v [[buffer(0)]], uint index [[vertex_id]], uint part [[instance_id]]) {
+template<bool filtered, bool movingView, bool pane> [[vertex]] Placed placeCorner(constant View &v [[buffer(0)]], uint index [[vertex_id]], uint part [[instance_id]]) {
     uint triangle = index / 3, first = triangle * 3;
     uint mark = (triangle + 1) | (part ? movingMark : 0);
-    if (filtered && ((part ? v.movingTags : v.tags)[triangle].x & canopyFace)) return {float4(0, 0, -1, 1), mark};
+    uint2 tag = (part ? v.movingTags : v.tags)[triangle];
+    if (filtered && ((tag.x & canopyFace) || (movingView && pane != bool(tag.x & clearFaces)))) return {float4(0, 0, -1, 1), mark};
     device const float4 *list = part ? v.movingCorners : v.corners;
     bool wide = v.flags & fan;
     float3 own = seen(v, list[index].xyz);
-    if (!wide || own.z > nearPlane) own = grown(v, own, seen(v, list[first + (index + 1) % 3].xyz), seen(v, list[first + (index + 2) % 3].xyz));
+    if (!movingView && (!wide || own.z > nearPlane)) own = grown(v, own, seen(v, list[first + (index + 1) % 3].xyz), seen(v, list[first + (index + 2) % 3].xyz));
     float2 size = float2(v.eye.size), middle = v.eye.offset + 0.5 - v.jitter;
     float lift = part ? sharedPlane : 0;
+    if (movingView && (tag.y & covered)) lift -= sharedPlane;
     float4 place = wide ? float4(2 * (own.xy * v.eye.scale + middle * own.z) / size - own.z, nearPlane * (1 + lift / max(own.z, nearPlane)), own.z)
         : float4(2 * (own.xy * v.eye.scale + middle) / size - 1, 1 - (own.z - lift) / farthest, 1);
     place.y = -place.y;
     return {place, mark};
 }
-template [[host_name("placeCorner")]] [[vertex]] Placed placeCorner<false>(constant View &, uint, uint);
-template [[host_name("placeFilteredCorner")]] [[vertex]] Placed placeCorner<true>(constant View &, uint, uint);
+template [[host_name("placeCorner")]] [[vertex]] Placed placeCorner<false, false, false>(constant View &, uint, uint);
+template [[host_name("placeFilteredCorner")]] [[vertex]] Placed placeCorner<true, false, false>(constant View &, uint, uint);
+template [[host_name("placeMoving")]] [[vertex]] Placed placeCorner<false, true, false>(constant View &, uint, uint);
+template [[host_name("placeMovingFiltered")]] [[vertex]] Placed placeCorner<true, true, false>(constant View &, uint, uint);
+template [[host_name("placePane")]] [[vertex]] Placed placeCorner<true, true, true>(constant View &, uint, uint);
+
+struct Pane { uint mark [[color(1)]]; };
+[[fragment]] Pane coverPane(Placed in [[stage_in]]) { return {in.mark}; }
 
 [[fragment]] uint cover(Placed in [[stage_in]]) { return in.mark; }
 
@@ -2615,6 +2640,11 @@ inline float dither(uint2 at) {
     return (float(grain & 1023) - 511.5) / 1023;
 }
 
+inline float3 developedInk(constant Task &t, float3 light, uint2 at) {
+    float3 c = graded(t, saturate(toned(light)));
+    return 255 * select(1.055 * powr(c, 1 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308) + dither(at);
+}
+
 constant float localContrast = 0.16, sharpening = 1.05;
 
 [[kernel]] void develop(SCENE, uint2 at [[thread_position_in_grid]]) {
@@ -2630,8 +2660,7 @@ constant float localContrast = 0.16, sharpening = 1.05;
     if (v.flags & fan) {
         line.xyz *= exp2(clamp(log2(max(luminance(line.xyz), 0.01)) - glow.w, -3.0, 1.0) * localContrast);
     }
-    float3 c = graded(t, saturate(toned(line.xyz + glow.xyz * 0.14)));
-    float3 ink = 255 * select(1.055 * powr(c, 1 / 2.4) - 0.055, 12.92 * c, c <= 0.0031308) + dither(at);
+    float3 ink = developedInk(t, line.xyz + glow.xyz * 0.14, at);
     float cover = line.w, most = cover == 1 ? 255 : (cover + (1 - cover) * (v.flags & overhead ? 0.4 : 0.62) * (1 - float(v.veils[i]))) * 255 + 0.5;
     uint3 seen = uint3(clamp(ink * cover + 0.5, 0, most));
     uint mode = t.first & 255u;
@@ -2926,5 +2955,289 @@ inline void walkPixel(constant View &v, constant Task &t, uint2 at, uint2 size, 
     v.fresh[2 * o + 1] = uint(c.z * 65535 + 0.5) | uint(c.w * 255 + 0.5) << 16 | uint(min((weight + trust) * 16 + 0.5, 255.0)) << 24;
     c = saturate(joinedAgain(crisp));
     ((device uint *)t.to)[o] = pack_float_to_unorm4x8(float4(min(c.xyz + dither(at) / 255, c.w), c.w));
+}
+
+struct MovingView { View v; packed_float4 across, up, depth; float texel; };
+
+inline float3 sunPosition(constant MovingView &m, float3 p) {
+    float4 point = float4(p, 1);
+    return float3(dot(point, float4(m.across)), dot(point, float4(m.up)), dot(point, float4(m.depth)));
+}
+
+[[vertex]] float4 shadowCorner(constant MovingView &m [[buffer(0)]], uint index [[vertex_id]], uint part [[instance_id]]) {
+    constant View &v = m.v;
+    if (index / 3 >= (part ? v.movingPlain : v.plain)) {
+        uint skip = clearFaces | shaftFace | leafFace | ((v.flags & overhead) || !(v.flags & ceilings) ? canopyFace : 0);
+        if ((part ? v.movingTags : v.tags)[index / 3].x & skip) return float4(0, 0, -1, 1);
+    }
+    return float4(sunPosition(m, (part ? v.movingCorners : v.corners)[index].xyz), 1);
+}
+
+inline float sunVisibility(constant MovingView &m, depth2d<float> shadow, float3 p, float3 n) {
+    constexpr sampler compare(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+    float bias = m.texel * (0.25 + 1.25 * (1 - saturate(dot(n, float3(m.v.sun)))));
+    float3 q = sunPosition(m, p + n * bias);
+    if (any(abs(q.xy) > 1) || q.z < 0 || q.z > 1) return 1;
+    return shadow.sample_compare(compare, q.xy * float2(0.5, -0.5) + 0.5, q.z);
+}
+
+[[kernel]] void filterProbes(SCENE, uint index [[thread_position_in_grid]]) {
+    uint grid = 0;
+    while (grid + 1 < v.grids && index >= v.gridRows[grid + 1].first) ++grid;
+    Grid g = v.gridRows[grid];
+    uint i = index - g.first;
+    int3 cell = int3(i % g.wide, i / g.wide % g.deep, i / (g.wide * g.deep));
+    float3 light[6] = {};
+    float total = 0;
+    for (int j = 0; j < 27; ++j) {
+        int3 delta = int3(j % 3, j / 3 % 3, j / 9) - 1;
+        int3 c = cell + delta;
+        if (any(c < 0) || any(c >= int3(g.wide, g.deep, g.high))) continue;
+        device const Probe &probe = v.probes[g.first + (c.z * g.deep + c.y) * g.wide + c.x];
+        float weight = float(probe.weight) / (1 + dot(float3(delta), float3(delta)));
+        for (uint side = 0; side < 6; ++side) light[side] += float3(probe.light[side]) * weight;
+        total += weight;
+    }
+    for (uint side = 0; side < 6; ++side) t.to[6 * index + side] = half4(half3(light[side] / total), 0);
+}
+
+inline float3 roomIrradiance(constant View &v, constant Task &t, float3 p, float3 n, uint room) {
+    Grid g = v.gridRows[room == nowhere ? 0 : room + 1];
+    float3 last = float3(g.wide - 1, g.deep - 1, g.high - 1);
+    float3 at = clamp((p + n * 0.35 - float3(g.start)) / float3(g.step), 0, last);
+    float3 cell = min(floor(at), last - 1), part = at - cell, square = n * n;
+    uint base = g.first + (uint(cell.z) * g.deep + uint(cell.y)) * g.wide + uint(cell.x);
+    uint3 side = uint3(n.x > 0 ? 0 : 1, n.y > 0 ? 2 : 3, n.z > 0 ? 4 : 5);
+    uint main = square.x > 0.999 ? side.x : square.y > 0.999 ? side.y : side.z;
+    uint3 stride = uint3(1, g.wide, g.wide * g.deep);
+    uint first = part.x >= max(part.y, part.z) ? 0 : part.y >= part.z ? 1 : 2;
+    uint lastAxis = part.x < min(part.y, part.z) ? 0 : part.y < part.z ? 1 : 2;
+    uint end = base + stride.x + stride.y + stride.z;
+    uint4 corners = uint4(base, base + stride[first], end - stride[lastAxis], end);
+    float high = part[first], middle = part[3 - first - lastAxis], low = part[lastAxis];
+    float4 weights = float4(1 - high, high - middle, middle - low, low);
+    float3 sum = 0;
+    for (uint i = 0; i < 4; ++i) {
+        device const half4 *light = t.from + 6 * corners[i];
+        float3 value = max3(square.x, square.y, square.z) > 0.999 ? float3(light[main].xyz)
+            : float3(light[side.x].xyz) * square.x + float3(light[side.y].xyz) * square.y + float3(light[side.z].xyz) * square.z;
+        sum += value * weights[i];
+    }
+    return sum;
+}
+
+inline float viewDepth(depth2d<float, access::read> depths, uint2 at, bool wide) {
+    float d = depths.read(at);
+    return wide ? nearPlane / max(d, 1e-8) : (1 - d) * farthest;
+}
+
+[[kernel]] void meterMove(constant MovingView &m [[buffer(0)]], constant Task &t [[buffer(1)]], texture2d<uint, access::read> marks [[texture(0)]],
+    depth2d<float, access::read> depths [[texture(2)]], depth2d<float> shadow [[texture(3)]], uint2 id [[thread_position_in_grid]]) {
+    constant View &v = m.v;
+    uint2 at = id * 16 + 8;
+    if (any(at >= v.eye.size)) return;
+    uint mark = marks.read(at).x;
+    if (!mark) return;
+    Skin skin = v.skins[tagOf(v, mark).x & faceMask];
+    Ray r = sight(v, float2(at) + 0.5);
+    float3 n = skin.normal;
+    if (dot(n, r.along) > 0) n = -n;
+    float deep = viewDepth(depths, at, v.flags & fan);
+    float distance = v.flags & fan ? deep * length(float3((float2(at) + 0.5 - v.eye.offset) / v.eye.scale, 1)) : deep;
+    float3 p = r.from + r.along * distance;
+    uint room = skin.link & 0xfff;
+    if (room == nowhere && (v.flags & indoors)) room = roomAt(v, p + n * 0.3, nowhere);
+    float3 light = roomIrradiance(v, t, p, n, room);
+    float slope = dot(n, float3(v.sun));
+    if ((v.flags & sunny) && slope > 0) light += float3(v.sunlight) * (slope * inversePi * sunVisibility(m, shadow, p, n));
+    float value = luminance(light * float3(v.desk->balance)) * sqrt(0.34 * max(luminance(skin.flat), 0.03));
+    atomic_fetch_add_explicit(&v.desk->levels[uint(clamp((log2(value + 1e-5) + 14) * 6, 0.0, 127.0))], 1, memory_order_relaxed);
+    atomic_fetch_add_explicit(&v.desk->count, 1, memory_order_relaxed);
+}
+
+inline float ambientVisibility(constant View &v, depth2d<float, access::read> depths, uint2 at, float3 n, float deep) {
+    constant Eye &e = v.eye;
+    bool wide = v.flags & fan;
+    float side = wide ? n.y : -n.y, along = e.sine * n.x - e.cosine * side;
+    float3 normal = float3(e.cosine * n.x + e.sine * side, e.rise * along - e.run * n.z, (wide ? 1 : -1) * (e.run * along + e.rise * n.z));
+    float2 center = wide ? float2(at) + 0.5 - e.offset : float2(0);
+    int step = int(round(clamp(0.14 * e.scale / (wide ? deep : 1), 2.0, 14.0) * 0.55));
+    int x = normal.x > 0 ? step : -step, y = normal.y > 0 ? step : -step;
+    float sum = 0;
+    for (int i = 0; i < 3; ++i) {
+        int2 delta = i == 0 ? int2(x, 0) : i == 1 ? int2(0, y) : int2(-x, -y);
+        uint2 tap = uint2(int2(at) + delta);
+        if (any(tap >= e.size)) continue;
+        float other = viewDepth(depths, tap, wide), dz = other - deep;
+        float3 d = float3((float2(delta) * (wide ? other : 1) + center * dz) / e.scale, dz);
+        float square = dot(d, d);
+        sum += max(dot(normal, d) * rsqrt(max(square, 1e-8)) - 0.06, 0.0) * saturate(1 - square * 3);
+    }
+    return max(0.35, 1 - sum * 0.46);
+}
+
+inline float3 reflectedLight(World w, constant MovingView &m, constant Task &t, depth2d<float> shadow, float3 start, float3 direction, bool mirror, float distance) {
+    constant View &v = w.v;
+    Hit hit = nearest(w, start, direction, 400, canopyFace | clearFaces | shaftFace);
+    if (hit.face == nothing) return reflectedSky(v, direction);
+    Skin skin = v.skins[hit.face];
+    uint finish = skin.paint >> 24;
+    if (finish == Lamp) return linear(skin.paint) * float3(2.6, 2.1, 1.5);
+    float3 p = start + direction * hit.distance, n = skin.normal;
+    if (dot(n, direction) > 0) n = -n;
+    uint room = skin.link & 0xfff;
+    if (room == nowhere && (v.flags & indoors)) room = roomAt(v, p + n * 0.3, nowhere);
+    float3 light = roomIrradiance(v, t, p, n, room) * (mirror ? 1 : bounceShare);
+    float slope = dot(n, float3(v.sun));
+    if ((v.flags & sunny) && slope > 0) light += float3(v.sunlight) * (slope * inversePi * sunVisibility(m, shadow, p, n));
+    if (!mirror) return nightGlow(v, finish) + float3(skin.flat) * light;
+    float footprint = (v.flags & fan ? distance + hit.distance : 1) / v.eye.scale;
+    Surface s = materialAt<true>(v, skin, p, n, -direction, footprint);
+    return s.glow + s.colour * s.hollow * light;
+}
+
+inline float3 rasterLight(World w, constant MovingView &m, constant Task &t, depth2d<float> shadow, depth2d<float, access::read> depths, uint2 at, Ray r, Skin skin) {
+    constant View &v = w.v;
+    bool wide = v.flags & fan;
+    float deep = viewDepth(depths, at, wide);
+    float distance = wide ? deep * length(float3((float2(at) + 0.5 - v.eye.offset) / v.eye.scale, 1)) : deep;
+    float3 p = r.from + r.along * distance, view = -r.along, geometric = skin.normal, balance = v.desk->balance;
+    if (dot(geometric, view) < 0) geometric = -geometric;
+    uint finish = skin.paint >> 24, room = skin.link & 0xfff;
+    if (finish == Mirror || finish == Glazed) {
+        float3 reflection = reflectedLight(w, m, t, shadow, nudge(p, geometric), reflect(r.along, geometric), finish == Mirror, distance);
+        if (finish == Mirror) return balance * reflection * float3(0.86, 0.88, 0.88);
+        float fraction = fresnel(glossOf(Glazed).x, 1, dot(geometric, view));
+        return balance * mix(float3(skin.flat) * roomIrradiance(v, t, p, geometric, room), reflection, fraction);
+    }
+    Surface s = materialAt<true>(v, skin, p, geometric, view, (wide ? distance : 1) / v.eye.scale);
+    if (room == nowhere && (v.flags & indoors)) room = roomAt(v, p + geometric * 0.3, t.room);
+    bool enclosed = room != nowhere && v.roomRows[room].enclosed;
+    float dim = (v.flags & indoors) && !enclosed && !withinHome(v, p, 0.9) ? outdoors : 1;
+    if (finish == Lamp) return s.glow * dim * balance;
+    float visibility = !wide || deep < hazeStart ? ambientVisibility(v, depths, at, geometric, deep) : 1;
+    float3 indirect = roomIrradiance(v, t, p, s.plain, room) * (wide && (v.flags & indoors) ? 0.92 : 1.0);
+    float3 n = s.normal, sun = v.sun;
+    float facing = saturate(dot(n, view));
+    bool metal = s.body == MetalBody;
+    float shine = metal ? 0.9 : s.shine;
+    float fraction = shine > 0 ? fresnel(shine, max(shine, (1 - s.rough) * (1 - s.rough)), facing) : 0;
+    float3 tint = metal ? s.colour : float3(1);
+    float3 matte = metal ? float3(0) : s.colour * (1 - fraction) * s.hollow;
+    if (s.body == ClothBody) matte += mix(matte, tint, 0.12) * (clothSheen * (1 - facing) * (1 - facing) * facing);
+    float3 image = indirect;
+    if (fraction > 0 && s.rough < 0.4) {
+        float3 reflected = reflect(r.along, n);
+        image = enclosed && (v.flags & ceilings) ? indirect * (1 + 0.4 * reflected.z) : around(v, v.ownKey, reflected);
+    }
+    float3 diffuse = indirect * (1 - 0.065 * s.plain.z);
+    float3 light = (matte * greyed(diffuse * balance, 0.19) + tint * image * fraction * balance) * visibility + s.glow * balance;
+    float slope = dot(n, sun);
+    if ((v.flags & sunny) && slope > 0 && dot(geometric, sun) > 0) {
+        float strength = (v.flags & studio) && !(v.flags & ceilings) ? 0.22 : 1;
+        float3 beam = float3(v.sunlight) * (strength * slope * sunVisibility(m, shadow, p, geometric));
+        float3 response = matte * inversePi;
+        if (shine > 0) response += tint * specular(view, sun, n, max(0.16, s.rough), shine);
+        light += beam * balance * response;
+    }
+    if (wide && distance > hazeStart) light = mix(hazeColour(v), light, exp(hazeRate * (hazeStart - distance)));
+    return light * dim;
+}
+
+[[kernel]] void rasterMove(constant MovingView &m [[buffer(0)]], constant Task &t [[buffer(1)]], WORLD,
+    texture2d<uint, access::read> marks [[texture(0)]], texture2d<uint, access::read> panes [[texture(1)]],
+    depth2d<float, access::read> depths [[texture(2)]], depth2d<float> shadow [[texture(3)]], uint2 at [[thread_position_in_grid]]) {
+    constant View &v = m.v;
+    uint i = at.y * v.eye.size.x + at.x, mark = marks.read(at).x, pane = panes.read(at).x;
+    device uint *out = (device uint *)t.to;
+    if (!mark && !pane && !(v.flags & fan) && (v.rooms || !(v.flags & sunny))) { out[i] = 0; return; }
+    Ray r = sight(v, float2(at) + 0.5);
+    float3 light = 0;
+    if (mark) {
+        Skin skin = v.skins[tagOf(v, mark).x & faceMask];
+        light = rasterLight({v, fixed, moving, stops}, m, t, shadow, depths, at, r, skin);
+    } else if (v.flags & fan) {
+        light = skyPicture(v, r.along, !pane);
+        if (!pane) light *= v.flags & night ? (v.flags & indoors ? 1.8 : 0.3) : (v.flags & sunset ? 0.72 : 1);
+        if (v.flags & indoors) light *= outdoors;
+    } else if (!pane) {
+        float shade = 0;
+        if ((v.flags & sunny) && !v.rooms && r.along.z < 0) {
+            float3 p = r.from + r.along * ((v.level - r.from.z) / r.along.z);
+            shade = 0.31 * (1 - sunVisibility(m, shadow, p, float3(0, 0, 1)));
+        }
+        out[i] = uint(shade * 255 + 0.5) << 24;
+        return;
+    }
+    if (pane) {
+        Skin glass = v.skins[tagOf(v, pane).x & faceMask];
+        float3 n = glass.normal;
+        float fraction = fresnel(0.05, 1, abs(dot(n, r.along)));
+        float3 tint = glass.paint >> 24 == Glass ? float3(0.93, 0.96, 0.955) : float3(glass.flat);
+        float3 image = around(v, v.ownKey, reflect(r.along, n));
+        light = mix(light * tint, image * (v.flags & indoors ? outdoors : 1), fraction);
+    }
+    float exposure = v.desk->exposure;
+    if (exposure <= 0) exposure = (v.flags & night) && !(v.flags & overhead) ? 4 : 1;
+    uint3 ink = uint3(clamp(developedInk(t, light * exposure, at) + 0.5, 0.0, 255.0));
+    out[i] = 0xff000000 | ink.x << 16 | ink.y << 8 | ink.z;
+}
+
+inline half4 movingPixel(device const uint *pixels, int2 at, int2 size) {
+    int2 p = clamp(at, int2(0), size - 1);
+    return unpack_unorm4x8_to_half(pixels[p.y * size.x + p.x]);
+}
+
+inline half brightness(half4 c) { return dot(c.xyz, half3(0.125h, 0.625h, 0.25h)); }
+
+inline half2 edgeEnd(device const uint *pixels, int2 size, int2 at, int2 across, int2 along, half middle, half threshold, half first) {
+    half start = first * 0.5h - middle;
+    if (abs(start) >= threshold) return half2(1, start);
+    for (int step = 2; step <= 8; step *= 2) {
+        int2 p = at + step * along;
+        half delta = 0.5h * (brightness(movingPixel(pixels, p, size)) + brightness(movingPixel(pixels, p + across, size))) - middle;
+        if (abs(delta) >= threshold) return half2(step, delta);
+    }
+    return half2(12, 0);
+}
+
+[[kernel]] void antialias(SCENE, uint2 id [[thread_position_in_grid]]) {
+    int2 at = int2(id), size = int2(v.eye.size);
+    uint i = id.y * v.eye.size.x + id.x;
+    device const uint *pixels = (device const uint *)t.from;
+    device uint *out = (device uint *)t.to;
+    half4 center = unpack_unorm4x8_to_half(pixels[i]);
+    half y = brightness(center);
+    half left = brightness(movingPixel(pixels, at - int2(1, 0), size));
+    half right = brightness(movingPixel(pixels, at + int2(1, 0), size));
+    half up = brightness(movingPixel(pixels, at - int2(0, 1), size));
+    half down = brightness(movingPixel(pixels, at + int2(0, 1), size));
+    half high = max(y, max(max(left, right), max(up, down)));
+    half low = min(y, min(min(left, right), min(up, down)));
+    half range = high - low;
+    if (range < max(0.03125h, high * 0.095h)) { out[i] = pixels[i]; return; }
+    half nw = brightness(movingPixel(pixels, at + int2(-1, -1), size));
+    half ne = brightness(movingPixel(pixels, at + int2(1, -1), size));
+    half sw = brightness(movingPixel(pixels, at + int2(-1, 1), size));
+    half se = brightness(movingPixel(pixels, at + int2(1, 1), size));
+    half rows = abs(nw + sw - 2 * left) + 2 * abs(up + down - 2 * y) + abs(ne + se - 2 * right);
+    half columns = abs(nw + ne - 2 * up) + 2 * abs(left + right - 2 * y) + abs(sw + se - 2 * down);
+    bool horizontal = rows >= columns;
+    int2 axis = horizontal ? int2(0, 1) : int2(1, 0);
+    bool reverse = abs((horizontal ? up : left) - y) > abs((horizontal ? down : right) - y);
+    int2 across = reverse ? -axis : axis;
+    half4 other = movingPixel(pixels, at + across, size);
+    half gradient = brightness(other) - y;
+    if (abs(gradient) < range * 0.4h) { out[i] = pixels[i]; return; }
+    half middle = y + gradient * 0.5h, threshold = abs(gradient) * 0.25h;
+    half forward = horizontal ? right + (reverse ? ne : se) : down + (reverse ? sw : se);
+    half backward = horizontal ? left + (reverse ? nw : sw) : up + (reverse ? nw : ne);
+    half2 a = edgeEnd(pixels, size, at, across, axis.yx, middle, threshold, forward);
+    half2 b = edgeEnd(pixels, size, at, across, -axis.yx, middle, threshold, backward);
+    half2 nearest = b.x < a.x ? b : a;
+    half coverage = nearest.y * gradient > 0 ? 0.5h - nearest.x / (a.x + b.x) : 0;
+    half average = (2 * (left + right + up + down) + nw + ne + sw + se) / 12;
+    half subpixel = smoothstep(0.13h, 1.0h, abs(average - y) / range);
+    out[i] = pack_half_to_unorm4x8(mix(center, other, max(coverage, 0.75h * subpixel * subpixel)));
 }
 "#

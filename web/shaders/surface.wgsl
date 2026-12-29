@@ -689,6 +689,11 @@ fn crossed(p: vec3f, a: vec3f, c: vec3f, n: vec3f) -> Crossed {
 }
 
 fn scannedAt(k: Scan, at: Placing, n: vec3f, view: vec3f, footprint: f32) -> vec4f {
+    if (movingSurface) {
+        let scale = vec2f(textureDimensions(scans, 0)) / k.size;
+        let level = log2(max(scale.x, scale.y) * footprint * inverseSqrt(max(dot(n, view), 0.05)));
+        return textureSampleLevel(scans, scanning, at.at / k.size, i32(k.layer), level);
+    }
     let b = basis(n);
     let seen = vec2f(dot(b.across, view), dot(b.up, view));
     let size = length(seen);
@@ -705,8 +710,14 @@ fn banded(rough: f32, usual: f32) -> f32 {
     return clamp(rough, 0.405, 1.0);
 }
 
+override movingSurface: bool = false;
+
 fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread: f32) -> Surface {
     let finish = skin.paint >> 24;
+    if (movingSurface && (finish == Plain || (finish == Plaster && (!has(sunny) || dot(n, v.sun) <= 0)))) {
+        let gloss = select(glossOf(Plain), glossOf(Plaster), finish == Plaster);
+        return Surface(n, n, skin.tone, vec3f(0), gloss.y, gloss.x, 1, spread, MatteBody, false);
+    }
     let direction = select(0, finish, finish >= 64);
     var f = finish;
     if (direction != 0) { f = select(Timber, Varnish, select(direction >= 96, direction >= 192, direction >= 128)); }
@@ -726,7 +737,7 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
     var reach = vec4f(footprint);
     if (!has(detailed) && isRaised(pattern, true)) { reach = reachOf(n, view, footprint); }
     var polish = 1.0;
-    if (hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
+    if (!movingSurface && hasVariation(pattern) && (footprint < 0.6 || f == Oak)) {
         var corner = vec2f(0);
         if (room != nowhere) { corner = floorCorner(room); }
         let change = i32(variation(pattern, point, room != nowhere, corner, select(reach, vec4f(1e-5), has(detailed)), width, real) * min(0.05 / footprint, 1.0));
@@ -746,7 +757,8 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
         let joint = max(groove(vec3f(u), 0.01, 0.01 + blur * 0.4).x, groove(vec3f(row), 0.026, 0.01 + blur).x);
         s.colour = mix(s.colour, vec3f(0.5, 0.46, 0.4), joint * 0.55 * (1 - footprint * 5));
     }
-    let r = raisedAt(select(pattern, Varnish, f == Varnish), point, n, room, footprint, reach, width, direction, real);
+    var r = Raised(n, n, 1, 0, false);
+    if (!movingSurface) { r = raisedAt(select(pattern, Varnish, f == Varnish), point, n, room, footprint, reach, width, direction, real); }
     s.normal = r.normal;
     s.plain = r.plain;
     s.hollow = r.hollow;
@@ -761,7 +773,7 @@ fn surfaceOf(skin: Skin, p: vec3f, n: vec3f, view: vec3f, footprint: f32, spread
         let at = placed(f, p, b.across, b.up, n, direction, floored, corner);
         texel = scannedAt(scan, at, n, view, fine);
         var lean = scan.lean * vec2f(dot(texel.xy, at.across), dot(texel.xy, at.up));
-        if (scan.layer == 2) {
+        if (!movingSurface && scan.layer == 2) {
             let other = crossed(p, b.across, b.up, n);
             if (other.share > 0) {
                 let more = scannedAt(scan, other.placing, n, view, fine);

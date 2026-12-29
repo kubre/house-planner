@@ -16,7 +16,7 @@ fn Walk.doorway_step(w: Walk, step: house.Point) -> house.Point {
         if forward.abs() < house.EPSILON || forward.abs() < lateral.abs() { continue }
         let sign: f64 = if forward > 0.0 { 1.0 } else { -1.0 }
         let distance = sign * (if door.upright { dx } else { dy })
-        if distance < -EDGE || distance > 2.35 { continue }
+        if distance < -EDGE || distance > EDGE + 0.11 { continue }
         let offset = if door.upright { -dy } else { -dx }
         let half = door.clear_width() * 0.5
         let aim = offset + distance * lateral / forward.abs()
@@ -30,8 +30,11 @@ fn Walk.doorway_step(w: Walk, step: house.Point) -> house.Point {
         let margin = lane.length() * 0.12
         let along = (if inside { distance + EDGE } else { distance - EDGE }).max(0.085)
         let side = (if inside { house.limit(through, lane.start, lane.end) } else { house.limit(aim, lane.start + margin, lane.end - margin) }) - offset
-        let ratio = step.x.hypot(step.y) / along.hypot(side)
-        result = if door.upright { house.point(sign * along * ratio, side * ratio) } else { house.point(side * ratio, sign * along * ratio) }
+        let length = step.x.hypot(step.y)
+        let ratio = length / along.hypot(side)
+        let limit = length * 0.45
+        let correction = house.limit(side * ratio, lateral - limit, lateral + limit)
+        result = if door.upright { house.point(forward, correction) } else { house.point(correction, forward) }
     }
     result
 }
@@ -54,8 +57,8 @@ fn Walk.travel(mut w: Walk, p: house.Plan, x: f64, y: f64, steered: bool) -> boo
     let moved = false
     for _ in 0..steps.to_u64() {
         let at = w.position
-        let step = if steered { w.doorway_step(even) } else { even }
-        if !w.step_to(p, house.point(at.x + step.x, at.y + step.y)) {
+        if !w.step_to(p, house.point(at.x + even.x, at.y + even.y)) {
+            let step = if steered { w.doorway_step(even) } else { even }
             let slid = step.x.abs() > house.EPSILON && w.step_to(p, house.point(at.x + step.x, at.y))
             if step.y.abs() > house.EPSILON && w.step_to(p, house.point(w.position.x, at.y + step.y)) { slid = true }
             if !slid { break }

@@ -2,7 +2,6 @@ namespace app
 
 const SWITCH_REACH: f64 = 0.32
 const FIRST_STEP_TIME: f64 = 0.016
-const STEP_ADJUSTMENT_TIME: f64 = 0.060
 
 @derive(Copy, Eq)
 pub enum WalkAction { Person, Viewpoint, Map, Restart, Floor(i32), EditRoom, Exit }
@@ -16,8 +15,6 @@ pub struct WalkView {
     hides_map: bool = false
     keys: Vec<window.Key> = []
     time: f64 = 0.0
-    step_interval: f64 = FIRST_STEP_TIME
-    step_remainder: f64 = 0.0
     moving: bool = false
     walked: bool = false
     way: Option<house.Walkway> = .None
@@ -32,7 +29,7 @@ fn App.steer(app: App) -> model.Steer {
         pace: app.walk_pace()
         forward: v.pressed(.Character('w'), .Up) - v.pressed(.Character('s'), .Down)
         across: v.pressed(.Character('d'), .Character('d')) - v.pressed(.Character('a'), .Character('a'))
-        turn: v.pressed(.Right, .Right) - v.pressed(.Left, .Left)
+        turn: v.pressed(.Right, .Character('e')) - v.pressed(.Left, .Character('q'))
         looking: app.drag is .Some(drag) && drag.moved
     }
 }
@@ -67,6 +64,7 @@ fn App.open_walk(mut app: App) {
 fn App.begin_walk(mut app: App, move walk: model.Walk, came_from: Screen) {
     app.walk_view.walk = .Some(move walk)
     app.walk_view.came_from = came_from
+    app.walk_view.moving = false
     app.walk_view.keys = []
     app.walk_view.walked = false
     app.drag = .None
@@ -98,34 +96,18 @@ fn App.walk_for(mut app: App, seconds: f64, steer: model.Steer) -> bool {
     moving || swaying
 }
 
-fn App.start_steering(mut app: App) -> bool {
+fn App.start_steering(mut app: App) {
     let steer = app.steer()
-    if steer.forward == 0.0 && steer.across == 0.0 && steer.turn == 0.0 { return false }
-    app.walk_view.moving = app.walk_for(FIRST_STEP_TIME, steer)
-    app.walk_view.time = app.time + FIRST_STEP_TIME
-    app.walk_view.step_interval = FIRST_STEP_TIME
-    app.walk_view.step_remainder = 0.0
-    app.walk_view.moving
-}
-
-fn WalkView.step_time(mut v: WalkView, elapsed: f64) -> f64 {
-    let fraction = (v.step_interval / STEP_ADJUSTMENT_TIME).min(1.0)
-    v.step_interval += (elapsed - v.step_interval) * fraction
-    let interval = house.limit(v.step_interval + v.step_remainder * fraction, elapsed * 0.5, 0.25)
-    let limit = STEP_ADJUSTMENT_TIME * 0.5
-    v.step_remainder = house.limit(v.step_remainder + elapsed - interval, -limit, limit)
-    interval
+    if steer.forward == 0.0 && steer.across == 0.0 && steer.turn == 0.0 { return }
+    app.walk_view.time = app.time
+    app.walk_view.moving = true
 }
 
 fn App.keep_walking(mut app: App) {
     if app.walk_view.moving && app.time <= app.walk_view.time { return }
-    let elapsed = if app.walk_view.moving { (app.time - app.walk_view.time).min(0.25) } else { FIRST_STEP_TIME }
+    let elapsed = if app.walk_view.moving { house.limit(app.time - app.walk_view.time, 0.001, 0.05) } else { FIRST_STEP_TIME }
     app.walk_view.time = app.time
-    let steer = app.steer()
-    if app.walk_view.moving && (steer.forward != 0.0 || steer.across != 0.0 || steer.turn != 0.0) {
-        elapsed = app.walk_view.step_time(elapsed)
-    }
-    app.walk_view.moving = app.walk_for(elapsed, steer)
+    app.walk_view.moving = app.walk_for(elapsed, app.steer())
 }
 
 fn App.edit_walked_room(mut app: App) needs { window.Storage, std.sys.Clock } {

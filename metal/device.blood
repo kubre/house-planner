@@ -13,7 +13,7 @@ const TEXTURES: u64 = 2
 const ARRAY_TEXTURE: u64 = 3
 const SIGNED_BYTES: u64 = 72
 const SHARED_EXPONENT: u64 = 93
-const TRACING: [u64; 7] = [0, 1, 2, 5, 6, 22, 24]
+const TRACING: [u64; 8] = [0, 1, 2, 5, 6, 22, 24, 28]
 const WIDE_GROUP: [u64; 5] = [15, 16, 19, 20, 27]
 
 fn is_tracing(kernel: u64) -> bool { TRACING.any({ k => k == kernel }) }
@@ -152,6 +152,11 @@ fn compile_kernel(programs: u64, index: u64) needs { Host } {
 
 fn Device.choose(d: Device, work: light.Work, kernel: u64) needs { Objects } {
     let _ = Objects.ask_for(work.encoder, c"setComputePipelineState:", Objects.word(d.pipeline(kernel)))
+    if kernel == 28 || kernel == 30 {
+        let _ = Objects.ask_two(work.encoder, c"setTexture:atIndex:", d.raster_word(PANES), 1)
+        let _ = Objects.ask_two(work.encoder, c"setTexture:atIndex:", d.raster_word(DEPTHS), 2)
+        let _ = Objects.ask_two(work.encoder, c"setTexture:atIndex:", d.raster_word(SHADOW), 3)
+    }
     if is_tracing(kernel) {
         let _ = Objects.ask_two(work.encoder, c"setIntersectionFunctionTable:atBufferIndex:", Objects.word(d.pipeline(d.count + kernel)), FILTER_SLOT)
     }
@@ -175,7 +180,7 @@ fn Device.descriptor(shape: light.Shape) -> u64 needs { Objects } {
 
 pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, light.PixelAccess, std.Unsafe } {
     fn is_possible() -> bool { d.compiled != 0 }
-    fn is_fast_move() -> bool { false }
+    fn is_fast_move() -> bool { d.raster_ready() }
 
     fn is_begun() -> bool { d.compiled != 0 }
 
@@ -229,6 +234,7 @@ pub layer light.Graphics.Metal(move d: Device): light.Graphics needs { Objects, 
 
     fn build(work: light.Work, shape: light.Shape) -> u64 {
         let pool = Objects.open_pool()
+        Objects.set_word(d.raster_place(SHADOW_STILL), 0)
         let descriptor = Device.descriptor(shape)
         let _ = Objects.ask_for(descriptor, c"setUsage:", if shape.moves { REFITTED } else { 0 })
         let sizes = Objects.sizes(d.device, Objects.selector(c"accelerationStructureSizesWithDescriptor:"), descriptor)

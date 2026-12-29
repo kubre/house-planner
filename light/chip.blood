@@ -32,17 +32,20 @@ const COVERED: u32 = 0x4000_0000
 @derive(Copy, Eq, std.Enum)
 enum Kernel {
     Bake, Expose, ExposeLive, FindEdges, CountEdges, RefineEdges, GatherLight, Settle, SmoothLight, Keep
-    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average, RasterMove, FilterProbes
+    SampleLight, SampleLightLive, BalanceLight, SortLight, ExposeLight, Compose, ComposeLive, FindGlow, BlurGlow, Develop, Resolve, FindContact, FindHaze, BlurHaze, DrawDust, FindFocus, BlurFocus, Average, RasterMove, FilterProbes, MeterMove, Antialias
 }
 
 pub const RAY_FILTER: str = "stops"
 
-pub const DRAWING_NAMES: [str; 4] = ["placeCorner", "cover", "placeFilteredCorner", "coverFiltered"]
+pub const DRAWING_NAMES: [str; 10] = [
+    "placeCorner", "cover", "placeFilteredCorner", "coverFiltered",
+    "placeMoving", "cover", "placeMovingFiltered", "coverFiltered", "placePane", "coverPane"
+]
 
-pub const KERNEL_NAMES: [str; 28] = [
+pub const KERNEL_NAMES: [str; 32] = [
     "bake", "expose", "exposeLive", "findEdges", "countEdges", "refineEdges", "gatherLight", "settle", "smoothLight", "keep",
     "sampleLight", "sampleLightLive", "balanceLight", "sortLight", "exposeLight", "compose", "composeLive", "findGlow", "blurGlow", "develop", "resolve", "findContact",
-    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "average"
+    "findHaze", "blurHaze", "drawDust", "findFocus", "blurFocus", "average", "rasterMove", "filterProbes", "meterMove", "antialias"
 ]
 
 @derive(Copy, Eq, std.Enum)
@@ -511,6 +514,28 @@ fn Chip.begin(mut c: Chip) -> Work needs { Graphics } {
     Graphics.begin(c.event, c.order)
 }
 
+fn Packer.shadow(mut p: Packer, w: World, sun: simd<f32, 4>) {
+    let across = vec3(-sun.y(), sun.x(), 0.0).unit_or(vec3(1.0, 0.0, 0.0))
+    let up = sun.cross(across)
+    let low = vec3(-9.0, -9.0, w.ground - 1.0)
+    let high = w.extent + vec3(9.0, 9.0, 4.0)
+    let center = (low + high).scaled(0.5)
+    let radius = (high - low).scaled(0.5)
+    let width = radius.dot(across.abs()) + 0.25
+    let height = radius.dot(up.abs()) + 0.25
+    let depth = radius.dot(sun.abs()) + 0.25
+    let x = across.scaled(1.0 / width)
+    let y = up.scaled(1.0 / height)
+    let z = sun.scaled(-0.5 / depth)
+    p.vector(x)
+    p.number(-x.dot(center))
+    p.vector(y)
+    p.number(-y.dot(center))
+    p.vector(z)
+    p.number(0.5 - z.dot(center))
+    p.number(2.0 * width.at_least(height) / 2048.0)
+}
+
 fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     let c = r.chip
     let w = r.world
@@ -557,8 +582,11 @@ fn Renderer.chip_view(r: Renderer, lit: bool) -> Vec<u32> needs { Graphics } {
     p.address(c.store(.MovingCorners).address)
     for texture in c.textures { p.address(texture) }
     if c.rasterized && r.film.coarse == 1 {
-        p.number(w.extent.x())
-        p.number(w.extent.y())
+        if std.os.target() is .MacOs { p.shadow(w, sky.sun) }
+        else {
+            p.number(w.extent.x())
+            p.number(w.extent.y())
+        }
     }
     p.data
 }
@@ -581,7 +609,7 @@ struct Step {
     count: u64 = 0
     step: u64 = 0
     first: u64 = 0
-    meter: f32 = 0.0
+    room: u64 = 0
     change: f32 = 0.0
     strength: f32 = 0.0
     target: f32 = 0.0
@@ -592,8 +620,8 @@ struct Step {
 
 fn Chip.run(c: Chip, work: Work, kernel: Kernel, s: Step, width: u64, height: u64 = 1) needs { Graphics } {
     let p = Packer {}
-    for value in [s.count, s.step, s.first] { p.count(value) }
-    for value in [s.meter, s.change, s.strength, s.target, s.unlit] { p.number(value) }
+    for value in [s.count, s.step, s.first, s.room] { p.count(value) }
+    for value in [s.change, s.strength, s.target, s.unlit] { p.number(value) }
     p.address(if s.from is .Some(t) { c.store(t).address } else { 0 })
     p.address(if s.to is .Some(t) { c.store(t).address } else { 0 })
     Graphics.give(work, 1, p.data)
@@ -838,7 +866,7 @@ fn Renderer.average_on_chip(mut r: Renderer) needs { std.tasks.Tasks, Graphics }
 
 fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tasks, Graphics } {
     let live = r.limits.live > 0.0
-    let fast_move = live && r.quick && r.chip.fast_move && (r.kept || !r.released || r.quality == .Fast)
+    let fast_move = live && r.quick && r.chip.fast_move
     r.chip.averaged = 0
     r.crisp = live && (!r.quick || !r.kept || !r.shown.same_viewport(r.view) || (r.released && r.quality != .Fast))
     if live && r.quick && !fast_move && !r.view.camera.perspective {
@@ -882,6 +910,8 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
         let pixels = (r.view.width * r.view.height).to_f32()
         r.lay_out(true, pixels, pixels, 1)
         r.chip.rasterized = Graphics.reserve_marks(r.film.width, r.film.height)
+        if !r.chip.rasterized { r.chip.lost = true }
+        if std.os.target() is .MacOs { r.chip.fit(.Image, r.film.width * r.film.height * 4) }
         r.chip.fit(.Picture, r.film.width * r.film.height * 4)
     } else {
         r.lay_out(live, r.chip.most, r.chip.most, r.sample_spacing())
@@ -919,8 +949,17 @@ fn Renderer.submit_view(mut r: Renderer, incoming: [Face]) needs { std.tasks.Tas
         return r.leave_chip()
     }
     if fast_move {
-        let step = Step { from: .Some(.NextProbes), meter: r.world.exposure_target(r.shot.indoors, r.camera), to: .Some(.Picture) }
+        if r.developed == 0 || r.film.exposure <= 0.0 {
+            let meter = Step { change: 1.0, target: r.world.exposure_target(r.shot.indoors, r.camera), unlit: if r.world.hour == .Night { 4.0 } else { 1.0 } }
+            r.chip.run(work, .MeterMove, Step { from: .Some(.NextProbes) }, (r.film.width + 15) / 16, (r.film.height + 15) / 16)
+            r.chip.run(work, .ExposeLight, meter, 1)
+        }
+        let room = if r.shot.indoors { r.world.room_at(vec3(r.camera.x, r.camera.y, r.camera.z), NOWHERE) } else { NOWHERE }
+        let step = Step { room: room.to_u64() & 0xfff, from: .Some(.NextProbes), to: .Some(if std.os.target() is .MacOs { .Image } else { .Picture }) }
         r.chip.run(work, .RasterMove, r.effects.tone.graded(step), r.film.width, r.film.height)
+        if std.os.target() is .MacOs {
+            r.chip.run(work, .Antialias, Step { from: .Some(.Image), to: .Some(.Picture) }, r.film.width, r.film.height)
+        }
         r.chip.sent = 1
     } else if live {
         r.expose_live(work, trace_boundaries)

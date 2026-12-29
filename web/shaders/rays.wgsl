@@ -716,19 +716,7 @@ fn materialAt(skin: Skin, point: vec3f, view: vec3f, footprint: f32) -> Material
         spread = place.spread * width * width;
         if (bends) { geometric = turnedTo(view, round, geometric); }
     }
-    var m: Surface;
-    if (has(rasterized) && v.coarse == 1 && (finish == Plain || (finish == Plaster && has(scanned)))) {
-        let gloss = select(glossOf(Plain), glossOf(Plaster), finish == Plaster);
-        m = Surface(round, round, skin.tone, vec3f(0), gloss.y, gloss.x, 1, spread, MatteBody, false);
-        if (finish == Plaster) {
-            let b = basis(round);
-            let scan = scanOf(Plaster);
-            let at = placed(Plaster, p, b.across, b.up, round, 0, false, vec2f(0));
-            let texel = scannedAt(scan, at, round, view, footprint);
-            let lean = scan.lean * vec2f(dot(texel.xy, at.across), dot(texel.xy, at.up));
-            m.normal = normalize(round + b.across * lean.x + b.up * lean.y);
-        }
-    } else { m = surfaceOf(skin, p, round, view, footprint, spread); }
+    var m = surfaceOf(skin, p, round, view, footprint, spread);
     if (m.body != LeafBody) {
         m.normal = turnedTo(view, m.normal, geometric);
         m.plain = turnedTo(view, m.plain, geometric);

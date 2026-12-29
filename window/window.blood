@@ -171,6 +171,7 @@ pub struct Window {
     pub time: f64 = 0.0
     pub requests: Vec<Request> = []
     pub drawing: bool = false
+    pub crossfade: Option<f64> = .None
     pub alarm: Option<f64> = .None
     pub waker: Waker = Waker {}
     cursor: Cursor = .Arrow

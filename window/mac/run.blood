@@ -235,7 +235,7 @@ fn Session.show<A: std.Storable>(mut s: Session, mut app: A, draw: (mut A, mut [
         Cocoa.lock_surface(surface.handle, 0, 0)
         Kernel.lend(surface.address, frame.stride * frame.height, 1, 1, { mut pixels => { changed = draw(mut app, mut pixels, frame, mut s.window); 0 } })
         Cocoa.unlock_surface(surface.handle, 0, 0)
-        s.screen.show_surface(slot, changed, frame.scale)
+        s.screen.show_surface(slot, changed, frame.scale, std.mem.take(mut s.window.crossfade))
         std.hot.with_box_mut<Inbox, ()>(s.inbox) { mut inbox => inbox.frame_due = true }
         frame_due = true
     }
