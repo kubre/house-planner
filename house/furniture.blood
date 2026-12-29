@@ -112,7 +112,7 @@ const PRODUCTS: [Product; 85] = [
 pub fn Article.product(a: Article) -> Product { PRODUCTS[a.index()] }
 pub fn Article.is_furniture(a: Article) -> bool { a.index() >= Article.SingleFrame.index() }
 pub fn Article.is_solid(a: Article) -> bool { !(a is .Drain | .ShowerBase | .WovenRug | .ExerciseMat | .RaisedSolarPanels) }
-pub fn Article.is_movable_fixture(a: Article) -> bool { a is .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .BathBody }
+pub fn Article.is_movable_fixture(a: Article) -> bool { a is .IslandUnit | .Refrigerator | .ToiletBowl | .Basin | .ShowerBase | .Drain | .BathBody }
 pub fn Article.is_car(a: Article) -> bool { a is .Car | .Sedan | .Suv | .Pickup | .Minivan | .CityCar | .Coupe | .CargoVan }
 pub fn Article.is_tree(a: Article) -> bool { a is .ShadeTree | .FruitTree }
 

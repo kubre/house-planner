@@ -53,8 +53,7 @@ pub fn App.press_design(mut app: App, at: house.Point, button: window.Button) {
         return app.begin(.Interior(.Pan(offset)), at)
     }
     if app.interior_view.panel == .Electrical { return app.press_device(room, at) }
-    let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
-    if !editing && room.kind != .Stairs && piece_at(app.design.plan, room, app.view().to_plan(at)) is .Some(item) {
+    if room.kind != .Stairs && piece_at(app.design.plan, room, app.view().to_plan(at)) is .Some(item) {
         if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[item].article.is_movable_fixture() {
             app.pick_piece(room, item)
             return app.begin(.Interior(.MovePiece { item, corner: .None }), at)

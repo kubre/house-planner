@@ -328,7 +328,7 @@ fn exposed_slab(p: house.Plan, s: house.Space, above: bool) -> Vec<house.Rect> {
     let level = if above { s.floor + 1 } else { s.floor - 1 }
     let parts: Vec<house.Rect> = [s.bounds]
     for other in p.spaces {
-        if other.floor != level || !(other.is_enclosed() || (above && other.kind.is_deck())) { continue }
+        if other.floor != level || !(other.is_enclosed() || other.kind == .Stairs || (above && other.kind.is_deck())) { continue }
         exclude_area(mut parts, other.bounds)
         if parts.is_empty() { break }
     }
@@ -344,7 +344,7 @@ fn Builder.outer_walls(mut b: Builder, p: house.Plan, s: house.Space, limits: ho
     let face = if !open && s.kind is .Stairs | .Passage && p.locale() != .NorthAmerica { skin(SLATE.colour, .Plaster) } else { wall_skin_of(style) }
     let flat_top = s.floor == highest && style.roof == .Flat
     let slab: Vec<house.Rect> = []
-    if s.floor > 0 && b.cut.is_whole() && (s.is_enclosed() || s.kind.is_deck()) {
+    if s.floor > 0 && b.cut.is_whole() && (s.is_enclosed() || s.kind.is_deck()) && !(s.kind == .Stairs && p.flight(s, .Below) is .Some(_)) {
         slab = exposed_slab(p, s, false)
         b.at = Placement {}
         b.mark(.Floor { room: s.id })
@@ -432,7 +432,7 @@ fn Builder.outer_room(mut b: Builder, p: house.Plan, s: house.Space, highest: i3
             b.mark(.Nothing)
             b.sheet(r.x, r.y, 0.0, r.w, r.h, skin(0xe8e4d5))
         }
-        if !open || s.kind != .Stairs || p.flight(s, .Above) is .None {
+        if s.kind != .Stairs || p.flight(s, .Above) is .None {
             b.mark(.Roof { room: s.id })
             let covered = p.appearance.roof == .Flat && s.floor == highest && p.appearance.cover != .Matching
             let finish = if covered { skin(roof_colour(p.appearance), .Stone) } else { skin(0xe7e3d6) }

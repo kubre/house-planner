@@ -235,8 +235,7 @@ fn App.press_room_model(mut app: App, at: house.Point, button: window.Button) {
     if app.interior_view.look == .Inside { return app.begin(.Interior(.Look(at)), at) }
     let orbit = app.room_model.orbit
     if button != .Left { return app.begin(.Interior(.Shift(orbit)), at) }
-    let editing = app.wall is .Some(_) || app.interior_view.panel.opening(room.id) is .Some(_)
-    if !navigating && !editing && app.interior_view.look == .Model && app.light_picture.seen(at) is .Some(seen) && seen.subject is .Fitting { room: id, index } && id == room.id {
+    if !navigating && app.interior_view.look == .Model && app.light_picture.seen(at) is .Some(seen) && seen.subject is .Fitting { room: id, index } && id == room.id {
         if room.kind.takes_furniture() || app.design.plan.fittings(room).pieces[index].article.is_movable_fixture() {
             app.pick_piece(room, index)
             return app.begin(.Interior(.MovePiece { item: index, corner: .None }), at)
@@ -285,12 +284,12 @@ fn App.click_room_model(mut app: App, at: house.Point) {
         if id != room.id { app.open_room(id) }
         return app.show_room_panel(if app.interior_view.panel is .Decor(_) { .Decor(side) } else { .Window { side, beside } })
     }
-    if app.wall is .Some(_) { return app.show_room_panel(.Layout) }
-    if app.interior_view.panel.opening(room.id) is .Some(_) { return }
     if seen.subject is .Fitting { room: id, index } && id == room.id {
         if room.kind.has_fittings() { return app.show_fixture(index) }
         return app.pick_piece(room, index)
     }
+    if app.wall is .Some(_) { return app.show_room_panel(.Layout) }
+    if app.interior_view.panel.opening(room.id) is .Some(_) { return }
     if app.interior_view.panel is .Item { .. } | .Catalogue { .. } { app.interior_view.panel = .Layout }
     app.interior_view.item = .None
     app.interior_view.offer = .None
