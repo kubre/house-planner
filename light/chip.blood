@@ -236,7 +236,7 @@ fn leaf_rows(leaves: [Leaf]) -> Vec<simd<f32, 4>> {
     for l in leaves {
         rows.push(row(l.center, l.pattern))
         rows.push(row(l.across, if l.pattern == BLOSSOM_PICTURE { 1 } else { 0 }))
-        rows.push(l.up)
+        rows.push(row(l.up, l.radial))
     }
     rows
 }

@@ -63,6 +63,7 @@ pub struct Leaf {
     pub across: simd<f32, 4>
     pub up: simd<f32, 4>
     pub pattern: u32
+    pub radial: u32 = NO_NORMAL
 }
 
 pub struct Mesh {

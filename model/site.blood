@@ -50,7 +50,10 @@ fn Builder.plot(mut b: Builder, p: house.Plan, g: Ground) {
     if p.front_entry() is .Some(entry) {
         let path = plot.path_to_edge(entry.door)
         b.entrance_path(p, entry, path)
-        if plant { routes.push(path) }
+        if plant {
+            routes.push(path)
+            if entry.door.side == plot.main_road { b.path_verges(plot.site_edge(plot.main_road), plot.main_road, path) }
+        }
     }
     for s in p.spaces {
         if p.driveway(s) is .Some(way) {

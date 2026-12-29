@@ -13,9 +13,13 @@ const GREENS: [Greens; 3] = [
     Greens { shade: 0x455f4c, middle: 0x66805a, light: 0x92a56a }
 ]
 
-fn Builder.leaf(mut b: Builder, center: Spot, across: Spot, up: Spot, colour: u32, pattern: u64) {
+fn Builder.leaf(mut b: Builder, center: Spot, across: Spot, up: Spot, colour: u32, pattern: u64, radial: Spot = Spot { x: 0.0, y: 0.0, z: 0.0 }) {
     let lift = light.vec3(0.0, 0.0, up.z.to_f32())
-    let leaf = light.Leaf { center: b.at.put(center.x, center.y, center.z), across: b.at.along(across.x, across.y), up: b.at.along(up.x, up.y) + lift, pattern: (pattern % 4).to_u32() }
+    let normal = b.at.along(radial.x, radial.y) + light.vec3(0.0, 0.0, radial.z.to_f32())
+    let leaf = light.Leaf {
+        center: b.at.put(center.x, center.y, center.z), across: b.at.along(across.x, across.y)
+        up: b.at.along(up.x, up.y) + lift, pattern: (pattern % 4).to_u32(), radial: normal.packed()
+    }
     b.mesh.leaf(leaf, b.paint(skin(colour)))
 }
 
@@ -45,7 +49,8 @@ fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: b
         b.loft([root, ring(x, y, r * 0.139, r * 0.078, r * 0.077), ring(cx, y, fork * 0.58, r * 0.064, r * 0.068), crown], BARK, 12)
     }
     let count: u64 = if distant { 7 } else { 11 }
-    let layers: u64 = if distant { 4 } else { 6 }
+    let layers: u64 = if distant { 4 } else { 8 }
+    let middle = lift + r * 1.52
     for i in 0..count {
         let t = i.to_f64() / (count - 1).to_f64()
         let angle = i.to_f64() * GOLDEN + phase + 0.45 * (phase + i.to_f64()).cos()
@@ -58,7 +63,7 @@ fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: b
         } else {
             let end = ring(tip.x, tip.y, tip.z, r * 0.01, r * 0.01)
             let bend = ring(cx + u * reach * 0.46 - v * r * 0.071, cy + v * reach * 0.46 + u * r * 0.071, stem.z + (tip.z - stem.z) * 0.61, r * 0.027, r * 0.027)
-            b.loft([stem, bend, end], BRANCH, 5)
+            b.loft([stem, bend, end], BRANCH, 4)
         }
         if fruit {
             let length = r * (0.325 + 0.069 * angle.sin())
@@ -67,21 +72,23 @@ fn Builder.tree(mut b: Builder, x: f64, y: f64, r: f64, variant: u64, distant: b
             b.ball(stem.x, stem.y, stem.z - 0.093, 0.119, 0.116, 0.123, skin(0xe39b3a, .Enamel), 8)
             if i % 3 == 0 { b.ball(stem.x - 0.171 * v, stem.y + 0.171 * u, stem.z - 0.033, 0.104, 0.107, 0.114, skin(0xd58435, .Enamel), 8) }
         }
-        let radius = r * (0.53 + 0.15 * jitter(angle + phase))
-        let tint = 0.813 + 0.151 * jitter(angle * 3.7)
+        let radius = r * (0.61 + 0.14 * jitter(angle + phase))
+        let height = radius * (0.69 + 0.24 * jitter(angle * 3.7))
         for j in 0..layers {
             let inner = j < 2
             let turn = angle + j.to_f64() * GOLDEN
             let (sine, cosine) = std.f64.sin_cos(turn)
-            let tilt = if inner { 0.43 * sine } else { 0.2 + 0.38 * jitter(turn) }
-            let spread = if inner { 0.106 } else { 0.46 + 0.2 * jitter(turn + 1.63) }
-            let lift = if inner { -0.105 } else { 0.804 * jitter(turn + 0.8) - 0.291 }
-            let size = radius * (if inner { 0.798 } else { 0.42 + 0.2 * jitter(turn + 0.21) })
-            let colour = if inner && j == 0 { greens.shade } else if lift + t * 0.49 > 0.635 { greens.light } else { greens.middle }
-            b.card(at(tip.x + cosine * radius * spread, tip.y + sine * radius * spread, tip.z + radius * lift),
-                at(sine * size, -cosine * size, 0.32 * size * (sine + cosine)),
-                at(cosine * tilt * size, sine * tilt * size, (1.0 - tilt * tilt).sqrt() * size),
-                skin(colour).toned(tint * (0.78 + t * 0.145 + lift * 0.103)).colour, ((variant + i + j) % 4).to_u32())
+            let level = if inner { -0.1 } else { (j.to_f64() - 1.5) / (layers - 2).to_f64() * 1.54 - 0.61 }
+            let spread = radius * (if inner { 0.08 } else { 0.63 * (1.0 - level * level).sqrt() })
+            let center = at(tip.x + cosine * spread, tip.y + sine * spread, tip.z + height * level)
+            let radial = at(center.x - cx, center.y - cy, (center.z - middle) * 0.91 + r * 0.19)
+            let tilt = if inner { 0.34 * sine } else { level * 0.91 }
+            let size = radius * (if inner { 0.93 } else { 0.56 + 0.17 * jitter(turn) })
+            let colour = if inner { greens.shade } else if level + t * 0.54 > 0.87 { greens.light } else { greens.middle }
+            let tint = 0.72 + 0.14 * t + 0.09 * level + 0.1 * jitter(turn + 0.37)
+            b.leaf(center, at(-sine * size, cosine * size, 0.0),
+                at(-cosine * tilt * size, -sine * tilt * size, (1.0 - tilt * tilt).sqrt() * size),
+                skin(colour).toned(tint).colour, variant + i + j, radial)
         }
     }
 }

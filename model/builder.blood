@@ -66,6 +66,7 @@ fn Placement.moved(p: Placement, x: f64, y: f64, z: f64 = 0.0) -> Placement {
 
 struct Builder {
     mesh: light.Mesh = light.Mesh {}
+    tufts_left: u64 = 520
     rooms: Vec<light.Room> = []
     room_ids: Vec<i32> = []
     shafts: Vec<light.Shaft> = []

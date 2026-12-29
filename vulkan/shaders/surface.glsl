@@ -499,10 +499,13 @@ Surface leafSurface(Skin skin, vec3 p, vec3 n) {
         uint i = (leaf.pattern * 192 + uint(at.y)) * 192 + uint(at.x);
         tone = float((v.patterns.at[i >> 2] >> (8 * (i & 3))) & 255) / 200;
     }
-    vec3 lean = n * 0.55 + unitOr(leaf.across, vec3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(leaf.up, vec3(0, 0, 1)) * (y * 0.65) + vec3(0, 0, 0.4);
+    vec3 detail = unitOr(leaf.across, vec3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(leaf.up, vec3(0, 0, 1)) * (y * 0.65);
     vec3 paint = linear(skin.paint);
+    vec3 lean = leaf.radial == noNormal ? n * 0.55 + detail + vec3(0, 0, 0.4) : unpackedNormal(leaf.radial) + detail * 0.36;
     n = unitOr(lean, n);
-    return Surface(n, n, leaf.blossom != 0 ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * vec3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), vec3(0), 1, 0, 1, 0, LeafBody, false);
+    float warmth = clamp(0.38 + 0.35 * n.z + 0.42 * dot(n, v.sun), 0.0, 1.0);
+    vec3 tint = mix(vec3(0.54, 0.75, 0.65), vec3(0.86, 0.91, 0.49), warmth);
+    return Surface(n, n, leaf.blossom != 0 ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * tint * (0.5 + 0.5 * tone), vec3(0), 1, 0, 1, 0, LeafBody, false);
 }
 
 struct Scan { float layer; vec2 size; float lean, tone, rough; };

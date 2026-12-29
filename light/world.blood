@@ -194,11 +194,14 @@ fn World.leaf_surface(w: World, skin: Skin, p: simd<f32, 4>, n: simd<f32, 4>) ->
     let tone = w.shapes.leaf_tone(leaf, away).to_f32() / 200.0
     let side = leaf.across.unit_or(vec3(1.0, 0.0, 0.0))
     let rise = leaf.up.unit_or(vec3(0.0, 0.0, 1.0))
-    let lean = n.scaled(0.55) + side.scaled(x * 0.75 + (tone - 0.6) * 0.7) + rise.scaled(y * 0.65) + vec3(0.0, 0.0, 0.4)
+    let detail = side.scaled(x * 0.75 + (tone - 0.6) * 0.7) + rise.scaled(y * 0.65)
+    let lean = if leaf.radial == NO_NORMAL { n.scaled(0.55) + detail + vec3(0.0, 0.0, 0.4) } else { unpacked(leaf.radial) + detail.scaled(0.36) }
     let paint = w.linear(skin.colour)
     let normal = lean.unit_or(n)
+    let warmth = unit_clamp(0.38 + 0.35 * normal.z() + 0.42 * normal.dot(w.sun))
+    let tint = vec3(0.54, 0.75, 0.65).mix(vec3(0.86, 0.91, 0.49), warmth)
     Surface {
-        normal, plain: normal, colour: if leaf.pattern == BLOSSOM_PICTURE { paint.scaled(0.27 + 0.53 * tone * tone) } else { greyed(paint, 0.1) * vec3(0.72, 0.84, 0.5).scaled(0.5 + 0.5 * tone) }
+        normal, plain: normal, colour: if leaf.pattern == BLOSSOM_PICTURE { paint.scaled(0.27 + 0.53 * tone * tone) } else { greyed(paint, 0.1) * tint.scaled(0.5 + 0.5 * tone) }
         glow: all(0.0), rough: 1.0, shine: 0.0, hollow: 1.0, raised: false, body: .Leaf
     }
 }

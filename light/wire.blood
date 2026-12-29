@@ -39,7 +39,7 @@ fn Packer.mesh(mut p: Packer, mesh: Mesh) {
     for l in mesh.leaves {
         p.place(l.center)
         p.place(l.across)
-        p.place(l.up)
+        p.place(row(l.up, l.radial))
         p.data.push(l.pattern)
     }
 }
@@ -144,7 +144,7 @@ fn Unpacker.mesh(mut p: Unpacker) -> Mesh {
         let center = p.place()
         let across = p.place()
         let up = p.place()
-        mesh.leaves.push(Leaf { center, across, up, pattern: p.word() })
+        mesh.leaves.push(Leaf { center, across, up: vec3(up.x(), up.y(), up.z()), radial: up.w().to_bits(), pattern: p.word() })
     }
     mesh
 }

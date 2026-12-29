@@ -22,7 +22,7 @@ struct Rounded { place: simd<f32, 4>, normal: simd<f32, 4> }
     (if value > 32767 { value - 65536 } else { value }).to_f32() / 32767.0
 }
 
-fn std.simd.f32x4.packed(v: simd<f32, 4>) -> u32 {
+pub fn std.simd.f32x4.packed(v: simd<f32, 4>) -> u32 {
     let size = v.x().abs() + v.y().abs() + v.z().abs()
     if !(size > 1e-12) { return NO_NORMAL }
     let x = v.x() / size

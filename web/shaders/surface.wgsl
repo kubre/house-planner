@@ -604,10 +604,14 @@ fn leafSurface(skin: Skin, p: vec3f, straight: vec3f) -> Surface {
     let at = (vec2f(x, y) * 0.5 + 0.5) * 192;
     var tone = 0.0;
     if (all(at >= vec2f(0)) && all(at < vec2f(192))) { tone = f32(patternAt((leaf.pattern * 192 + u32(at.y)) * 192 + u32(at.x))) / 200; }
-    let lean = straight * 0.55 + unitOr(leaf.across, vec3f(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(leaf.up, vec3f(0, 0, 1)) * (y * 0.65) + vec3f(0, 0, 0.4);
+    let detail = unitOr(leaf.across, vec3f(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(leaf.up, vec3f(0, 0, 1)) * (y * 0.65);
     let paint = linear(skin.paint);
+    var lean = straight * 0.55 + detail + vec3f(0, 0, 0.4);
+    if (leaf.radial != noNormal) { lean = unpackedNormal(leaf.radial) + detail * 0.36; }
     let n = unitOr(lean, straight);
-    let colour = select(greyed(paint, 0.1) * vec3f(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), paint * (0.27 + 0.53 * tone * tone), leaf.blossom != 0);
+    let warmth = clamp(0.38 + 0.35 * n.z + 0.42 * dot(n, v.sun), 0.0, 1.0);
+    let tint = mix(vec3f(0.54, 0.75, 0.65), vec3f(0.86, 0.91, 0.49), warmth);
+    let colour = select(greyed(paint, 0.1) * tint * (0.5 + 0.5 * tone), paint * (0.27 + 0.53 * tone * tone), leaf.blossom != 0);
     return Surface(n, n, colour, vec3f(0), 1, 0, 1, 0, LeafBody, false);
 }
 

@@ -184,7 +184,7 @@ struct View {
 struct Skin { normal: vec3f, paint: u32, tone: vec3f, link: u32 }
 struct Overlay { corner: vec3f, tag: u32, across: vec3f, quad: u32, up: vec3f, next: u32 }
 struct Rounding { first: vec3f, firstWord: u32, second: vec3f, secondWord: u32, third: vec2f, thirdWord: u32, lastWord: u32 }
-struct Foliage { center: vec3f, pattern: u32, across: vec3f, blossom: u32, up: vec3f }
+struct Foliage { center: vec3f, pattern: u32, across: vec3f, blossom: u32, up: vec3f, radial: u32 }
 struct Room { x: f32, y: f32, width: f32, depth: f32, base: f32, gain: f32, enclosed: u32, portal: u32, first: u32, count: u32, height: f32, floorStart: u32 }
 struct Source { place: vec3f, power: f32, along: vec3f, kind: u32, outward: vec3f, rise: f32, span: f32, cut: f32 }
 struct Grid { start: vec3f, first: u32, step: vec3f, wide: u32, deep: u32, high: u32 }
@@ -211,7 +211,7 @@ fn curveAt(i: u32) -> Rounding {
 }
 fn leafAt(i: u32) -> Foliage {
     let at = 12 * i;
-    return Foliage(triple(v.leaves, at), word(v.leaves, at + 3), triple(v.leaves, at + 4), word(v.leaves, at + 7), triple(v.leaves, at + 8));
+    return Foliage(triple(v.leaves, at), word(v.leaves, at + 3), triple(v.leaves, at + 4), word(v.leaves, at + 7), triple(v.leaves, at + 8), word(v.leaves, at + 11));
 }
 fn roomRow(i: u32) -> Room {
     let at = 12 * i;

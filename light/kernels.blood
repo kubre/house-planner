@@ -33,7 +33,7 @@ struct Eye { packed_float3 place; float scale, sine, cosine, rise, run; float2 o
 struct Skin { packed_float3 normal; uint paint; packed_float3 flat; uint link; };
 struct Overlay { packed_float3 corner; uint tag; packed_float3 across; uint quad; packed_float3 up; uint next; };
 struct Rounding { packed_float3 first; uint firstWord; packed_float3 second; uint secondWord; packed_float2 third; uint thirdWord, lastWord; };
-struct Foliage { packed_float3 center; uint pattern; packed_float3 across; uint blossom; packed_float3 up; float spare; };
+struct Foliage { packed_float3 center; uint pattern; packed_float3 across; uint blossom; packed_float3 up; uint radial; };
 struct Room { float x, y, width, depth, base, gain; uint enclosed, portal, first, count; float height; uint floorStart; };
 struct Source { packed_float3 place; float power; packed_float3 along; uint kind; packed_float3 outward; float rise, span, cut, spare, other; };
 struct Grid { packed_float3 start; uint first; packed_float3 step; uint wide, deep, high, spare, other; };
@@ -760,10 +760,13 @@ inline Surface leafSurface(constant View &v, Skin skin, float3 p, float3 n) {
     float x = dot(away, across) / dot(across, across), y = dot(away, up) / dot(up, up);
     float2 at = (float2(x, y) * 0.5 + 0.5) * 192;
     float tone = any(at < 0) || any(at >= 192) ? 0 : v.patterns[(leaf.pattern * 192 + uint(at.y)) * 192 + uint(at.x)] / 200.0;
-    float3 lean = n * 0.55 + unitOr(across, float3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(up, float3(0, 0, 1)) * (y * 0.65) + float3(0, 0, 0.4);
+    float3 detail = unitOr(across, float3(1, 0, 0)) * (x * 0.75 + (tone - 0.6) * 0.7) + unitOr(up, float3(0, 0, 1)) * (y * 0.65);
     float3 paint = linear(skin.paint);
+    float3 lean = leaf.radial == noNormal ? n * 0.55 + detail + float3(0, 0, 0.4) : unpacked(leaf.radial) + detail * 0.36;
     n = unitOr(lean, n);
-    return {n, n, leaf.blossom ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * float3(0.72, 0.84, 0.5) * (0.5 + 0.5 * tone), 0, 1, 0, 1, 0, LeafBody, false};
+    float warmth = clamp(0.38 + 0.35 * n.z + 0.42 * dot(n, v.sun), 0.0, 1.0);
+    float3 tint = mix(float3(0.54, 0.75, 0.65), float3(0.86, 0.91, 0.49), warmth);
+    return {n, n, leaf.blossom ? paint * (0.27 + 0.53 * tone * tone) : greyed(paint, 0.1) * tint * (0.5 + 0.5 * tone), 0, 1, 0, 1, 0, LeafBody, false};
 }
 
 struct Scan { float layer; float2 size; float lean, tone, rough; };
