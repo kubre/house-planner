@@ -17,6 +17,7 @@ pub struct Derived {
     preview: bool = false
     pub review: house.Review = house.Review {}
     pub goals: Vec<Goal> = []
+    next_goal: Option<u64> = .None
     pub checks: Vec<rules.Check> = []
     pub choices: Vec<FloorChoice> = []
     pub choices_for: Option<Moment> = .None
@@ -109,6 +110,7 @@ fn App.prepare_review(mut app: App, preview: bool) {
     let review = app.design.plan.problems()
     let checks = rules.rule_checks(app.design.plan)
     app.derived.goals = goals(app.design.plan, review, checks)
+    app.derived.next_goal = app.derived.goals.find_index({ goal => !goal.done })
     if notify && app.squeezed_room(review) is .Some(text) { app.warn("$text Undo goes back.") }
     app.derived.review = review
     app.derived.checks = checks

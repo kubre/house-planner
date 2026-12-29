@@ -14,8 +14,9 @@ fn App.draw_phone_model(app: App, mut ui: Ui, layout: PhoneLayout) {
     if !house.DEMO { ui.round_button(house.point(area.right() - 30.0, area.y + 82.0), .Camera, .Export(.Save(.HousePicture))) }
     ui.round_button(house.point(area.right() - 30.0, area.y + (if house.DEMO { 82.0 } else { 134.0 })), .Fit, .Fit)
     ui.round_button(house.point(area.right() - 30.0, area.y + (if house.DEMO { 134.0 } else { 186.0 })), .Bulb, .Model(.SwitchLights), app.model_view.lights_on)
-    let help = if app.design.plan.spaces.is_empty() { "Drag to turn" } else { "Drag to turn. Hold a wall to pull it." }
+    if app.model_view.turned_at > 0.0 || app.model_view.grip is .Some(_) || app.model_view.scope.is_outdoor() || app.design.plan.spaces.is_empty() { return }
     if app.message is .Some(_) || app.phone.sheet != .Closed { return }
+    let help = "Hold a wall to pull it."
     let width = (canvas.text_width(help, 13.0, true) + 24.0).min(area.w - 20.0)
     ui.fill(house.Rect.around(house.point(area.mid_x(), area.bottom() - 22.0), width, 28.0), LABEL_FIELD, 14.0)
     ui.words(help, area.mid_x(), area.bottom() - 22.0, Words { size: 13.0, color: MUTED, bold: true, align: 0.5, fit: width - 16.0 })
@@ -43,7 +44,7 @@ fn App.model_dock(app: App, mut ui: Ui, mut c: Column) {
     let empty = plan.spaces.is_empty()
     let tiles: Vec<PhoneTile> = [PhoneTile { title: "Colors", icon: .Pencil, action: phone(.Open(.Looks)), enabled: !empty }]
     if scope.is_outdoor() { tiles.push(PhoneTile { title: "Street", icon: .Road, action: .Model(.Show(if scope == .Street { .House } else { .Street })), active: scope == .Street }) }
-    else { tiles.push(PhoneTile { title: "Furniture", icon: .Grid, action: .Toggle(.Furniture), active: app.preferences.furniture }) }
+    else { tiles.push(PhoneTile { title: "Furniture", icon: .Sofa, action: .Toggle(.Furniture), active: app.preferences.furniture }) }
     tiles.push(PhoneTile { title: "Open room", icon: .Plot, action: .Open(.Interiors), enabled: !empty })
     ui.phone_tiles(c.take(54.0), tiles)
 }

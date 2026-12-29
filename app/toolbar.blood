@@ -266,8 +266,8 @@ fn App.draw_person_tool(app: App, mut ui: Ui, r: house.Rect) {
 fn App.draw_switches(app: App, mut ui: Ui, first: house.Rect) {
     let p = app.preferences
     ui.button(first, .Toggle(.Grid), Button { icon: .Some(.Grid), look: .Plain, active: p.grid, tip: "Grid" })
-    ui.button(first.moved(first.w, 0.0), .Toggle(.Furniture), Button { icon: .Some(.Eye), look: .Plain, active: p.furniture, tip: "Furniture" })
-    ui.button(first.moved(first.w * 2.0, 0.0), .Toggle(.Sizes), Button { icon: .Some(.Margin), look: .Plain, active: p.sizes, tip: "Room sizes" })
+    ui.button(first.moved(first.w, 0.0), .Toggle(.Furniture), Button { icon: .Some(.Sofa), look: .Plain, active: p.furniture, tip: "Furniture" })
+    ui.button(first.moved(first.w * 2.0, 0.0), .Toggle(.Sizes), Button { icon: .Some(.Expand), look: .Plain, active: p.sizes, tip: "Room sizes" })
     let metric = app.design.plan.metric
     ui.button(first.moved(first.w * 3.0, 0.0), .UseMetres(!metric), Button { title: length_unit(metric), look: .Plain, tip: if metric { "Switch to feet" } else { "Switch to meters" } })
     if app.design.floor > 0 { ui.button(first.moved(first.w * 4.0, 0.0), .Toggle(.FloorBelow), Button { icon: .Some(.Floor), look: .Plain, active: p.floor_below, tip: "Floor below" }) }
@@ -275,9 +275,9 @@ fn App.draw_switches(app: App, mut ui: Ui, first: house.Rect) {
 
 fn App.draw_zoom(app: App, mut ui: Ui, r: house.Rect) {
     ui.card(house.rect(r.x - 4.0, r.y - 4.0, 172.0, 42.0))
-    ui.button(house.rect(r.x, r.y, 30.0, r.h), .ZoomOut, Button { icon: .Some(.Minus), look: .Plain })
+    ui.button(house.rect(r.x, r.y, 30.0, r.h), .ZoomOut, Button { icon: .Some(.Minus), look: .Plain, tip: "Zoom out" })
     ui.words("${house.number_text(app.design.camera.zoom * 100.0, 0)}%", r.x + 59.0, r.mid_y(), Words { size: 12.5, bold: true, align: 0.5 })
-    ui.button(house.rect(r.x + 86.0, r.y, 30.0, r.h), .ZoomIn, Button { icon: .Some(.Add), look: .Plain })
+    ui.button(house.rect(r.x + 86.0, r.y, 30.0, r.h), .ZoomIn, Button { icon: .Some(.Add), look: .Plain, tip: "Zoom in" })
     ui.line(house.point(r.x + 121.0, r.y + 5.0), house.point(r.x + 121.0, r.y + 29.0), EDGE)
     ui.button(house.rect(r.x + 126.0, r.y, 33.0, r.h), .Fit, Button { icon: .Some(.Fit), look: .Plain, tip: "Fit lot" })
 }

@@ -33,7 +33,8 @@ fn ShelfCard.of(move caption: str, move plan: Option<house.Plan>) -> ShelfCard {
 
 pub struct PlansView {
     pub shelf: Shelf = .Saved
-    starters: bool = false
+    previews: Vec<canvas.Image> = []
+    resume: bool = false
     pub compared: Option<u64> = .None
     pub floor: i32 = 0
     pub pictured: bool = false
@@ -108,7 +109,7 @@ pub fn App.open_start_screen(mut app: App) needs { window.Storage, std.sys.Clock
 fn App.open_plans(mut app: App, shelf: Shelf) needs { window.Storage, std.sys.Clock } {
     if shelf == .Examples {
         let cards = [ShelfCard.of(example.caption.clone(), (try house.Plan.opened(example.text)).ok()) for example in STARTERS]
-        app.homes_view.plans = PlansView { shelf, starters: true, stored: cards.len(), cards }
+        app.homes_view.plans = PlansView { shelf, resume: !app.has_default_land(), previews: [starter_preview(data) for data in STARTER_PICTURES], stored: cards.len(), cards }
     } else { app.show_shelf(shelf, 0) }
     app.screen = .Plans
 }
@@ -154,9 +155,8 @@ fn App.open_shelved(mut app: App, slot: u64) needs { window.Storage, std.sys.Clo
     if shelf == .History { return app.restore_version(app.shelf_page() * SHELF_PAGE + slot) }
     let .Some(plan) = app.shelved(slot) else { return }
     if !app.replace_design(plan.to_owned()) { return }
-    if app.homes_view.plans.starters && app.design.plan.floors > 1 { app.show_floor(1) }
+    if !app.homes_view.plans.previews.is_empty() && app.design.plan.floors > 1 { app.show_floor(1) }
     if shelf == .Saved && app.shelved(slot) is .Some(saved) && saved == app.design.plan { app.kept = true }
-    app.tell("Plan opened. Undo goes back.")
 }
 
 fn App.restore_version(mut app: App, index: u64) needs { window.Storage, std.sys.Clock } {
@@ -179,11 +179,11 @@ fn next_name(name: str) -> str {
 fn App.start_plan(mut app: App) needs { window.Storage, std.sys.Clock } {
     let same_plot = !app.design.plan.plot.is_flat()
     let blank = house.Plan { metric: app.design.plan.metric, ..house.Plan.empty(app.design.plan.plot.own_rules_place()) }
-    blank.name = next_name(app.design.plan.name)
+    if !app.has_default_land() { blank.name = next_name(app.design.plan.name) }
     if same_plot { blank.plot = app.design.plan.plot.clone() }
-    if app.replace_design(blank) { app.tell(if same_plot { "New draft on the same lot. Undo goes back." } else { "New plan. Undo goes back." }) }
+    let _ = app.replace_design(blank)
 }
 
 fn App.start_flat(mut app: App) needs { window.Storage, std.sys.Clock } {
-    if app.replace_design(house.Plan { metric: app.design.plan.metric, ..house.Plan.empty_flat(app.design.plan.plot.own_rules_place()) }) { app.tell("New apartment. Undo goes back.") }
+    let _ = app.replace_design(house.Plan { metric: app.design.plan.metric, ..house.Plan.empty_flat(app.design.plan.plot.own_rules_place()) })
 }

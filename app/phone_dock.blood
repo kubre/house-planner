@@ -118,20 +118,18 @@ fn App.rooms_dock(app: App, mut ui: Ui, mut c: Column) {
     let goals = app.derived.goals
     let flat = app.design.plan.plot.is_flat()
     let empty = !app.design.has_rooms(app.design.floor)
-    let next = goals.find_index({ goal => !goal.done })
-    let head = c.take(22.0, 6.0)
-    ui.words(if empty { "Add rooms, or start from a ready layout." } else { "Tap a room to change it." }, head.x + 2.0, head.mid_y(), Words { size: 14.0, color: MUTED, bold: true, fit: head.w - 96.0 })
-    if next is .Some(_) { ui.words("${app.derived.steps_done()} of ${goals.len()} done", head.right() - 2.0, head.mid_y(), Words { size: 14.0, color: ACCENT, bold: true, align: 1.0 }) }
-    let row = c.take(48.0, 10.0)
-    if app.design.plan.spaces.is_empty() && !flat { ui.phone_button(row, .Open(.Ideas), Button { title: "Choose a ready house", icon: .Some(.Home), look: .Solid }) }
-    else if next is .Some(i) { ui.phone_button(row, goals[i].action, Button { title: "Next: ${goals[i].text}", icon: .Some(.Arrow), look: .Solid }) }
-    else { ui.phone_button(row, .Open(.Walk), Button { title: if flat { "Walk through your apartment" } else { "Walk through your home" }, icon: .Some(.Eye), look: .Solid }) }
+    let next = app.derived.next_goal
+    if app.design.plan.spaces.is_empty() && !flat {
+        ui.phone_button(c.take(48.0, 10.0), .Open(.Ideas), Button { title: "Choose a ready house", icon: .Some(.Home), look: .Solid })
+    } else if next is .Some(i) {
+        ui.phone_button(c.take(48.0, 10.0), goals[i].action, Button { title: goals[i].text.clone(), icon: .Some(.Arrow), look: .Solid })
+    }
     let tiles: Vec<PhoneTile> = [
         PhoneTile { title: "Add", icon: .Add, action: phone(.Open(.Add)) }
         PhoneTile { title: "Layouts", icon: .Plot, action: phone(.Open(.Layouts)) }
     ]
-    if !flat { tiles.push(PhoneTile { title: "Ideas", icon: .Home, action: .Open(.Ideas) }) }
-    tiles.push(PhoneTile { title: "Furnish", icon: .Pencil, action: .Open(.Interiors), enabled: !empty })
+    if !flat { tiles.push(PhoneTile { title: "Houses", icon: .Home, action: .Open(.Ideas) }) }
+    tiles.push(PhoneTile { title: "Furnish", icon: .Sofa, action: .Open(.Interiors), enabled: !empty })
     ui.phone_tiles(c.take(64.0), tiles)
 }
 

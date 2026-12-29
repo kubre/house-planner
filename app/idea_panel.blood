@@ -35,6 +35,7 @@ pub fn Ui.ground_tile(mut ui: Ui, r: house.Rect, ground: house.GroundUse, active
 }
 
 pub fn App.draw_ground_choices(app: App, mut ui: Ui) {
+    if app.screen is .Plans { return }
     let area = app.plan_area()
     let w = ((area.w - 50.0) / 4.0).min(113.0)
     let row = house.rect(area.mid_x() - 2.0 * w - 15.0, area.bottom() - 66.0, 4.0 * w + 30.0, 59.0)

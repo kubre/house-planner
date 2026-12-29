@@ -132,9 +132,14 @@ fn label_share(room: house.Space) -> f64 {
 
 pub struct RoomNote { pub text: str, pub color: Tint = pair(0x55555a, 0xb4b4ba), pub lit: bool = false }
 
-pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bool) -> Option<RoomNote> {
+fn App.room_notice(app: App, plan: house.Plan, room: house.Space) -> Option<RoomNote> {
     if app.sun_note(room) is .Some(note) { return .Some(note) }
     if plan.misfit(room) is .Some(misfit) { return .Some(RoomNote { text: misfit.name(), color: WARNING }) }
+    .None
+}
+
+pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bool) -> Option<RoomNote> {
+    if app.room_notice(plan, room) is .Some(note) { return .Some(note) }
     let measured = if selected { measured_room(plan, room, app.preferences.inside_sizes) } else { room.bounds }
     if app.preferences.sizes && plan.is_joined(room) { return .Some(size_note(plan, room, selected && app.preferences.inside_sizes)) }
     if app.preferences.sizes {
@@ -146,6 +151,31 @@ pub fn App.room_note(app: App, plan: house.Plan, room: house.Space, selected: bo
 
 pub fn size_note(plan: house.Plan, room: house.Space, inside: bool = false) -> RoomNote {
     RoomNote { text: if plan.is_joined(room) { house.area_text(plan.room_area(room, inside), plan.metric) } else { room.bounds.size(0).text(plan.metric) } }
+}
+
+fn App.editable_size(app: App, mut ui: Ui, plan: house.Plan, room: house.Space, view: View) -> bool {
+    let r = view.rect(room.bounds).common(view.area).inset(9.0)
+    let height = if ui.touch { 44.0f64 } else { 30.0f64 }
+    if r.w < 102.0 || r.h < height + 30.0 || plan.is_joined(room) || app.room_notice(plan, room) is .Some(_) { return false }
+    let measured = measured_room(plan, room, app.preferences.inside_sizes)
+    let width = if plan.metric { house.site_length(measured.w, true) } else { house.short_length(measured.w, false) }
+    let depth = if plan.metric { house.site_length(measured.h, true) } else { house.short_length(measured.h, false) }
+    let cell = (canvas.text_width(width, 12.0, true).max(canvas.text_width(depth, 12.0, true)) + 14.0).max(44.0)
+    let span = (cell * 2.0 + 14.0).min(r.w)
+    let row = house.Rect.around(house.point(r.mid_x(), r.mid_y() + 11.0), span, height)
+    let label = house.Rect.around(house.point(r.mid_x(), r.mid_y()), span + 8.0, height + 30.0)
+    ui.fill(label, LABEL_FIELD, 10.0)
+    ui.words(room.title(plan.wording()), r.mid_x(), row.y - 11.0, Words { size: 13.0, bold: true, align: 0.5, fit: span - 6.0 })
+    ui.words("×", row.mid_x(), row.mid_y(), Words { color: MUTED, align: 0.5 })
+    for i in 0..2u64 {
+        let target = row.cell(i, 2, 14.0)
+        let field: Field = if i == 0 { .RoomWidth } else { .RoomDepth }
+        ui.fill(target.inset(1.0), if ui.hovers(target) { ACCENT_LIGHT } else { SURFACE }, 6.0)
+        ui.frame(target.inset(1.0), EDGE, 1.0, 6.0)
+        ui.words(if i == 0 { width } else { depth }, target.mid_x(), target.mid_y(), Words { size: 12.0, bold: true, color: ACCENT, align: 0.5, fit: target.w - 6.0 })
+        ui.target(target, .Type(field), if i == 0 { "Edit width" } else { "Edit depth" })
+    }
+    true
 }
 
 pub fn Ui.room_label(mut ui: Ui, plan: house.Plan, room: house.Space, view: View, note: Option<RoomNote>, furnished: bool) {

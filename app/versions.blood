@@ -52,8 +52,13 @@ pub fn App.open_draft(mut app: App) needs { window.Storage, std.sys.Clock } {
     app.warn("Could not read your previous plan. Autosave is off.")
 }
 
+fn App.has_default_land(app: App) -> bool {
+    let plan = app.home()
+    plan.spaces.is_empty() && plan == (house.Plan { metric: plan.metric, ..house.Plan.empty(plan.plot.own_rules_place()) })
+}
+
 pub fn App.protect(mut app: App) -> bool needs { window.Storage, std.sys.Clock } {
-    if house.DEMO || app.kept || app.home() == (house.Plan { metric: app.home().metric, ..house.Plan.empty(app.home().plot.own_rules_place()) }) { return true }
+    if house.DEMO || app.kept || app.has_default_land() { return true }
     if !keep_plan(app.home()) {
         app.warn("Cannot save the current plan. Nothing was replaced.")
         return false

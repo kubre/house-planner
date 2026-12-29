@@ -2,7 +2,7 @@ namespace app
 
 fn App.photo_button(app: App, mut ui: Ui, area: house.Rect) {
     if app.idea is .Some(_) || !(app.screen is .Plan) { return }
-    ui.button(area, .Trace(.Open), Button { title: if app.tracing() is .Some(_) { "Photo" } else { "Add photo" }, look: .Floating, tip: "Trace a plan from a PNG or JPEG" })
+    ui.button(area, .Trace(.Open), Button { title: if app.tracing() is .Some(_) { "Photo" } else { "Trace photo" }, look: .Floating, tip: "Trace a plan from a PNG or JPEG" })
 }
 
 fn App.trace_panel(app: App, mut ui: Ui, area: house.Rect) {

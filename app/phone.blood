@@ -136,6 +136,7 @@ pub fn App.phone_layout(app: App) -> PhoneLayout {
     let foot = if tabbed { PHONE_TABS } else { 0.0 }
     let room = safe.h - PHONE_HEADER - foot
     let height = if app.is_panel_raised() { room * 0.72 }
+        else if dock == .Rooms { if app.derived.next_goal is .Some(_) || app.design.plan.spaces.is_empty() { 142.0 } else { 84.0 } }
         else if dock == .Land { app.land_dock_height().min((room * 0.56).max(COMPACT_LAND_HEIGHT).min(room * 0.64)) }
         else { dock.height(room).min(room * 0.56) }
     let plan = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, room - height)

@@ -90,6 +90,13 @@ fn Ui.draw_grips(mut ui: Ui, r: house.Rect) {
         for across in 0..3u64 {
             if (down == 1 && across == 1) || (r.w < 38.0 && across == 1) || (r.h < 38.0 && down == 1) { continue }
             let grip = house.Rect.around(house.point(r.x + across.to_f64() * r.w * 0.5, r.y + down.to_f64() * r.h * 0.5), size, size)
+            if across == 1 || down == 1 {
+                let length: f64 = if ui.touch { 26.0 } else { 19.0 }
+                let bar = house.Rect.around(grip.center(), if across == 1 { length } else { size }, if down == 1 { length } else { size })
+                ui.fill(bar, ACCENT, size * 0.5)
+                ui.frame(bar, ON_ACCENT, 1.5, size * 0.5)
+                continue
+            }
             ui.fill(grip, SURFACE, 2.0)
             ui.frame(grip, ACCENT, 1.8, 2.0)
         }
@@ -117,6 +124,7 @@ fn App.draw_room_labels(app: App, mut ui: Ui, plan: house.Plan, view: View) {
         if selected { if !choosing { ui.draw_grips(r) } }
         else if app.added == .Some(room.id) { ui.frame(r.inset(1.0), ACCENT, 2.7) }
         else if hovering && ui.hovers(r) { ui.frame(r.inset(2.0), ACCENT, 2.0) }
+        if selected && app.screen is .Plan && app.page == .Rooms && app.tool == .Select && hovering && app.wall is .None && !app.trace.editing && app.preferences.sizes && app.editable_size(mut ui, plan, room, seen) { continue }
         ui.room_label(plan, room, seen, app.room_note(plan, room, selected), app.preferences.furniture)
     }
 }

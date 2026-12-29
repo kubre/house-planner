@@ -46,7 +46,7 @@ pub fn Size.to_whole_inches(s: Size) -> Size { Size { width: (s.width * 12.0).ro
 
 pub fn Size.text(s: Size, metric: bool) -> str {
     if metric { "${std.text.fmt_f64_fixed(s.width * METRES_PER_FOOT, 2)} × ${std.text.fmt_f64_fixed(s.depth * METRES_PER_FOOT, 2)} m" }
-    else { "${length_text(s.width, false)} × ${length_text(s.depth, false)}" }
+    else { "${short_length(s.width, false)} × ${short_length(s.depth, false)}" }
 }
 
 priv struct Reader { text: str, at: u64 = 0 }

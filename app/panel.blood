@@ -9,24 +9,19 @@ fn App.draw_page(app: App, mut ui: Ui, mut c: Column, height: f64) {
     }
 }
 
-fn App.draw_progress(app: App, mut ui: Ui, r: house.Rect) {
+fn App.draw_progress(app: App, mut ui: Ui, r: house.Rect, i: u64) {
     let goals = app.derived.goals
     let done = app.derived.steps_done()
-    let next = goals.find_index({ goal => !goal.done })
-    ui.words(if next is .None { "Every step done" } else { "Next" }, r.x, r.y + 9.0, Words { size: 13.0, color: MUTED, bold: true })
+    ui.words("Next", r.x, r.y + 9.0, Words { size: 13.0, color: MUTED, bold: true })
     ui.words("$done of ${goals.len()}", r.right(), r.y + 9.0, Words { size: 13.0, color: MUTED, align: 1.0 })
     let row = house.rect(r.x, r.y + 22.0, r.w, 5.0)
     for i in 0..goals.len() { ui.fill(row.cell(i, goals.len(), 4.0), if i < done { SUCCESS } else { EDGE }, 2.5) }
     let button = house.rect(r.x, r.y + 36.0, r.w, 40.0)
-    if next is .Some(i) {
-        let adding = goals[i].action is .Room(.Add(_))
-        ui.button(button, goals[i].action, Button { title: goals[i].text.clone(), icon: .Some(if adding { .Add } else { .Check }), look: .Solid })
-    } else {
-        ui.button(button, .Open(.Walk), Button { title: if app.design.plan.plot.is_flat() { "Walk through your apartment" } else { "Walk through your home" }, icon: .Some(.Eye), look: .Solid })
-    }
+    let adding = goals[i].action is .Room(.Add(_))
+    ui.button(button, goals[i].action, Button { title: goals[i].text.clone(), icon: .Some(if adding { .Add } else { .Check }), look: .Solid })
 }
 
-enum Footer { Empty, Progress, Next { title: str, action: Action }, Ideas { title: str, action: Action }, Example { height: f64 } }
+enum Footer { Empty, Progress(u64), Next { title: str, action: Action }, Ideas { title: str, action: Action }, Example { height: f64 } }
 
 fn App.footer(app: App) -> Footer {
     let choosing = app.tool is .AddAt(_) | .Replace | .Divide { .. }
@@ -37,7 +32,8 @@ fn App.footer(app: App) -> Footer {
     if app.page == .Rooms {
         if choosing { return .Next { title: "Cancel", action: .Dismiss } }
         if app.design.plan.spaces.is_empty() && !app.design.plan.plot.is_flat() && !house.DEMO { return .Ideas { title: "Add a living room", action: .Room(.Add(.Hall)) } }
-        return if app.design.selected is .None && !app.edits_floors() { .Progress } else { .Empty }
+        if app.design.selected is .None && !app.edits_floors() && app.derived.next_goal is .Some(i) { return .Progress(i) }
+        return .Empty
     }
     let flat = app.design.plan.plot.is_flat()
     let title = if app.page == .Land { if flat { "Plan rooms" } else { "Set rules" } } else if app.design.plan.spaces.is_empty() { "Place rooms myself" } else { "Edit rooms" }
@@ -64,9 +60,9 @@ fn App.fits_itself(app: App) -> bool { app.idea is .None && app.page != .Rooms &
 fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
     if footer is .Empty { return }
     let inside = house.rect(r.x + 15.0, r.y + 19.0, r.w - 30.0, 46.0)
-    if footer is .Progress {
+    if footer is .Progress(i) {
         ui.rule(r.x + 15.0, r.y, r.w - 30.0)
-        return app.draw_progress(mut ui, house.rect(r.x + 15.0, r.y + 13.0, r.w - 30.0, 76.0))
+        return app.draw_progress(mut ui, house.rect(r.x + 15.0, r.y + 13.0, r.w - 30.0, 76.0), i)
     }
     ui.rule(r.x + 15.0, r.y, r.w - 30.0)
     if footer is .Example { .. } { return app.draw_example(mut ui) }
@@ -85,7 +81,7 @@ fn App.draw_footer(app: App, mut ui: Ui, r: house.Rect, footer: Footer) {
 }
 
 fn Footer.height(footer: Footer, fits_itself: bool) -> f64 {
-    let rows: f64 = match footer { .Empty => 12.0, .Progress => 102.0, .Next { .. } => 85.0, .Ideas { .. } => 126.0, .Example { height } => height }
+    let rows: f64 = match footer { .Empty => 12.0, .Progress(_) => 102.0, .Next { .. } => 85.0, .Ideas { .. } => 126.0, .Example { height } => height }
     if fits_itself && !(footer is .Example { .. }) { rows + 41.0 } else { rows }
 }
 

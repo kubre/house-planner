@@ -3,12 +3,13 @@ namespace app
 @derive(Copy, Eq, std.Enum)
 pub enum Icon {
     Add, Arrow, Bath, Bulb, Camera, Check, Chevron, Close, Copy, Cube, Dusk, Expand, Export, Eye, File, Fit, Floor, Grid, Hand, Home, Land, Link, Lock
-    Margin, Maximize, Minimize, Minus, Moon, More, North, Pencil, Plot, Redo, Restore, Road, Rotate, Ruler, Railing, Save, Search, Settings, Sound, Split, Stair, Sun, Swap, Trash, Undo, Up
+    Margin, Maximize, Minimize, Minus, Moon, More, North, Pencil, Plot, Redo, Restore, Road, Rotate, Ruler, Railing, Save, Search, Settings, Sofa, Sound, Split, Stair, Sun, Swap, Trash, Undo, Up
 }
 
 fn Icon.shape(icon: Icon) -> view str {
     match icon {
         .Add => "M12 5V19M5 12H19"
+        .Sofa => "M5 10V7C5 5 6 4 8 4H16C18 4 19 5 19 7V10M6 14H18V12C18 9 22 9 22 12V18H2V12C2 9 6 9 6 12ZM5 18V20M19 18V20"
         .Search => "O10.5 10.5 6.5M15.5 15.5L21 21"
         .Arrow => "M5 3L20 13L13 14L10 21Z"
         .Bath => "M3 12H21V15C21 18 19 19 17 19H7C5 19 3 18 3 15ZM6 12V6C6 3 11 3 11 6M7 19V21M17 19V21"
@@ -25,7 +26,7 @@ fn Icon.shape(icon: Icon) -> view str {
         .Export => "M12 3V15M7 8L12 3L17 8M4 14V20H20V14"
         .Eye => "M2 12C7 3 17 3 22 12C17 21 7 21 2 12O12 12 3"
         .File => "R5 3 14 18M9 9H15M9 13H15"
-        .Fit => "M4 9V4H9M15 4H20V9M20 15V20H15M9 20H4V15"
+        .Fit => "M3 8V3H8M16 3H21V8M21 16V21H16M8 21H3V16R7 8 10 8"
         .Floor => "M2 8L12 3L22 8L12 13ZM2 12L12 17L22 12M2 16L12 21L22 16"
         .Grid => "R3 3 7 7R13 3 7 7R3 13 7 7R13 13 7 7"
         .Hand => "M7 13V6C7 3 10 3 10 6V11V4C10 1.5 13 1.5 13 4V11V5C13 2.5 16 2.5 16 5V12V8C16 5 19 5 19 8V15C19 23 11 23 8 19L3 12C2 10 4 9 7 13"

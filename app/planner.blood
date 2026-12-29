@@ -59,7 +59,7 @@ fn App.open_file(mut app: App, bytes: [u8]) needs { window.Storage, std.sys.Cloc
     if app.idea is .Some(_) || !app.is_idle() || !(app.screen is .Plan | .Site | .Plans | .Places) { return app.warn("Finish this edit before opening a file.") }
     if rules.is_template_file(text) { return app.import_rules(text) }
     let plan = house.Plan.opened(text) catch { _ => return app.warn("Cannot open this plan. Your design has not changed.") }
-    if app.replace_design(plan) { app.tell("Plan opened. Undo goes back.") }
+    let _ = app.replace_design(plan)
 }
 
 fn App.close(mut app: App) needs { window.Storage } {

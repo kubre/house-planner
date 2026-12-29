@@ -3,6 +3,14 @@ namespace app
 fn App.draw_phone_page(mut app: App, mut ui: Ui, layout: PhoneLayout) {
     if house.DEMO { return }
     let safe = layout.safe
+    if app.screen is .Plans && !app.homes_view.plans.previews.is_empty() {
+        ui.fill(house.rect(0.0, 0.0, ui.width, ui.height), SURFACE)
+        let height = safe.h.max(if safe.w < 660.0 { 552.0 } else { 480.0 })
+        return app.phone_page(mut ui, safe, safe.w, { a, mut u, mut c =>
+            a.draw_starters(mut u, house.rect(0.0, c.y - 10.0, safe.w, height))
+            c.skip(height - 23.0)
+        })
+    }
     let page = house.rect(safe.x, safe.y + PHONE_HEADER, safe.w, safe.h - PHONE_HEADER)
     ui.fill(house.rect(0.0, page.y, ui.width, ui.height - page.y), SURFACE)
     ui.on_bar(house.rect(0.0, 0.0, ui.width, page.y)) { mut bar => app.draw_phone_header(mut bar, house.rect(safe.x, safe.y, safe.w, PHONE_HEADER)) }
@@ -50,13 +58,6 @@ fn App.details_phone_page(mut app: App, mut ui: Ui, r: house.Rect) {
 }
 
 fn App.plans_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
-    if app.homes_view.plans.starters {
-        let height = r.h.max(506.0)
-        return app.phone_page(mut ui, r, r.w, { a, mut u, mut c =>
-            a.draw_starters(mut u, house.rect(0.0, c.y - 10.0, r.w, height))
-            c.skip(height - 23.0)
-        })
-    }
     let shelf = app.homes_view.plans.shelf
     ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: other.title(), action: plans_action(.Show(other)), active: other == shelf } for other in Shelf.values()])
     let foot = 64.0
