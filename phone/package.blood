@@ -3,6 +3,7 @@ Package {
     entry: "phone.main"
     deps: [
         Dep { name: "app", source: .Path { path: "../app" }, allow_ffi: true }
+        Dep { name: "model", source: .Path { path: "../model" } }
         Dep { name: "window", source: .Path { path: "../window" }, allow_ffi: true }
         Dep { name: "vulkan", source: .Path { path: "../vulkan" }, allow_ffi: true }
     ]

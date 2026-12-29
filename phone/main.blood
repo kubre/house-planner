@@ -7,8 +7,11 @@ struct Phone { planner: app.Planner, chip: vulkan.Device }
 @export("ANativeActivity_onCreate") pub fn open(activity: u64, state: u64, _size: u64) {
     provide { std.Unsafe } {
         provide { window.AndroidHost, vulkan.Host, Turns, std.sys.SystemFs, std.sys.Clock.Live } {
-            let planner = provide { window.Storage.Folder(window.activity_folder(activity)) } { app.Planner.on_phone() }
-            let chip = vulkan.Device.open("${window.activity_folder(activity)}/pipelines.cache")
+            let folder = window.activity_folder(activity)
+            let models = "$folder/assets/models.pack"
+            let chip = vulkan.Device.open("$folder/pipelines.cache", "$folder/assets/textures.pack")
+            let planner = provide { window.Storage.Folder(folder) } { app.Planner.on_phone() }
+            planner.app.models = model.read_models(models)
             chip.begin()
             window.open_activity(activity, state != 0, window.Options { compact_width: 340.0, ..app.options() }, Phone { planner: move planner, chip }, Turns.planner().raw())
         }

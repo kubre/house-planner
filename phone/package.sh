@@ -19,6 +19,7 @@ aapt2 compile --dir "$output/launcher" -o "$output/resources.zip"
 aapt2 link -I "$platform" --manifest phone/AndroidManifest.xml -o "$output/package.apk" "$output/resources.zip"
 javac --release 11 -cp "$platform" -d "$output/classes" window/android/WindowActivity.java
 d8 --lib "$platform" --min-api 28 --output "$output" "$output/classes/window/WindowActivity.class"
+zip -q -0 "$output/package.apk" assets/textures.pack assets/models.pack
 cd "$output"
 zip -q -9 package.apk classes.dex lib/arm64-v8a/libhouse_planner.so
 zipalign -P 16 -f 4 package.apk aligned.apk

@@ -97,7 +97,7 @@ build/demo/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 
 android: build/android/HousePlannerSim.apk
 
-build/android/HousePlannerSim.apk: $(SOURCES)
+build/android/HousePlannerSim.apk: $(SOURCES) assets/textures.pack assets/models.pack
 	PATH="$(dir $(BLOOD)):$$PATH" ANDROID_NDK_HOME="$(NDK)" sh phone/package.sh build/android
 
 .PHONY: windows
