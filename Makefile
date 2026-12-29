@@ -10,7 +10,8 @@ BUNDLE = build/House\ Planner\ Sim.app/Contents
 
 define build_page
 mkdir -p $(1)/stage
-rsync -a --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGES) workspace.blood $(1)/stage/
+rsync -a --delete --filter='H /app/main.blood' --exclude .blood --exclude crew.blood --exclude edition.blood $(PACKAGES) workspace.blood $(1)/stage/
+sed -i '/entry: "app.main"/d; /name: "metal"/d; /name: "vulkan"/d' $(1)/stage/app/package.blood
 cp light/crew.web $(1)/stage/light/crew.blood
 cp canvas/crew.web $(1)/stage/canvas/crew.blood
 cp house/crew.web $(1)/stage/house/crew.blood
@@ -78,6 +79,11 @@ run-mac: mac
 		done; open "$$app"'
 
 web: build/web/index.html
+
+.PHONY: site
+site: web
+	mkdir -p build/public
+	cp build/web/index.html build/public/index.html
 
 build/web/index.html: $(SOURCES) build/in.kubre.houseplanner.png
 	$(call build_page,build/web,house/edition.blood)

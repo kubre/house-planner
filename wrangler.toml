@@ -1,0 +1,9 @@
+name = "house-planner-sim"
+account_id = "56836085368b7eb4e19c2c8f8c3addc4"
+compatibility_date = "2026-12-29"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "house.kubre.in", custom_domain = true }]
+
+[assets]
+directory = "./build/public"

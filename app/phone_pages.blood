@@ -50,6 +50,13 @@ fn App.details_phone_page(mut app: App, mut ui: Ui, r: house.Rect) {
 }
 
 fn App.plans_phone_page(mut app: App, mut ui: Ui, r: house.Rect, wide: bool) {
+    if app.homes_view.plans.starters {
+        let height = r.h.max(506.0)
+        return app.phone_page(mut ui, r, r.w, { a, mut u, mut c =>
+            a.draw_starters(mut u, house.rect(0.0, c.y - 10.0, r.w, height))
+            c.skip(height - 23.0)
+        })
+    }
     let shelf = app.homes_view.plans.shelf
     ui.segments(house.rect(r.x + 10.0, r.y + 8.0, r.w - 20.0, TOUCH), [Choice { title: other.title(), action: plans_action(.Show(other)), active: other == shelf } for other in Shelf.values()])
     let foot = 64.0

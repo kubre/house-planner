@@ -110,6 +110,7 @@ fn exterior_sample(plan: house.Plan, style: ExteriorStyle) -> Option<Sample> {
 }
 
 fn PlansView.sample_use(v: PlansView) -> Option<SampleUse> {
+    if v.starters { return .None }
     if v.compared is .Some(_) { return if v.pictured { .Some(.Comparison) } else { .None } }
     if v.shelf == .History { .None } else { .Some(.Shelf) }
 }

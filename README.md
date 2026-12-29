@@ -70,11 +70,11 @@ On a Mac the program is `House Planner Sim.app/Contents/MacOS/HousePlanner`. To 
 Build the browser version and open it. The examples under My plans are the quickest way in. Six of them are American homes, from a two-bedroom cottage to a two-story house with a garage.
 
 ```sh
-make web
+make web BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
 xdg-open build/web/index.html
 ```
 
-You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which supplies Clang. Set `NDK` or `BLOOD` if yours are elsewhere. Every version builds on Linux.
+The web build uses Blood 0.0.25 and Android NDK 29.0.14206865, which supplies Clang. Set `NDK` or `BLOOD` if yours are elsewhere. Every version builds on Linux.
 
 | Command | Makes | Also needs |
 | --- | --- | --- |
@@ -82,6 +82,7 @@ You need Blood 0.0.19 in `~/.blood/bin` and Android NDK 29.0.14206865, which sup
 | `make linux` | `build/linux` with a `.deb` for Ubuntu 22.04, Debian 12 or later, and an `.rpm` for Fedora | `rpmbuild` |
 | `make windows` | `build/windows/HousePlannerSim.exe` for 64-bit Windows 10 and 11, one file that needs no installer | Zig 0.16.0 |
 | `make web` | `build/web/index.html` | |
+| `make site` | `build/public/index.html` for static hosting | |
 | `make demo` | `build/demo/index.html`, a browser demo. The parts it leaves out are not compiled into the file | |
 | `make mac` | `build/House Planner Sim.app` for Apple silicon | Zig 0.16.0 |
 | `make android` | `build/android/HousePlannerSim.apk` for ARM64, Android 9 or later | JDK 21, SDK platform 35, build tools 35.0.0 |
@@ -139,3 +140,14 @@ Export an editable `.house` file to back a plan up or move it to another device.
 | `webpage` | Packs the browser version into one file |
 
 To change a rulebook, edit its JSON file in `house/rules/rulebooks` and run `blood run rulebooks.main` there.
+
+## Web hosting
+
+[House Planner Sim](https://house.kubre.in) opens with three editable homes. Plans stay in this browser on this device. Export a .house file to move a plan between devices.
+
+From Linux, build and publish only the standalone page with the personal Cloudflare profile.
+
+```sh
+make site BLOOD="$HOME/.blood/toolchains/v0.0.25/blood"
+wrangler deploy --profile personal
+```

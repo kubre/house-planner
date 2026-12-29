@@ -22,6 +22,7 @@ fn Crew.send(helper: i32, message: light.Message) needs { Crew } { Crew.post(hel
 @export("start") pub fn start() -> u64 {
     provide { window.Browser, window.Storage.Page, window.PageClock, Crew } {
         let planner = app.Planner.opened()
+        planner.app.open_start_screen()
         planner.app.light_picture.share_with(Crew.count().to_u64())
         window.open_page(app.options(), move planner)
     }

@@ -75,6 +75,7 @@ pub fn App.draw_plans(app: App, mut ui: Ui) {
     let r = house.Rect.around(house.point(ui.width * 0.5, ui.height * 0.5), PLANS_SIZE.width, PLANS_SIZE.depth)
     ui.dim()
     ui.card(r)
+    if app.homes_view.plans.starters { return app.draw_starters(mut ui, r) }
     app.draw_plans_header(mut ui, r)
     ui.rule(r.x + 28.0, r.y + 106.0, r.w - 56.0)
     app.draw_plans_footer(mut ui, r)
